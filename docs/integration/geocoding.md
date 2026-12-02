@@ -620,6 +620,12 @@ events whose venues have not been geocoded. Check REST `warnings` for filters
 the server did not recognize, and consult the endpoint OpenAPI document when
 using an older node version.
 
+Event search computes the matching venue IDs with the geography index, then
+checks each eligible occurrence's effective venue against those IDs. Keyword
+search (`q`) can be combined with proximity. This structure lets PostgreSQL
+build the nearby venue set once per list query, even for dense areas and short
+search terms such as `AI`.
+
 ---
 
 ## References

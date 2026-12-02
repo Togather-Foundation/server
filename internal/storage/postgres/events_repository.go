@@ -140,15 +140,20 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
 		publicStates,
 		limitPlusOne,
 	}
-	// Keep spatial filtering structural: ordinary lists retain their existing
-	// joins and predicates, while proximity lists can use the geography index.
-	var proximityPredicate string
+	venueJoin := `LEFT JOIN places p ON p.id = COALESCE(o.venue_id, e.primary_venue_id)`
+	venuePredicate := `AND ($3 = '' OR p.ulid = $3)`
 	if filters.Latitude != nil && filters.Longitude != nil && filters.RadiusKm != nil {
-		proximityPredicate = `
-    AND p.geo_point IS NOT NULL
-    AND ST_DWithin(p.geo_point::geography,
-        ST_SetSRID(ST_MakePoint($13::float8, $14::float8), 4326)::geography,
-        $15::float8)`
+		venueJoin = ""
+		// IS TRUE keeps the uncorrelated IN from being pulled up into a join.
+		// PostgreSQL can hash nearby IDs once instead of rescanning matching
+		// events and occurrences for every venue in a dense radius.
+		venuePredicate = `AND (COALESCE(o.venue_id, e.primary_venue_id) IN (
+        SELECT p.id FROM places p
+        WHERE ($3 = '' OR p.ulid = $3)
+          AND ST_DWithin(p.geo_point::geography,
+              ST_SetSRID(ST_MakePoint($13::float8, $14::float8), 4326)::geography,
+              $15::float8)
+    )) IS TRUE`
 		args = append(args, *filters.Longitude, *filters.Latitude, *filters.RadiusKm*1000)
 	}
 
@@ -179,7 +184,7 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
 	       row_number() OVER (PARTITION BY e.id ORDER BY o.start_time ASC, e.ulid ASC) AS row_num
 	  FROM events e
   JOIN event_occurrences o ON o.event_id = e.id
-  LEFT JOIN places p ON p.id = COALESCE(o.venue_id, e.primary_venue_id)
+  `+venueJoin+`
   LEFT JOIN places pv ON pv.id = e.primary_venue_id
   LEFT JOIN places ov ON ov.id = o.venue_id
   LEFT JOIN organizations org ON org.id = e.organizer_id
@@ -187,13 +192,13 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
   WHERE e.deleted_at IS NULL
     AND ($1::timestamptz IS NULL OR o.start_time >= $1::timestamptz)
     AND ($2::timestamptz IS NULL OR o.start_time < $2::timestamptz)
-    AND ($3 = '' OR p.ulid = $3)
+    `+venuePredicate+`
     AND ($4 = '' OR org.ulid = $4)
     AND ($5 = '' OR e.lifecycle_state = $5)
     AND ($6 = '' OR e.event_domain = $6)
     AND ($7 = '' OR (e.name ILIKE '%' || $7 || '%' ESCAPE '\' OR e.description ILIKE '%' || $7 || '%' ESCAPE '\'))
     AND (coalesce(cardinality($8::text[]), 0) = 0 OR e.keywords && $8::text[])
-    AND ($11::text[] IS NULL OR e.lifecycle_state = ANY($11::text[]))`+proximityPredicate+`
+    AND ($11::text[] IS NULL OR e.lifecycle_state = ANY($11::text[]))
   ) filtered
  WHERE row_num = 1
    AND (
