@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/Togather-Foundation/server/internal/api/problem"
 	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/geocoding"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 )
 
@@ -280,5 +284,87 @@ func TestMethodMuxOptionsMethod(t *testing.T) {
 	allow := w.Header().Get("Allow")
 	if allow == "" {
 		t.Error("expected Allow header to be set")
+	}
+}
+
+// newOfflineRouter exercises the real route registrations without starting
+// workers or making a database connection. Tests use only static responses
+// and requests that fail validation before reaching a repository.
+func newOfflineRouter(t *testing.T) http.Handler {
+	t.Helper()
+	t.Setenv("SEL_API_KEY", "")
+	t.Setenv("SEL_INGEST_KEY", "")
+	t.Setenv("MCP_HTTP_ENABLED", "false")
+	t.Setenv("SHACL_VALIDATION_ENABLED", "false")
+	pool, err := pgxpool.New(t.Context(), "postgres://localhost/unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cfg := config.Config{
+		Environment:     "test",
+		DefaultTimezone: "UTC",
+		Server:          config.ServerConfig{BaseURL: "https://node.example"},
+		Auth:            config.AuthConfig{JWTSecret: "test-key"},
+	}
+	return NewRouter(cfg, zerolog.Nop(), pool, "test", "test-commit", "test-date", t.Context()).Handler
+}
+
+func TestPublicRouteNotFound(t *testing.T) {
+	router := newOfflineRouter(t)
+	for _, tc := range []struct {
+		method, path, accept   string
+		status                 int
+		mediaType, body, allow string
+	}{
+		{"GET", "/", "", 200, "text/html", "Shared Events Library", ""},
+		{"POST", "/", "", 405, "", "", "GET, HEAD"},
+		{"GET", "/does-not-exist", "", 404, "text/html", `href="/api/docs"`, ""},
+		{"GET", "/does-not-exist", "text/markdown", 404, "text/markdown", "[Developer quickstart](/api/docs)", ""},
+		{"HEAD", "/does-not-exist", "text/markdown", 404, "text/markdown", "", ""},
+		{"GET", "/api/v1", "application/json", 404, "application/problem+json", "not-found", ""},
+		{"GET", "/api/v1/does-not-exist?limit=1", "application/json", 404, "application/problem+json", "not-found", ""},
+		{"GET", "/api/v11/does-not-exist", "application/json", 404, "text/html", "Page not found", ""},
+		{"GET", "/api/v1/events?limit=invalid", "application/json", 400, "application/problem+json", "invalid", ""},
+		{"GET", "/api/v1/events/not-a-ulid", "application/json", 400, "application/problem+json", "invalid ULID", ""},
+		{"GET", "/events/not-a-ulid", "text/html", 400, "application/problem+json", "invalid ULID", ""},
+		{"PUT", "/api/v1/events", "", 405, "", "", "GET, POST"},
+		{"GET", "/api/v1/auth/token", "", 405, "text/plain", "Method Not Allowed", "POST"},
+		{"GET", "/.well-known/oauth-authorization-server", "text/markdown", 404, "text/plain", "404 page not found", ""},
+		{"POST", "/token", "text/markdown", 404, "text/plain", "404 page not found", ""},
+		{"GET", "/admin/static/css/admin.css", "", 200, "text/css", "", ""},
+		{"GET", "/landing.js", "", 200, "application/javascript", "", ""},
+	} {
+		t.Run(tc.method+" "+tc.path+" "+tc.accept, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req.Header.Set("Accept", tc.accept)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			if rec.Code != tc.status {
+				t.Errorf("status = %d, want %d", rec.Code, tc.status)
+			}
+			if got := rec.Header().Get("Allow"); got != tc.allow {
+				t.Errorf("Allow = %q, want %q", got, tc.allow)
+			}
+			if got := rec.Header().Get("Content-Type"); tc.mediaType != "" && !strings.HasPrefix(got, tc.mediaType) {
+				t.Errorf("Content-Type = %q, want %q", got, tc.mediaType)
+			}
+			if !strings.Contains(rec.Body.String(), tc.body) {
+				t.Errorf("body does not contain %q", tc.body)
+			}
+			if tc.method == http.MethodHead && rec.Body.Len() != 0 {
+				t.Error("HEAD wrote a body")
+			}
+			if tc.status == http.StatusNotFound && tc.mediaType == "application/problem+json" {
+				var got problem.ProblemDetails
+				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+					t.Fatalf("decode problem: %v", err)
+				}
+				if got.Status != tc.status || got.Instance != req.URL.Path || got.Type == "" || got.Title == "" || got.Detail == "" {
+					t.Errorf("incomplete not-found problem: %+v", got)
+				}
+			}
+		})
 	}
 }

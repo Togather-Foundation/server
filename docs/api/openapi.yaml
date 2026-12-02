@@ -6,6 +6,9 @@ info:
     RESTful API for the Shared Events Library, a federated events commons 
     enabling discovery, submission, and management of cultural events.
     
+    Unknown paths under `/api/v1` return HTTP 404 with an
+    `application/problem+json` response.
+
     ## Getting an API Key
     
     **Public read access:** No authentication required for reading events, places, or organizations.

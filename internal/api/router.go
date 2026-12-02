@@ -527,21 +527,18 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 
 	mux := http.NewServeMux()
 	// Landing page at web root (server-4i67)
-	mux.Handle("/", web.IndexHandler())
+	mux.Handle("/{$}", web.IndexHandler())
 	mux.Handle("/landing.js", web.LandingJSHandler())
 	// Well-known endpoints (RFC 8615). Known ones are registered explicitly;
 	// anything else under /.well-known/ returns 404 rather than falling through
-	// to the SPA catch-all, so OAuth/well-known clients can detect "not
-	// available" instead of parsing an HTML page as JSON.
+	// to the HTML not-found page, so machine clients get a plain-text 404.
 	mux.Handle("/.well-known/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}))
 	mux.Handle("/.well-known/sel-profile", http.HandlerFunc(wellKnownHandler.SELProfile))
 	// OAuth stub routes: SEL is a resource server only and does not implement an
 	// authorization server (no discovery, no IdP). These must 404 rather than
-	// fall through to the SPA catch-all, so a conformant MCP client that
-	// mistakenly triggers an OAuth flow fails immediately and legibly instead of
-	// silently hanging on a 200 text/html landing page (OAUTH-03).
+	// fall through to the HTML not-found page (OAUTH-03).
 	mux.Handle("/authorize", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}))
@@ -978,7 +975,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 		http.Redirect(w, r, "/admin/dashboard", http.StatusFound)
 	})))
 	mux.Handle("/admin", adminRoot)
-	mux.Handle("/admin/", adminRoot)
+	mux.Handle("/admin/{$}", adminRoot)
 
 	// Login page doesn't need CSRF (no auth required, no state-changing action on GET)
 	mux.Handle("/admin/login", http.HandlerFunc(adminAuthHandler.LoginPage))
@@ -1010,7 +1007,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 		http.Redirect(w, r, "/dev/dashboard", http.StatusFound)
 	})))
 	mux.Handle("/dev", devRoot)
-	mux.Handle("/dev/", devRoot)
+	mux.Handle("/dev/{$}", devRoot)
 
 	// Serve developer static files (JS only - reuses admin CSS/images via CDN)
 	devStaticSubFS, err := fs.Sub(web.DevStaticFiles, "dev/static")
@@ -1021,7 +1018,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 		mux.Handle("/dev/static/", http.StripPrefix("/dev/static/", devStaticFS))
 	}
 
-	handler := applyGlobalMiddleware(mux, cfg, logger, requireHTTPS)
+	handler := applyGlobalMiddleware(withRouteNotFound(mux, cfg.Environment), cfg, logger, requireHTTPS)
 
 	return &RouterWithClient{
 		Handler:       handler,

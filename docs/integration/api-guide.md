@@ -969,6 +969,11 @@ To force separate events (e.g., two "Open Mic" shows on the same day at the same
 
 ## Error Handling
 
+Unknown paths under `/api/v1` return `404 Not Found` with an
+`application/problem+json` response. Unknown web pages offer links to the
+homepage and developer documentation in HTML or, with an explicit
+`Accept: text/markdown`, in Markdown.
+
 All errors follow RFC 7807 (Problem Details for HTTP APIs).
 
 ### Error Response Format
