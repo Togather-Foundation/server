@@ -980,7 +980,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 		http.Redirect(w, r, "/admin/dashboard", http.StatusFound)
 	})))
 	mux.Handle("/admin", adminRoot)
-	mux.Handle("/admin/{$}", adminRoot)
+	mux.Handle("/admin/", adminRoot)
 
 	// Login page doesn't need CSRF (no auth required, no state-changing action on GET)
 	mux.Handle("/admin/login", http.HandlerFunc(adminAuthHandler.LoginPage))
@@ -1012,7 +1012,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 		http.Redirect(w, r, "/dev/dashboard", http.StatusFound)
 	})))
 	mux.Handle("/dev", devRoot)
-	mux.Handle("/dev/{$}", devRoot)
+	mux.Handle("/dev/", devRoot)
 
 	// Serve developer static files (JS only - reuses admin CSS/images via CDN)
 	devStaticSubFS, err := fs.Sub(web.DevStaticFiles, "dev/static")

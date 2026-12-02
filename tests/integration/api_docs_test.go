@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAPIDocumentation verifies the /api/docs endpoint serves Scalar UI (server-6lnc)
+// TestAPIDocumentation verifies the public quickstart and the Scalar reference.
 func TestAPIDocumentation(t *testing.T) {
 	env := setupTestEnv(t)
 
-	t.Run("GET /api/docs returns HTML with Scalar UI", func(t *testing.T) {
+	t.Run("GET /api/docs returns a script-free quickstart", func(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, env.Server.URL+"/api/docs", nil)
 		require.NoError(t, err)
 
@@ -26,11 +26,25 @@ func TestAPIDocumentation(t *testing.T) {
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		assert.Contains(t, resp.Header.Get("Content-Type"), "text/html")
 
-		// Verify HTML contains key Scalar UI elements
 		body := readBody(t, resp)
 		assert.Contains(t, body, "<!doctype html>")
-		assert.Contains(t, body, "Togather API Documentation")
-		assert.Contains(t, body, "Scalar")
+		assert.Contains(t, body, "Developer quickstart")
+		assert.Contains(t, body, "/api/v1/events?limit=1")
+		assert.Contains(t, body, "/mcp")
+		assert.Contains(t, body, "/dev/login")
+		assert.Contains(t, body, "/api/docs/reference")
+		assert.NotContains(t, body, "<script")
+	})
+
+	t.Run("GET /api/docs/reference returns the Scalar UI", func(t *testing.T) {
+		resp, err := env.Server.Client().Get(env.Server.URL + "/api/docs/reference")
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+		assert.Contains(t, resp.Header.Get("Content-Type"), "text/html")
+		body := readBody(t, resp)
+		assert.Contains(t, body, "Scalar.createApiReference")
 		assert.Contains(t, body, "/api/v1/openapi.json")
 	})
 
