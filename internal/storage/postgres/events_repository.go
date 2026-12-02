@@ -902,14 +902,15 @@ SELECT EXISTS (
 	return overlaps, nil
 }
 
-// LockEventForUpdate acquires a row-level FOR UPDATE lock on the given event
+// LockEventForUpdate acquires a row-level FOR NO KEY UPDATE lock on the given event
 // (identified by UUID). Must be called inside a transaction. This serialises
 // concurrent add-occurrence requests for the same target event so that the
 // overlap check and occurrence insert are atomic from the database's perspective.
+// The lock is compatible with foreign-key checks on a referenced event.
 func (r *EventRepository) LockEventForUpdate(ctx context.Context, eventID string) error {
 	queryer := r.queryer()
 	var dummy string
-	err := queryer.QueryRow(ctx, `SELECT id FROM events WHERE id = $1 FOR UPDATE`, eventID).Scan(&dummy)
+	err := queryer.QueryRow(ctx, `SELECT id FROM events WHERE id = $1 FOR NO KEY UPDATE`, eventID).Scan(&dummy)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("lock event %s: %w", eventID, events.ErrNotFound)
@@ -1745,10 +1746,7 @@ LIMIT 5
 func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events.SeriesCompanionQuery) (*events.CrossWeekCompanion, error) {
 	queryer := r.queryer()
 
-	var excludeULID *string
-	if params.ExcludeULID != "" {
-		excludeULID = &params.ExcludeULID
-	}
+	excluded := append([]string{params.ExcludeULID}, params.ExcludeULIDs...)
 
 	var companionULID string
 	var companionName, companionVenueName string
@@ -1766,6 +1764,7 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 	   AND e.lifecycle_state IN ('published', 'pending_review')
 	   AND e.primary_venue_id = $1
 	   AND e.synthetic = $4
+	   AND e.ulid <> ALL($5::text[])
 	   AND normalize_name(e.name) % normalize_name($2)
 	   AND similarity(normalize_name(e.name), normalize_name($2)) >= 0.8
 	   AND (
@@ -1774,8 +1773,9 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 	       (o.start_time > $3::timestamptz + INTERVAL '6 days' AND o.start_time <= $3::timestamptz + INTERVAL '21 days')
 	   )
 	   AND ABS(EXTRACT(EPOCH FROM (o.start_time::time - $3::timestamptz::time))) < 1800
-	LIMIT 1
-	`, params.VenueID, params.NormalizedName, params.StartTime, params.Synthetic).Scan(
+	 ORDER BY e.id, o.start_time
+	 LIMIT 1
+	`, params.VenueID, params.NormalizedName, params.StartTime, params.Synthetic, excluded).Scan(
 		&companionULID, &companionName, &companionStartTime, &companionVenueName,
 	)
 	if err == pgx.ErrNoRows {
@@ -1785,10 +1785,6 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 		// Do NOT rollback here: the caller may own the transaction.
 		// Return the error so the caller can decide how to handle it.
 		return nil, fmt.Errorf("find series companion: %w", err)
-	}
-
-	if companionULID == "" || (excludeULID != nil && companionULID == *excludeULID) {
-		return nil, nil
 	}
 
 	// Format start_time as RFC3339 date (calendar date) and local time-of-day.
@@ -3599,7 +3595,7 @@ const reviewRowLockTimeout = "3s"
 // applies the promotion policy.
 //
 // Lock order (must be called inside a transaction):
-//  1. events row, SELECT ... FOR UPDATE by ULID — the serialisation point for
+//  1. events row, SELECT ... FOR NO KEY UPDATE by ULID — the serialisation point for
 //     every UpsertReviewRow caller for that event. Targeted warning/payload
 //     updates on an existing row use the review-row lock instead.
 //  2. event_review_queue row, acquired by the ON CONFLICT upsert on the UNIQUE
@@ -3660,7 +3656,7 @@ func (r *EventRepository) UpsertReviewRow(ctx context.Context, params events.Rev
 	var eventID pgtype.UUID
 	var lifecycleState string
 	err := queryer.QueryRow(ctx,
-		`SELECT id, lifecycle_state FROM events WHERE ulid = $1 FOR UPDATE`,
+		`SELECT id, lifecycle_state FROM events WHERE ulid = $1 FOR NO KEY UPDATE`,
 		params.EventULID,
 	).Scan(&eventID, &lifecycleState)
 	if err != nil {

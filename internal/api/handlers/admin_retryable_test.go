@@ -97,6 +97,9 @@ func TestConsolidate_Retryable(t *testing.T) {
 			repo.On("GetByULID", mock.Anything, retireULID).Return(&events.Event{
 				ID: "uuid-retire", ULID: retireULID, LifecycleState: "published",
 			}, nil).Once()
+			repo.On("GetByULID", mock.Anything, occTestEventULID).Return(&events.Event{
+				ID: "uuid-second", ULID: occTestEventULID, LifecycleState: "published",
+			}, nil).Once()
 			repo.On("LockEventForUpdate", mock.Anything, "uuid-retire").Return(tc.err).Once()
 			body := consolidateBody(t, map[string]any{
 				"event_ulid": occTestEventULID,

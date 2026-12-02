@@ -84,7 +84,7 @@ RETURNING *;
 
 -- name: UpsertReviewQueueEntry :one
 -- Atomic create-or-merge of an event's review row. The caller MUST hold the
--- events row lock (SELECT ... FOR UPDATE by ULID) and be inside a transaction;
+-- events row lock (SELECT ... FOR NO KEY UPDATE by ULID) and be inside a transaction;
 -- see EventRepository.UpsertReviewRow. event_review_queue.event_id is UNIQUE,
 -- so ON CONFLICT is the conflict point and concurrent writers cannot lose a
 -- warning update.

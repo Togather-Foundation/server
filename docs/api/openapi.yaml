@@ -1072,6 +1072,8 @@ paths:
         Either creates a new canonical event (`event`) or promotes an existing one
         (`event_ulid`). All events listed in `retire` are soft-deleted with tombstones.
         Open review queue entries for retired events are dismissed automatically.
+        If a competing transaction retires a target between lookup and row lock,
+        consolidation rolls back and returns 503 with `Retry-After: 1`.
 
         Post-consolidation validation (duplicate detection, quality checks) runs on
         the canonical event; results are returned in `warnings`, `is_duplicate`, and

@@ -522,6 +522,79 @@ func TestConsolidate_NearDupCheckFailure_NonFatal(t *testing.T) {
 // cross-week series tests.
 const consolidateCompanionULID = "01KM1B4HXHW4ZQVP3RT9DMSX82"
 
+func TestConsolidate_LocksEventsByUUIDBeforeWriting(t *testing.T) {
+	const (
+		companionID = "00000000-0000-4000-8000-000000000001"
+		retire2ID   = "00000000-0000-4000-8000-000000000002"
+		canonicalID = "00000000-0000-4000-8000-000000000003"
+		retireID    = "00000000-0000-4000-8000-000000000004"
+		patchedName = "Weekly Yoga"
+	)
+	canonical := makePublishedEvent(canonicalID, consolidateCanonULID, "Yoga (March 31)")
+	companion := makePublishedEvent(companionID, consolidateCompanionULID, patchedName)
+	companion.Occurrences[0].StartTime = canonical.Occurrences[0].StartTime.AddDate(0, 0, 7)
+	repo := makeConsolidateRepo(map[string]*Event{
+		consolidateCanonULID:     canonical,
+		consolidateCompanionULID: companion,
+		consolidateRetireULID:    makePublishedEvent(retireID, consolidateRetireULID, "Old Event"),
+		consolidateRetire2:       makePublishedEvent(retire2ID, consolidateRetire2, "Another Old Event"),
+	})
+	wantLocks := []string{companionID, retire2ID, canonicalID, retireID}
+	var locks []string
+	repo.lockEventForUpdateFunc = func(_ context.Context, id string) error {
+		locks = append(locks, id)
+		return nil
+	}
+	repo.findSeriesCompanionFunc = func(_ context.Context, query SeriesCompanionQuery) (*CrossWeekCompanion, error) {
+		if query.NormalizedName != patchedName {
+			return nil, nil
+		}
+		return &CrossWeekCompanion{
+			ULID:      companion.ULID,
+			Name:      companion.Name,
+			StartDate: companion.Occurrences[0].StartTime.Format("2006-01-02"),
+			StartTime: companion.Occurrences[0].StartTime.Format("15:04:05"),
+			VenueName: *companion.PrimaryVenueName,
+		}, nil
+	}
+	repo.updateEventFunc = func(_ context.Context, _ string, params UpdateEventParams) (*Event, error) {
+		if !slices.Equal(locks, wantLocks) {
+			t.Errorf("locks before canonical patch = %v, want %v", locks, wantLocks)
+		}
+		canonical.Name = *params.Name
+		return canonical, nil
+	}
+	repo.softDeleteEventFunc = func(_ context.Context, ulid, _ string) error {
+		if !slices.Equal(locks, wantLocks) {
+			t.Errorf("locks before retiring %s = %v, want %v", ulid, locks, wantLocks)
+		}
+		return nil
+	}
+	companionUpserted := false
+	repo.upsertReviewRowFunc = func(_ context.Context, params ReviewQueueUpsertParams) (*ReviewQueueUpsertResult, error) {
+		if params.EventULID == companion.ULID {
+			companionUpserted = true
+		}
+		return &ReviewQueueUpsertResult{}, nil
+	}
+
+	svc := newConsolidateSvc(repo, 0.8)
+	_, err := svc.Consolidate(context.Background(), ConsolidateParams{
+		EventULID: consolidateCanonULID,
+		Event:     &EventInput{Name: patchedName},
+		Retire:    []string{consolidateRetireULID, consolidateRetire2},
+	})
+	if err != nil {
+		t.Fatalf("consolidate: %v", err)
+	}
+	if !slices.Equal(locks, wantLocks) {
+		t.Errorf("event row locks = %v, want %v", locks, wantLocks)
+	}
+	if !companionUpserted {
+		t.Error("expected the companion review to be upserted")
+	}
+}
+
 // TestConsolidate_PromotePath_CrossWeekSeriesCompanion verifies that when a
 // consolidated event (promote path) has a cross-week series companion, the
 // result is flagged for review with a cross_week_series_companion warning.
@@ -2587,7 +2660,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_EmptyRetireULIDs(t *testi
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{}, nil)
 	if err != nil {
 		t.Fatalf("expected nil error for empty retireULIDs, got: %v", err)
 	}
@@ -2610,7 +2683,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_NoOccurrences(t *testing.
 	canonical.Occurrences = nil
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil})
 	if err != nil {
 		t.Fatalf("expected nil error for empty occurrences, got: %v", err)
 	}
@@ -2655,7 +2728,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_SelfReferenceGuard(t *tes
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil})
 	if err != nil {
 		t.Fatalf("expected nil error, got: %v", err)
 	}
@@ -2684,7 +2757,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_NoTargetsFound(t *testing
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil})
 	if err != nil {
 		t.Fatalf("expected nil error when no targets found, got: %v", err)
 	}
@@ -2724,7 +2797,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_MultipleRetiringEvents(t 
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{retire1, retire2})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{retire1, retire2}, map[string]*Event{thirdULID: nil})
 	if err != nil {
 		t.Fatalf("expected nil error for multiple retiring events, got: %v", err)
 	}
@@ -2773,7 +2846,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_NoWarnings(t *testing.T) 
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil})
 	if err != nil {
 		t.Fatalf("expected nil error for entry with no warnings, got: %v", err)
 	}
@@ -2812,7 +2885,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_MultipleCompanionWarnings
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil})
 	if err != nil {
 		t.Fatalf("expected nil error, got: %v", err)
 	}
@@ -2865,7 +2938,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_MalformedWarningsJSON(t *
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil})
 	if err == nil {
 		t.Fatal("expected error for malformed warnings JSON, got nil")
 	}
@@ -2904,7 +2977,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_GetReviewQueueEntry_ErrNo
 	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canonical Event")
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil, consolidateRetireULID: nil})
 	if err != nil {
 		t.Fatalf("expected nil error (ErrNotFound should be skipped), got: %v", err)
 	}
@@ -2940,7 +3013,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_ZeroStartTime(t *testing.
 	}
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
-	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID})
+	err := svc.consolidateUpdateThirdPartyCompanionWarnings(ctx, repo, canonical, []string{consolidateRetireULID}, map[string]*Event{consolidateThirdULID: nil})
 	if err == nil {
 		t.Fatal("expected error for zero-value StartTime occurrences, got nil")
 	}

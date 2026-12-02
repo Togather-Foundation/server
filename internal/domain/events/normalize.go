@@ -27,6 +27,7 @@ type SeriesCompanionQuery struct {
 	VenueID        string
 	StartTime      time.Time
 	ExcludeULID    string
+	ExcludeULIDs   []string
 }
 
 // CrossWeekCompanion describes an existing published/pending event that is likely

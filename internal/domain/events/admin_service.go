@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -1599,9 +1600,6 @@ func (s *AdminService) FixAndApproveEventWithReview(ctx context.Context, eventUL
 // list are soft-deleted with tombstones pointing to the canonical event, and any
 // pending review queue entries for retired events are dismissed.
 //
-// Lock ordering: retired events are sorted by ULID before locking to prevent deadlocks.
-// The canonical event (promote path) is locked after retired events.
-//
 // Returns ConsolidateResult with the canonical event and summary of side effects.
 func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams) (*ConsolidateResult, error) {
 	// Step 1: Validate params.
@@ -1627,61 +1625,17 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 	}
 	defer func() { _ = txCommitter.Rollback(ctx) }()
 
-	// Step 3: Lock retired events in sorted order (deadlock prevention).
-	sorted := make([]string, len(params.Retire))
-	copy(sorted, params.Retire)
-	slices.Sort(sorted)
-
-	retiredEvents := make([]*Event, 0, len(sorted))
-	for _, ulid := range sorted {
-		ev, err := txRepo.GetByULID(ctx, ulid)
-		if err != nil {
-			return nil, fmt.Errorf("get retire target %s: %w", ulid, err)
-		}
-		if ev.LifecycleState == "deleted" {
-			return nil, fmt.Errorf("retire target %s is already deleted: %w", ulid, ErrConsolidateRetiredAlreadyDeleted)
-		}
-		if err := txRepo.LockEventForUpdate(ctx, ev.ID); err != nil {
-			return nil, fmt.Errorf("lock retire target %s: %w", ulid, err)
-		}
-		// Re-read after lock (TOCTOU guard).
-		ev, err = txRepo.GetByULID(ctx, ulid)
-		if err != nil {
-			return nil, fmt.Errorf("re-read retire target %s after lock: %w", ulid, err)
-		}
-		if ev.LifecycleState == "deleted" {
-			return nil, fmt.Errorf("retire target %s was deleted concurrently: %w", ulid, ErrConsolidateRetiredAlreadyDeleted)
-		}
-		retiredEvents = append(retiredEvents, ev)
+	// Step 3: Resolve and lock the existing events before any writes.
+	retiredEvents, canonicalEvent, locked, err := s.consolidateLockEvents(ctx, txRepo, params)
+	if err != nil {
+		return nil, err
 	}
 
-	// Step 4: Resolve canonical event.
-	var canonicalEvent *Event
+	// Step 4: Patch an existing canonical or create a new one.
 	var warnings []ValidationWarning
 	createPathExactDuplicate := false
 
-	if params.EventULID != "" {
-		// Promote path: fetch and lock existing event.
-		canon, err := txRepo.GetByULID(ctx, params.EventULID)
-		if err != nil {
-			return nil, fmt.Errorf("get canonical event %s: %w", params.EventULID, err)
-		}
-		if canon.LifecycleState == "deleted" {
-			return nil, fmt.Errorf("canonical event %s is deleted: %w", params.EventULID, ErrEventDeleted)
-		}
-		if err := txRepo.LockEventForUpdate(ctx, canon.ID); err != nil {
-			return nil, fmt.Errorf("lock canonical event %s: %w", params.EventULID, err)
-		}
-		// Re-read after lock (TOCTOU).
-		canon, err = txRepo.GetByULID(ctx, params.EventULID)
-		if err != nil {
-			return nil, fmt.Errorf("re-read canonical event %s after lock: %w", params.EventULID, err)
-		}
-		if canon.LifecycleState == "deleted" {
-			return nil, fmt.Errorf("canonical event %s was deleted concurrently: %w", params.EventULID, ErrEventDeleted)
-		}
-		canonicalEvent = canon
-
+	if canonicalEvent != nil {
 		// Apply field patch atomically inside the transaction (promote path only).
 		// When Event is supplied alongside EventULID, its patchable fields are mapped
 		// to UpdateEventParams and applied before retiring events — ensuring the dedup
@@ -1754,14 +1708,14 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 	// series cross-linking so that after consolidating same-day duplicates, the two
 	// surviving week-level canonicals point at each other rather than stale retired
 	// events.
-	seriesCompanion, err := s.consolidateSyncSeriesCompanion(ctx, txRepo, canonicalEvent, params.Retire)
+	seriesCompanion, err := s.consolidateSyncSeriesCompanion(ctx, txRepo, canonicalEvent, params.Retire, locked)
 	if err != nil {
 		return nil, err
 	}
 
 	// Step 6c.5: Update third-party review entries whose cross_week_series_companion
 	// warnings reference now-retired events, pointing them to the surviving canonical.
-	if err := s.consolidateUpdateThirdPartyCompanionWarnings(ctx, txRepo, canonicalEvent, params.Retire); err != nil {
+	if err := s.consolidateUpdateThirdPartyCompanionWarnings(ctx, txRepo, canonicalEvent, params.Retire, locked); err != nil {
 		return nil, err
 	}
 
@@ -1814,6 +1768,104 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 		Retired:                retiredULIDs,
 		ReviewEntriesDismissed: dismissedIDs,
 	}, nil
+}
+
+// consolidateLockEvents resolves the write set and returns the event snapshots read
+// under lock. Keep the retire result in ULID order for callers.
+func (s *AdminService) consolidateLockEvents(
+	ctx context.Context, repo Repository, params ConsolidateParams,
+) ([]*Event, *Event, map[string]*Event, error) {
+	retireULIDs := slices.Clone(params.Retire)
+	slices.Sort(retireULIDs)
+	targets := make(map[string]*Event, len(retireULIDs)+2)
+	retireSet := make(map[string]bool, len(retireULIDs))
+	for _, ulid := range retireULIDs {
+		event, err := repo.GetByULID(ctx, ulid)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("get retire target %s: %w", ulid, err)
+		}
+		if event.LifecycleState == "deleted" {
+			return nil, nil, nil, fmt.Errorf("retire target %s is already deleted: %w", ulid, ErrConsolidateRetiredAlreadyDeleted)
+		}
+		retireSet[ulid] = true
+		targets[ulid] = event
+	}
+
+	if params.EventULID != "" {
+		canonical, err := repo.GetByULID(ctx, params.EventULID)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("get canonical event %s: %w", params.EventULID, err)
+		}
+		if canonical.LifecycleState == "deleted" {
+			return nil, nil, nil, fmt.Errorf("canonical event %s is deleted: %w", params.EventULID, ErrEventDeleted)
+		}
+		targets[params.EventULID] = canonical
+		projected := *canonical
+		if params.Event != nil && params.Event.Name != "" {
+			projected.Name = params.Event.Name
+		}
+
+		companion := s.consolidateFindSeriesCompanion(ctx, repo, &projected, retireULIDs)
+		if companion != nil {
+			event, err := repo.GetByULID(ctx, companion.ULID)
+			if err != nil {
+				return nil, nil, nil, fmt.Errorf("get series companion %s: %w", companion.ULID, err)
+			}
+			targets[companion.ULID] = event
+		}
+
+		if len(canonical.Occurrences) > 0 {
+			// A warning-only rewrite still locks its review row. Include its owner
+			// so that it serializes with a consolidation dismissing the same row.
+			reviews, err := repo.FindCrossWeekCompanionTargets(ctx, params.Retire)
+			if err != nil {
+				return nil, nil, nil, fmt.Errorf("find cross-week companion targets: %w", err)
+			}
+			for _, review := range reviews {
+				if _, exists := targets[review.EventULID]; exists {
+					continue
+				}
+				event, err := repo.GetByULID(ctx, review.EventULID)
+				if err != nil {
+					return nil, nil, nil, fmt.Errorf("get review owner %s: %w", review.EventULID, err)
+				}
+				targets[review.EventULID] = event
+			}
+		}
+	}
+
+	// A new canonical's row is private to this transaction. The create pipeline
+	// does not cross-link existing events or return an occurrence snapshot.
+	ordered := slices.Collect(maps.Values(targets))
+	slices.SortFunc(ordered, func(a, b *Event) int { return strings.Compare(a.ID, b.ID) })
+
+	// Anchor at the lowest events.id and acquire every existing event lock in
+	// ascending UUID order. Consolidations that share events or their review
+	// rows wait in the same order, so they cannot form a lock cycle.
+	for _, event := range ordered {
+		if err := repo.LockEventForUpdate(ctx, event.ID); err != nil {
+			return nil, nil, nil, fmt.Errorf("lock consolidation event %s: %w", event.ULID, err)
+		}
+		current, err := repo.GetByULID(ctx, event.ULID)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("re-read consolidation event %s after lock: %w", event.ULID, err)
+		}
+		if current.LifecycleState == "deleted" {
+			switch {
+			case retireSet[event.ULID]:
+				return nil, nil, nil, fmt.Errorf("retire target %s was deleted concurrently: %w", event.ULID, ErrRetryable)
+			case event.ULID == params.EventULID:
+				return nil, nil, nil, fmt.Errorf("canonical event %s was deleted concurrently: %w", event.ULID, ErrEventDeleted)
+			}
+		}
+		targets[event.ULID] = current
+	}
+
+	retired := make([]*Event, 0, len(retireULIDs))
+	for _, ulid := range retireULIDs {
+		retired = append(retired, targets[ulid])
+	}
+	return retired, targets[params.EventULID], targets, nil
 }
 
 // consolidateRetireEvents encapsulates steps 5 and 6 of the Consolidate algorithm:
@@ -1930,6 +1982,7 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 	txRepo Repository,
 	canonicalEvent *Event,
 	retireULIDs []string,
+	locked map[string]*Event,
 ) error {
 	if len(retireULIDs) == 0 || len(canonicalEvent.Occurrences) == 0 {
 		return nil
@@ -1963,6 +2016,10 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 	for _, target := range targets {
 		if target.EventULID == canonicalEvent.ULID {
 			continue
+		}
+
+		if _, ok := locked[target.EventULID]; !ok {
+			return fmt.Errorf("cross-week review owner %s appeared during consolidation: %w", target.EventULID, ErrRetryable)
 		}
 
 		entry, err := txRepo.GetReviewQueueEntry(ctx, target.ReviewID)
@@ -2184,40 +2241,50 @@ func (s *AdminService) consolidateResolvePending(
 	return nil
 }
 
-// consolidateSyncSeriesCompanion re-runs the cross-week series check against the
-// post-consolidation state and mirrors the surviving canonical onto the companion
-// event's pending review entry (or creates one if needed). Returns the current
-// companion for the canonical, if any.
-func (s *AdminService) consolidateSyncSeriesCompanion(
-	ctx context.Context,
-	txRepo Repository,
-	canonical *Event,
-	retireULIDs []string,
-) (*CrossWeekCompanion, error) {
-	if canonical == nil || canonical.PrimaryVenueID == nil || len(canonical.Occurrences) == 0 {
-		return nil, nil
+// consolidateFindSeriesCompanion excludes rows being retired, so discovery uses
+// the same candidates before and after retirement.
+func (s *AdminService) consolidateFindSeriesCompanion(
+	ctx context.Context, repo Repository, canonical *Event, retireULIDs []string,
+) *CrossWeekCompanion {
+	if canonical.PrimaryVenueID == nil || len(canonical.Occurrences) == 0 {
+		return nil
 	}
-
-	companion, err := txRepo.FindSeriesCompanion(ctx, SeriesCompanionQuery{
+	companion, err := repo.FindSeriesCompanion(ctx, SeriesCompanionQuery{
 		Synthetic:      canonical.Synthetic,
 		NormalizedName: canonical.Name,
 		VenueID:        *canonical.PrimaryVenueID,
 		StartTime:      canonical.Occurrences[0].StartTime,
 		ExcludeULID:    canonical.ULID,
+		ExcludeULIDs:   retireULIDs,
 	})
 	if err != nil {
 		s.logger.Warn().Err(err).
 			Str("canonical_ulid", canonical.ULID).
-			Msg("Consolidate: post-retirement cross-week series check failed, continuing")
-		return nil, nil
+			Msg("Consolidate: cross-week series check failed, continuing")
+		return nil
 	}
+	if companion == nil || companion.ULID == canonical.ULID || slices.Contains(retireULIDs, companion.ULID) {
+		return nil
+	}
+	return companion
+}
+
+// consolidateSyncSeriesCompanion re-runs discovery and writes only to a
+// companion that was locked during preflight.
+func (s *AdminService) consolidateSyncSeriesCompanion(
+	ctx context.Context,
+	txRepo Repository,
+	canonical *Event,
+	retireULIDs []string,
+	locked map[string]*Event,
+) (*CrossWeekCompanion, error) {
+	companion := s.consolidateFindSeriesCompanion(ctx, txRepo, canonical, retireULIDs)
 	if companion == nil {
 		return nil, nil
 	}
-	for _, retiredULID := range retireULIDs {
-		if companion.ULID == retiredULID {
-			return nil, nil
-		}
+	companionEvent, ok := locked[companion.ULID]
+	if !ok {
+		return nil, fmt.Errorf("series companion %s appeared during consolidation: %w", companion.ULID, ErrRetryable)
 	}
 
 	warning, err := crossWeekSeriesWarningForEvent(canonical, companion.VenueName)
@@ -2235,11 +2302,6 @@ func (s *AdminService) consolidateSyncSeriesCompanion(
 	// flips a published companion to pending_review when it inserts a new row.
 	// The events row lock inside UpsertReviewRow is the serialisation point, so
 	// a concurrent writer cannot abort the whole consolidation with 23505.
-	companionEvent, err := txRepo.GetByULID(ctx, companion.ULID)
-	if err != nil {
-		return nil, fmt.Errorf("fetch companion event %s: %w", companion.ULID, err)
-	}
-
 	companionStart, companionEnd := parseEventTimesFromEvent(companionEvent)
 	reconstructedPayload, err := reconstructPayloadFromEvent(companionEvent)
 	if err != nil {
