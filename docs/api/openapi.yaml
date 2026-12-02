@@ -18,9 +18,10 @@ info:
     `/api/v1/places/{id}`, `/api/v1/organizations`, `/api/v1/organizations/{id}`,
     `/api/v1/stats`, `/api/v1/openapi.json`, `/api/v1/openapi.yaml`) answer cross-origin requests from any origin, including `Origin: null`
     from `file://` pages, with `Access-Control-Allow-Origin: *` and no credentials header
-    (configurable via `CORS_PUBLIC_READS_OPEN`, default `true`). `429` responses carry the same
-    headers and expose `Retry-After`. Admin, auth and write routes only allow origins listed in
-    `CORS_ALLOWED_ORIGINS`.
+    (configurable via `CORS_PUBLIC_READS_OPEN`, default `true`). Browser clients can read
+    `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After` on
+    responses allowed by this policy, including `429`. Admin, auth and write routes only
+    allow origins listed in `CORS_ALLOWED_ORIGINS`.
     
     **Authenticated write access:** To submit or manage events, you need an API key.
     
@@ -102,11 +103,21 @@ info:
     - **Developers**: JWT token in `dev_auth_token` cookie or `Authorization: Bearer <token>` header
 
     ## Rate Limits
-    All public (unauthenticated) read endpoints share a single rate limit tier, configurable
-    via `RATE_LIMIT_PUBLIC` (default 60 requests per minute per IP). Individual endpoints
-    may have tighter per-endpoint limits:
-    - `POST /api/v1/dev/login`: configurable via `RATE_LIMIT_LOGIN`, default 5 attempts per 15-minute window per IP
-    - `POST /scraper/submissions`: configurable via `RATE_LIMIT_SUBMISSIONS_PER_IP_PER_24H`, default 20 URLs per 24 hours per IP
+    The REST server checks a shared token bucket per client IP before route authentication.
+    The bucket capacity and refill rate per minute are configurable via
+    `RATE_LIMIT_PUBLIC` (default 60). A value of 0 disables the bucket. Route-local
+    tiers, including the login tier (`RATE_LIMIT_LOGIN`, default 5), are set after this check.
+
+    Metered REST responses carry `X-RateLimit-Limit` (bucket capacity),
+    `X-RateLimit-Remaining` (whole tokens immediately available after this decision),
+    and `X-RateLimit-Reset` (Unix seconds when the bucket would be full if no more
+    requests consume tokens, rounded up). Tokens refill continuously.
+    On a token bucket `429`, use `Retry-After` as the number of seconds to wait
+    for the next token. The response body uses `application/problem+json`.
+    Browser preflights and the `/healthz` and `/readyz` probes bypass the bucket.
+
+    The URL submission endpoint applies a separate limit configurable via
+    `RATE_LIMIT_SUBMISSIONS_PER_IP_PER_24H` (default 20 URLs per 24 hours per IP).
 
     ## Geographic Boundaries
     Events outside the configured geographic scope may be filtered or flagged for review.
@@ -245,6 +256,12 @@ paths:
         '200':
           description: Paginated list of events
           headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
             Link:
               description: Pagination cursor (rel=next, RFC 8288) and alternate ICS feed URL (rel=alternate)
               schema:
@@ -256,6 +273,8 @@ paths:
                 $ref: '#/components/schemas/EventListResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
     post:
       operationId: createEvent
@@ -292,6 +311,12 @@ paths:
         '201':
           description: Event created successfully
           headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
             Location:
               description: URI of the created event
               schema:
@@ -311,6 +336,8 @@ paths:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/Event'
+        '429':
+          $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -343,6 +370,12 @@ paths:
         '200':
           description: Event details
           headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
             Link:
               description: Alternate ICS download URL for calendar clients (rel=alternate)
               schema:
@@ -363,6 +396,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/events:batch:
     post:
@@ -709,10 +744,19 @@ paths:
       responses:
         '200':
           description: Paginated list of places
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/PlaceListResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/places/{id}:
     get:
@@ -731,12 +775,21 @@ paths:
       responses:
         '200':
           description: Place details
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/Place'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/organizations:
     get:
@@ -755,10 +808,19 @@ paths:
       responses:
         '200':
           description: Paginated list of organizations
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/OrganizationListResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/organizations/{id}:
     get:
@@ -777,12 +839,21 @@ paths:
       responses:
         '200':
           description: Organization details
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/Organization'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/admin/events/pending:
     get:
@@ -2115,6 +2186,8 @@ paths:
                     format: date-time
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/auth/token:
     post:
@@ -2123,8 +2196,7 @@ paths:
       description: >
         Exchange an admin-role API key for a short-lived JWT token.
         The JWT lifetime is configurable via AUTH_TOKEN_EXCHANGE_EXPIRY_MINUTES
-        (default 60). Rate limited to 5 attempts per 15-minute window per IP
-        (configurable via RATE_LIMIT_LOGIN, default 5).
+        (default 60). The global IP rate limit applies before authentication.
       tags: [Auth]
       security:
         - apiKey: []
@@ -2154,7 +2226,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '429':
-          description: Too many requests (rate limit exceeded)
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/admin/developers/invite:
     post:
@@ -2503,7 +2575,7 @@ paths:
     post:
       operationId: developerLogin
       summary: Developer login
-      description: Authenticate developer with email/password and receive JWT token. Rate limited to 5 attempts per 15-minute window per IP (configurable via `RATE_LIMIT_LOGIN`, default 5).
+      description: Authenticate developer with email/password and receive JWT token. The global IP rate limit applies before authentication.
       tags: [Developer]
       security: []
       requestBody:
@@ -2550,11 +2622,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
-          description: Too many login attempts
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/dev/logout:
     post:
@@ -3500,16 +3568,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '429':
-          description: Rate limit exceeded — retry after 24 hours
-          headers:
-            Retry-After:
-              schema:
-                type: integer
-                example: 86400
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/URLSubmissionRateLimited'
         '500':
           description: Internal server error
           content:
@@ -3682,12 +3741,20 @@ paths:
       description: |
         Public counters used by landing pages and monitoring: entity counts,
         lifecycle split, recent/upcoming/past event counts and the event date range.
-        Responses are cacheable for five minutes (`Cache-Control: public, max-age=300`).
+        Responses are cacheable for five minutes. Metered responses use a private
+        cache because quota headers are specific to the client IP.
       tags: [Stats]
       security: []
       responses:
         '200':
           description: Server statistics
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitCapacity'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
           content:
             application/json:
               schema:
@@ -3698,6 +3765,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/geocode:
     get:
@@ -3825,11 +3894,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '429':
-          description: Rate limit exceeded
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ProblemDetails'
+          $ref: '#/components/responses/RateLimited'
 
   /api/v1/federation/sync:
     post:
@@ -3962,6 +4027,8 @@ paths:
             application/x-yaml:
               schema:
                 type: string
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /mcp:
     post:
@@ -8034,7 +8101,65 @@ components:
         Notes:
           type: string
 
+  headers:
+    RateLimitCapacity:
+      description: Maximum number of tokens the client's bucket holds. Present when the request is metered.
+      schema:
+        type: integer
+        minimum: 1
+      example: 60
+    RateLimitRemaining:
+      description: Whole tokens immediately available after admission or denial. Present when the request is metered.
+      schema:
+        type: integer
+        minimum: 0
+      example: 59
+    RateLimitReset:
+      description: Full-bucket refill time in Unix seconds, rounded up, assuming no more traffic. Present when the request is metered.
+      schema:
+        type: integer
+        format: int64
+      example: 1800000001
+
   responses:
+    RateLimited:
+      description: The client's token bucket is empty
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitCapacity'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+        Retry-After:
+          description: Minimum whole seconds to wait for the next token, assuming no competing requests.
+          schema:
+            type: integer
+            minimum: 1
+          example: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    URLSubmissionRateLimited:
+      description: The token bucket or the separate daily URL submission quota has been exhausted.
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitCapacity'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+        Retry-After:
+          description: Seconds to wait before retrying. The separate daily quota returns 86400.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
     BadRequest:
       description: Invalid request
       content:

@@ -325,6 +325,9 @@ func TestCORS_PublicReads_DoNotOpenWrites(t *testing.T) {
 		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 			t.Errorf("%s %s: Allow-Origin = %q, want none for non-whitelisted origin", tc.method, tc.path, got)
 		}
+		if got := rec.Header().Get("Access-Control-Expose-Headers"); got != "" {
+			t.Errorf("%s %s: Expose-Headers = %q, want none for non-whitelisted origin", tc.method, tc.path, got)
+		}
 	}
 
 	// Preflight announcing a write on a public path is not a public read.

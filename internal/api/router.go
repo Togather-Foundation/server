@@ -1035,9 +1035,10 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 //	HTTPMetrics -> CORS -> SecurityHeaders -> RateLimit -> RequestLogging ->
 //	OpenAPILink -> CorrelationID -> mux
 //
-// CORS and security headers sit outside RateLimit on purpose: a 429 must still carry
-// Access-Control-Allow-Origin and Expose-Headers (Retry-After), otherwise a browser
-// page sees an opaque network error instead of a readable "slow down" response.
+// The global limiter runs before route authentication and uses the public IP
+// bucket. Route-local tier context cannot change this check.
+// CORS and security headers sit outside RateLimit so a 429 carries the allowed
+// origin and exposes the quota and retry headers.
 // HTTPMetrics is outermost so it observes every response, including preflights and 429s.
 func applyGlobalMiddleware(mux http.Handler, cfg config.Config, logger zerolog.Logger, requireHTTPS bool) http.Handler {
 	handler := mux

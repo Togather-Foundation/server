@@ -11,7 +11,7 @@
 > `GET /api/v1/events`, places, organizations, or the change feed. The API key is an
 > **identity + write credential**: it lets you submit events (so the commons stays
 > accountable for who wrote what), gates the `/mcp` agent gateway, and enables
-> per-developer rate limits and usage stats. If you only need to *read*, skip straight
+> per-developer usage stats. If you only need to *read*, skip straight
 > to the [REST API](api-guide.md) — no signup.
 
 ### 1. Get Developer Access
@@ -206,21 +206,23 @@ This is **not an error** — it means the event already exists. Extract the `@id
 
 ## Rate Limits
 
-Your API keys have the following limits:
+The node shares a token bucket across requests from the same client IP, including
+authenticated requests. The default is 60 tokens of burst capacity and 60 tokens
+of refill per minute. The node operator can configure or disable this budget.
 
-| Tier | Limit | Use Case |
-|------|-------|----------|
-| **Agent** (your keys) | 300 requests/minute | Event submission, scraping |
-| **Public** (no key) | 60 requests/minute | Read-only access |
+Metered REST responses provide three headers:
 
-**Rate limit headers** are included in every response:
-```
-X-RateLimit-Limit: 300
-X-RateLimit-Remaining: 247
-X-RateLimit-Reset: 1643673600
+```http
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 59
+X-RateLimit-Reset: 1800000001
 ```
 
-**If you exceed the limit**, you'll get a `429 Too Many Requests` response. Implement exponential backoff:
+The headers show bucket capacity, whole tokens available after the decision, and
+the Unix timestamp when the bucket would be full without further requests. On a
+`429 Too Many Requests` problem response, wait at least the number of seconds in
+`Retry-After` before trying again. See the [API guide](api-guide.md#rate-limiting)
+for the complete contract.
 
 ```python
 import time

@@ -124,7 +124,8 @@ func CORS(cfg config.CORSConfig, logger zerolog.Logger) func(http.Handler) http.
 
 const (
 	allowHeaders  = "Content-Type, Authorization, Idempotency-Key, Accept, X-Request-ID"
-	exposeHeaders = "X-Request-ID, Retry-After"
+	exposeHeaders = "X-Request-ID, Retry-After, " + rateLimitLimitHeader + ", " +
+		rateLimitRemainingHeader + ", " + rateLimitResetHeader
 )
 
 // isPublicReadRequest reports whether r is a cross-origin read of a public endpoint:

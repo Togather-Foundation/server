@@ -203,7 +203,11 @@ func (h *StatsHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 	}
 
-	// Set cache headers for reasonable caching (5 minutes)
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	// Preserve private caching when the middleware attached an IP-specific quota.
+	visibility := "public"
+	if w.Header().Get("Cache-Control") == "private" {
+		visibility = "private"
+	}
+	w.Header().Set("Cache-Control", visibility+", max-age=300")
 	writeJSON(w, http.StatusOK, stats, contentTypeFromRequest(r))
 }

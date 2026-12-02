@@ -67,7 +67,7 @@ SEL uses **Role-Based Access Control (RBAC)** with three roles:
 - ✅ Export public data (JSON-LD, N-Triples)
 - ❌ Create, update, or delete any resources
 
-**Rate Limit**: 60 requests/minute
+**Rate Limit**: [Shared per-IP quota](#rate-limiting)
 
 **Use Case**: Public web apps, mobile apps, general consumers
 
@@ -81,7 +81,7 @@ SEL uses **Role-Based Access Control (RBAC)** with three roles:
 - ❌ Update or delete events created by others
 - ❌ Access admin endpoints
 
-**Rate Limit**: 300 requests/minute
+**Rate Limit**: [Shared per-IP quota](#rate-limiting)
 
 **Use Case**: Event scrapers, partner integrations, data feeds
 
@@ -94,7 +94,7 @@ SEL uses **Role-Based Access Control (RBAC)** with three roles:
 - ✅ Configure federation nodes
 - ✅ View system metrics and logs
 
-**Rate Limit**: Unlimited (0 = no limit)
+**Rate Limit**: [Shared per-IP quota](#rate-limiting)
 
 **Use Case**: System administrators, DevOps
 
@@ -380,7 +380,7 @@ Admins can manage developers through the CLI or admin UI:
 | POST | `/api/v1/dev/api-keys` | Create new API key |
 | DELETE | `/api/v1/dev/api-keys/{id}` | Revoke own API key |
 
-**Rate Limiting:** Developer authentication endpoints are rate-limited (5 attempts per 15 minutes for login).
+**Rate Limiting:** The [shared per-IP quota](#rate-limiting) applies to developer authentication endpoints.
 
 ---
 
@@ -442,7 +442,7 @@ Contact the SEL administrator to request an API key. Provide:
 **Response**: You'll receive:
 - **API Key**: `sel_live_abcdef1234567890...` (64-character string)
 - **Role**: `agent` (or `admin` if appropriate)
-- **Rate Limit**: Assigned tier (usually 300 req/min for agents)
+- **Rate Limit**: [Shared per-IP quota](#rate-limiting)
 
 **⚠️ IMPORTANT**: API keys are shown **only once** during creation. Store them securely (environment variables, secret manager).
 
@@ -610,7 +610,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 - Admin API keys **must** have an expiry (enforced at creation via `--expires-in-days`)
 - JWT lifetime: configurable via `AUTH_TOKEN_EXCHANGE_EXPIRY_MINUTES` (default 60 minutes) — shorter than admin login JWTs since agents can re-exchange freely
 - JWT subject = API key name (auditable to which key requested the token)
-- Rate limited to 5 attempts per 15-minute window per IP (login tier)
+- The [shared per-IP quota](#rate-limiting) applies before token exchange
 - If an API key is revoked, all JWTs from it naturally expire within the configured window
 - Admin routes remain unchanged (pure JWT validation, no middleware changes)
 
@@ -717,46 +717,44 @@ When a token expires, re-authenticate with `POST /api/v1/admin/login`.
 
 ## Rate Limiting
 
-All API endpoints are rate-limited to prevent abuse and ensure fair usage.
-
-### Rate Limit Tiers
-
-| Role | Requests/Minute | Burst Allowance | Use Case |
-|------|----------------|----------------|-----------|
-| **Public** | 60 | 10 | Anonymous browsing |
-| **Agent** | 300 | 50 | Community scrapers |
-| **Admin** | Unlimited | N/A | System administration |
-
-**Burst Allowance**: Allows short bursts above the per-minute rate (e.g., 70 requests in a single second is OK if average is <60/min).
+The REST server checks a shared token bucket per client IP before validating
+API keys, JWTs, or session cookies. A client IP is taken from the connection or
+from a forwarding header when the connection comes from a configured trusted
+proxy. Anonymous, authenticated, and unsuccessful authentication requests from
+that IP share its budget. The default capacity is 60 tokens, with continuous
+refill at 60 tokens per minute. Operators can change both with
+`RATE_LIMIT_PUBLIC`. A value of `0` disables the bucket.
 
 ### Rate Limit Headers
 
-Every API response includes rate limit information:
+Metered REST responses show the bucket's capacity, whole tokens left immediately
+after the decision, and the estimated Unix timestamp for a full refill assuming
+no more requests. An unmetered response omits these headers.
 
-```
-X-RateLimit-Limit: 300          # Requests allowed per minute
-X-RateLimit-Remaining: 247      # Requests remaining in current window
-X-RateLimit-Reset: 1640003600   # Unix timestamp when limit resets
+```http
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 59
+X-RateLimit-Reset: 1800000001
 ```
 
 ### Rate Limit Exceeded
 
-**Response** (429 Too Many Requests):
+An exhausted bucket returns a `429 Too Many Requests` response with content type
+`application/problem+json`:
 
 ```json
 {
   "type": "https://sel.events/problems/rate-limit-exceeded",
   "title": "Rate limit exceeded",
   "status": 429,
-  "detail": "Rate limit of 300 requests per minute exceeded. Please wait 45 seconds before retrying.",
+  "detail": "The request quota is exhausted. Retry after the delay in the Retry-After header.",
   "instance": "/api/v1/events"
 }
 ```
 
-**Headers**:
-```
-Retry-After: 45  # Seconds until rate limit resets
-```
+`Retry-After` gives the number of whole seconds to wait for the next token.
+Browser clients can read the quota and retry headers when their origin is
+allowed by CORS.
 
 ### Handling Rate Limits
 
@@ -770,8 +768,8 @@ Retry-After: 45  # Seconds until rate limit resets
    def api_call(url, headers):
        response = requests.get(url, headers=headers)
        
-       remaining = int(response.headers.get('X-RateLimit-Remaining', 0))
-       if remaining < 10:
+       remaining = response.headers.get('X-RateLimit-Remaining')
+       if remaining is not None and int(remaining) < 10:
            # Approaching limit, wait before next call
            time.sleep(2)
        
@@ -1171,7 +1169,7 @@ curl -H "Authorization: Bearer $SEL_API_KEY" \
 1. Implement exponential backoff
 2. Reduce request frequency
 3. Use batch endpoints where available
-4. Request higher rate limit tier
+4. Coordinate pacing with other callers that share your client IP
 
 **Example Fix**:
 ```python
@@ -1227,13 +1225,9 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 | 429 | Rate Limited | Wait and retry (see `Retry-After` header) |
 | 500 | Server Error | Retry with exponential backoff |
 
-### Rate Limit Tiers
+### Rate Limits
 
-| Role | Limit | Use Case |
-|------|-------|----------|
-| Public | 60/min | Anonymous |
-| Agent | 300/min | Integrations |
-| Admin | Unlimited | Administration |
+See the [shared per-IP quota](#rate-limiting) for how authorized requests are metered.
 
 ### Token Exchange Reference
 

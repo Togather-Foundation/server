@@ -1,11 +1,13 @@
 package middleware
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/api/problem"
 	"github.com/Togather-Foundation/server/internal/config"
 )
 
@@ -241,8 +243,8 @@ func TestTierPublic_RateLimit(t *testing.T) {
 	}
 
 	retryAfter := res.Header().Get("Retry-After")
-	if retryAfter != "60" {
-		t.Errorf("expected Retry-After header to be 60 for public tier, got %s", retryAfter)
+	if retryAfter != "30" {
+		t.Errorf("expected Retry-After header to be 30 for public tier, got %s", retryAfter)
 	}
 }
 
@@ -364,50 +366,91 @@ func BenchmarkRateLimit_Block(b *testing.B) {
 	}
 }
 
-func TestLoginRateLimit_TokenRefill(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping time-dependent test in short mode")
-	}
-
-	cfg := config.RateLimitConfig{
-		LoginPer15Minutes: 5,
-	}
-
-	handler := RateLimit(cfg)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func TestRateLimit_QuotaAndRefill(t *testing.T) {
+	initial := time.Unix(1_800_000_000, 250_000_000)
+	now := initial
+	cfg := config.RateLimitConfig{PublicPerMinute: 2}
+	handler := rateLimit(cfg, func() time.Time { return now })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	clientIP := "192.168.1.103:12345"
-
-	// Exhaust the burst allowance (5 requests)
-	for i := 0; i < 5; i++ {
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/login", nil)
-		req.RemoteAddr = clientIP
-		req = req.WithContext(WithRateLimitTier(req.Context(), TierLogin))
-		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, req)
+	for _, tt := range []struct {
+		name       string
+		elapsed    time.Duration
+		status     int
+		remaining  string
+		reset      string
+		retryAfter string
+	}{
+		{"first request", 0, 200, "1", "1800000031", ""},
+		{"burst exhausted", 0, 200, "0", "1800000061", ""},
+		{"denial", 0, 429, "0", "1800000061", "30"},
+		{"partial refill", 10*time.Second + time.Millisecond, 429, "0", "1800000061", "20"},
+		{"one token refilled", 30 * time.Second, 200, "0", "1800000091", ""},
+		{"full refill", 90 * time.Second, 200, "1", "1800000121", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			now = initial.Add(tt.elapsed)
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/events?limit=1", nil)
+			req.Header.Set("Accept", "application/ld+json")
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			if res.Code != tt.status {
+				t.Fatalf("status = %d, want %d", res.Code, tt.status)
+			}
+			for header, want := range map[string]string{
+				"X-RateLimit-Limit":     "2",
+				"X-RateLimit-Remaining": tt.remaining,
+				"X-RateLimit-Reset":     tt.reset,
+				"Retry-After":           tt.retryAfter,
+			} {
+				if got := res.Header().Get(header); got != want {
+					t.Errorf("%s = %q, want %q", header, got, want)
+				}
+			}
+			if res.Code == http.StatusTooManyRequests {
+				if got := res.Header().Get("Content-Type"); got != "application/problem+json" {
+					t.Errorf("Content-Type = %q, want application/problem+json", got)
+				}
+				var body problem.ProblemDetails
+				if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+					t.Fatal(err)
+				}
+				if body.Type != "https://sel.events/problems/rate-limit-exceeded" ||
+					body.Title != "Rate limit exceeded" || body.Status != 429 ||
+					body.Detail == "" || body.Instance != "/api/v1/events" {
+					t.Errorf("unexpected problem: %+v", body)
+				}
+				if got := res.Header().Get("Cache-Control"); got != "no-store" {
+					t.Errorf("Cache-Control = %q, want no-store", got)
+				}
+			}
+		})
 	}
+}
 
-	// 6th request should be blocked
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/login", nil)
-	req.RemoteAddr = clientIP
-	req = req.WithContext(WithRateLimitTier(req.Context(), TierLogin))
-	res := httptest.NewRecorder()
-	handler.ServeHTTP(res, req)
-
-	if res.Code != http.StatusTooManyRequests {
-		t.Fatalf("expected status 429, got %d", res.Code)
+func TestRateLimit_UnmeteredResponsesHaveNoQuota(t *testing.T) {
+	for _, tt := range []struct {
+		path  string
+		limit int
+	}{
+		{"/api/v1/events", 0},
+		{"/healthz", 1},
+		{"/readyz", 1},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			handler := RateLimit(config.RateLimitConfig{PublicPerMinute: tt.limit})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			for _, header := range []string{"X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"} {
+				if got := res.Header().Get(header); got != "" {
+					t.Errorf("unexpected %s = %q", header, got)
+				}
+			}
+		})
 	}
-
-	// Wait for one token to refill (3 minutes for login tier)
-	// In real usage: 1 token every 3 minutes
-	// For testing: simulate token bucket refill with small delay
-	time.Sleep(100 * time.Millisecond)
-
-	// Note: This test demonstrates the concept but doesn't wait 3 minutes.
-	// In production, after 3 minutes, 1 more request would be allowed.
-	// The token bucket will gradually refill, allowing sustained rate of
-	// 1 request per 3 minutes after the initial burst is exhausted.
 }
 
 // TestLimiterStore_Cleanup verifies that stale limiters are cleaned up (server-g746)

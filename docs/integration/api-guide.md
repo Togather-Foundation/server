@@ -33,7 +33,7 @@ The SEL API provides endpoints for submitting, retrieving, and managing cultural
 - **Idempotency**: Safe retries using `Idempotency-Key` header
 - **Provenance Tracking**: Full source attribution for all submitted data
 - **Auto-Review**: Intelligent triage based on data completeness
-- **Rate Limited**: Role-based limits protect service availability
+- **Rate Limited**: A per-IP quota protects service availability
 
 ### Content Types
 
@@ -126,37 +126,46 @@ API keys are created by administrators via the admin interface:
 
 ## Rate Limiting
 
-Rate limits are applied per IP address and vary by endpoint tier:
+The server checks a shared token bucket per client IP before authentication.
+Anonymous reads, authenticated requests, and failed authentication attempts all
+use the same IP's budget. By default the bucket holds 60 tokens and refills one
+token per second. Operators can change the capacity and per-minute refill rate
+with `RATE_LIMIT_PUBLIC` or set it to `0` to disable the bucket.
 
-| Tier | Endpoints | Limit | Description |
-|------|-----------|-------|-------------|
-| **Public** | `GET /api/v1/events`, `GET /api/v1/places`, etc. | 60 req/min | Read-only public access |
-| **Agent** | `POST /api/v1/events` (with API key) | 300 req/min | Authenticated scrapers/agents |
-| **Federation** | `POST /api/v1/federation/sync` | 500 req/min | Federated node sync |
-| **Admin** | `/api/v1/admin/*` | Unlimited (0) | Administrative operations |
-| **Login** | `POST /api/v1/admin/login` | 5 per 15 min | Login attempts (strict) |
+Metered REST responses include the quota snapshot.
 
-**Rate Limit Headers:**
+| Header | Meaning |
+|--------|---------|
+| `X-RateLimit-Limit` | Maximum tokens the bucket holds |
+| `X-RateLimit-Remaining` | Whole tokens available immediately after the request is admitted or denied |
+| `X-RateLimit-Reset` | Unix seconds when the bucket would be full with no further requests, rounded up |
 
-```http
-X-RateLimit-Limit: 300
-X-RateLimit-Remaining: 299
-X-RateLimit-Reset: 1643673600
-```
-
-**Rate Limit Exceeded:**
+An exhausted bucket returns `429 Too Many Requests` with
+`Content-Type: application/problem+json`. Use `Retry-After` to wait for the next
+token. Its value is rounded up to whole seconds and assumes no intervening
+requests use that token. Tokens refill continuously. `X-RateLimit-Reset` is the
+time to a full bucket.
 
 ```http
 HTTP/1.1 429 Too Many Requests
 Content-Type: application/problem+json
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 0
+X-RateLimit-Reset: 1800000060
+Retry-After: 1
 
 {
   "type": "https://sel.events/problems/rate-limit-exceeded",
   "title": "Rate limit exceeded",
   "status": 429,
-  "detail": "Rate limit exceeded. Try again in 60 seconds."
+  "detail": "The request quota is exhausted. Retry after the delay in the Retry-After header.",
+  "instance": "/api/v1/events"
 }
 ```
+
+Browser clients can read these headers where allowed by the node's CORS policy.
+Browser preflights, health probes, and disabled buckets omit quota headers.
+URL submissions also have a separate daily quota.
 
 ---
 
@@ -615,7 +624,7 @@ Sets `dev_auth_token` HttpOnly cookie for browser sessions.
 }
 ```
 
-**Rate Limit:** 5 attempts per 15 minutes per IP address.
+**Rate Limit:** The [shared per-IP quota](#rate-limiting) applies before authentication.
 
 #### POST /api/v1/dev/logout
 
@@ -1058,11 +1067,12 @@ All errors follow RFC 7807 (Problem Details for HTTP APIs).
   "type": "https://sel.events/problems/rate-limit-exceeded",
   "title": "Rate limit exceeded",
   "status": 429,
-  "detail": "Rate limit exceeded. Try again in 60 seconds."
+  "detail": "The request quota is exhausted. Retry after the delay in the Retry-After header.",
+  "instance": "/api/v1/events"
 }
 ```
 
-**Solution:** Respect rate limits and implement exponential backoff.
+**Solution:** Honor `Retry-After` and apply backoff if throttling continues.
 
 ---
 
@@ -1186,8 +1196,8 @@ submit_event(
 import time
 from ratelimit import limits, sleep_and_retry
 
-# Agent tier: 300 requests per minute
-CALLS_PER_MINUTE = 300
+# Default IP quota. Adjust this value for your node and other callers sharing the IP.
+CALLS_PER_MINUTE = 60
 ONE_MINUTE = 60
 
 @sleep_and_retry

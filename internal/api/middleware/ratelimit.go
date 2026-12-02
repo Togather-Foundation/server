@@ -2,12 +2,15 @@ package middleware
 
 import (
 	"context"
+	"math"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/api/problem"
 	"github.com/Togather-Foundation/server/internal/config"
 	"golang.org/x/time/rate"
 )
@@ -39,7 +42,17 @@ func WithRateLimitTierHandler(tier RateLimitTier) func(http.Handler) http.Handle
 	}
 }
 
+const (
+	rateLimitLimitHeader     = "X-RateLimit-Limit"
+	rateLimitRemainingHeader = "X-RateLimit-Remaining"
+	rateLimitResetHeader     = "X-RateLimit-Reset"
+)
+
 func RateLimit(cfg config.RateLimitConfig) func(http.Handler) http.Handler {
+	return rateLimit(cfg, time.Now)
+}
+
+func rateLimit(cfg config.RateLimitConfig, clock func() time.Time) func(http.Handler) http.Handler {
 	store := newLimiterStore(cfg)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -53,20 +66,38 @@ func RateLimit(cfg config.RateLimitConfig) func(http.Handler) http.Handler {
 				tier = value
 			}
 
-			limiter := store.limiter(tier, clientKey(r, cfg.TrustedProxyCIDRs))
-			if limiter == nil {
+			entry := store.limiter(tier, clientKey(r, cfg.TrustedProxyCIDRs))
+			if entry == nil {
 				next.ServeHTTP(w, r)
 				return
 			}
 
-			if !limiter.Allow() {
-				// Set appropriate Retry-After header based on tier
-				retryAfter := "60" // Default: 1 minute
-				if tier == TierLogin {
-					retryAfter = "180" // Login: 3 minutes (token refill rate)
+			isREST := r.URL.Path == "/api/v1" || strings.HasPrefix(r.URL.Path, "/api/v1/")
+			allowed, tokens, now := entry.take(clock)
+			burst := entry.limiter.Burst()
+			refillRate := float64(entry.limiter.Limit())
+			if isREST {
+				secondsToFull := (float64(burst) - tokens) / refillRate
+				fraction := float64(now.Nanosecond()) / float64(time.Second)
+				reset := now.Unix() + int64(math.Ceil(fraction+secondsToFull))
+				w.Header().Set(rateLimitLimitHeader, strconv.Itoa(burst))
+				w.Header().Set(rateLimitRemainingHeader, strconv.Itoa(int(tokens)))
+				w.Header().Set(rateLimitResetHeader, strconv.FormatInt(reset, 10))
+				// The quota snapshot belongs to this client IP.
+				w.Header().Set("Cache-Control", "private")
+			}
+
+			if !allowed {
+				retryAfter := max(1, int(math.Ceil((1-tokens)/refillRate)))
+				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+				if isREST {
+					w.Header().Set("Cache-Control", "no-store")
+					problem.Write(w, r, http.StatusTooManyRequests,
+						"https://sel.events/problems/rate-limit-exceeded", "Rate limit exceeded", nil, "",
+						problem.WithDetail("The request quota is exhausted. Retry after the delay in the Retry-After header."))
+				} else {
+					w.WriteHeader(http.StatusTooManyRequests)
 				}
-				w.Header().Set("Retry-After", retryAfter)
-				w.WriteHeader(http.StatusTooManyRequests)
 				return
 			}
 
@@ -83,8 +114,19 @@ type limiterStore struct {
 }
 
 type limiterEntry struct {
+	mu       sync.Mutex
 	limiter  *rate.Limiter
 	lastSeen time.Time
+}
+
+// take snapshots the balance immediately after admission, before another request
+// can consume a token from the same bucket.
+func (e *limiterEntry) take(clock func() time.Time) (allowed bool, tokens float64, now time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now = clock()
+	allowed = e.limiter.AllowN(now, 1)
+	return allowed, max(0, e.limiter.TokensAt(now)), now
 }
 
 func newLimiterStore(cfg config.RateLimitConfig) *limiterStore {
@@ -107,7 +149,7 @@ func newLimiterStore(cfg config.RateLimitConfig) *limiterStore {
 	return store
 }
 
-func (s *limiterStore) limiter(tier RateLimitTier, key string) *rate.Limiter {
+func (s *limiterStore) limiter(tier RateLimitTier, key string) *limiterEntry {
 	limit := s.perMinute[tier]
 	if limit <= 0 {
 		return nil
@@ -124,7 +166,7 @@ func (s *limiterStore) limiter(tier RateLimitTier, key string) *rate.Limiter {
 	if entry, ok := s.limiters[lookup]; ok {
 		// Update last seen time for TTL-based cleanup
 		entry.lastSeen = time.Now()
-		return entry.limiter
+		return entry
 	}
 
 	// Special handling for login tier: 5 attempts per 15 minutes
@@ -139,11 +181,16 @@ func (s *limiterStore) limiter(tier RateLimitTier, key string) *rate.Limiter {
 		limiter = rate.NewLimiter(rate.Every(interval), limit)
 	}
 
-	s.limiters[lookup] = &limiterEntry{
+	if limiter.Limit() == rate.Inf {
+		return nil
+	}
+
+	entry := &limiterEntry{
 		limiter:  limiter,
 		lastSeen: time.Now(),
 	}
-	return limiter
+	s.limiters[lookup] = entry
+	return entry
 }
 
 // cleanupLoop runs a background goroutine that periodically removes stale limiter entries

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/api/middleware"
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/storage/postgres"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -194,6 +196,20 @@ func TestStatsHandler_GetStats(t *testing.T) {
 				t.Errorf("Cache-Control = %v, want 'public, max-age=300'", cacheControl)
 			}
 		})
+	}
+}
+
+func TestStatsHandler_MeteredResponseUsesPrivateCache(t *testing.T) {
+	stats := NewStatsHandler(&mockStatsQuerier{}, "1.0.0", "abc123", time.Now(), "test")
+	handler := middleware.RateLimit(config.RateLimitConfig{PublicPerMinute: 60})(http.HandlerFunc(stats.GetStats))
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/v1/stats", nil))
+
+	if got := res.Header().Get("Cache-Control"); got != "private, max-age=300" {
+		t.Errorf("Cache-Control = %q, want private, max-age=300", got)
+	}
+	if got := res.Header().Get("X-RateLimit-Remaining"); got != "59" {
+		t.Errorf("X-RateLimit-Remaining = %q, want 59", got)
 	}
 }
 
