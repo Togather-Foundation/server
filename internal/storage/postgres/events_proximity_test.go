@@ -85,6 +85,22 @@ func TestEventRepositoryListProximityEffectiveVenue(t *testing.T) {
 	}
 	require.ElementsMatch(t, expected, actual)
 
+	// The venue ID and radius must both match the effective occurrence venue.
+	for _, venue := range []struct {
+		ulid     string
+		expected []string
+	}{{near.ULID, expected}, {far.ULID, nil}} {
+		result, err = repo.List(ctx, events.Filters{
+			Query: "fixture", VenueULID: venue.ulid, Latitude: &lat, Longitude: &lon, RadiusKm: &radius, PublicOnly: true,
+		}, events.Pagination{Limit: 100})
+		require.NoError(t, err)
+		actual = nil
+		for _, event := range result.Events {
+			actual = append(actual, event.ULID)
+		}
+		require.ElementsMatch(t, venue.expected, actual)
+	}
+
 	// Without proximity, missing coordinates, virtual events, and far venues remain visible.
 	result, err = repo.List(ctx, events.Filters{PublicOnly: true}, events.Pagination{Limit: 100})
 	require.NoError(t, err)
@@ -220,18 +236,19 @@ func TestEventRepositoryListProximityIndexPlan(t *testing.T) {
 	require.Contains(t, definition, "geo_point")
 	require.Contains(t, definition, "::geography")
 
-	// A selective 5km search among 5,000 geocoded venues/events is large enough
-	// to give the planner a realistic choice, without forcing enable_seqscan off.
+	// Put a cluster of venues inside the 5 km radius. A short substring has no
+	// usable trigrams, and a dense radius can match far more venues than estimated.
 	_, err := pool.Exec(ctx, `
 		WITH venues AS (
 			INSERT INTO places (ulid, name, latitude, longitude)
 			SELECT lpad(g::text, 26, '0'), 'Plan venue ' || g,
-				CASE WHEN g = 1 THEN 43.6532 ELSE 10 + (g % 6000) / 100.0 END,
-				CASE WHEN g = 1 THEN -79.3832 ELSE 10 + (g % 15000) / 100.0 END
+				CASE WHEN g <= 1000 THEN 43.6532 ELSE 10 + (g % 6000) / 100.0 END,
+				CASE WHEN g <= 1000 THEN -79.3832 ELSE 10 + (g % 15000) / 100.0 END
 			FROM generate_series(1, 5000) g RETURNING id, ulid
 		), seeded_events AS (
 			INSERT INTO events (ulid, name, primary_venue_id, lifecycle_state)
-			SELECT ulid, 'Plan event ' || ulid, id, 'published' FROM venues
+			SELECT ulid, CASE WHEN ulid::bigint % 100 <> 2 THEN 'AI event ' ELSE 'Other event ' END || ulid,
+				id, 'published' FROM venues
 			RETURNING id, primary_venue_id
 		)
 		INSERT INTO event_occurrences (event_id, start_time, venue_id)
@@ -249,10 +266,11 @@ func TestEventRepositoryListProximityIndexPlan(t *testing.T) {
 	defer tracedPool.Close()
 	lat, lon, radius := 43.6532, -79.3832, 5.0
 	result, err := NewEventRepository(tracedPool, zerolog.Nop()).List(ctx,
-		events.Filters{Latitude: &lat, Longitude: &lon, RadiusKm: &radius, PublicOnly: true}, events.Pagination{Limit: 10})
+		events.Filters{Query: "AI", Latitude: &lat, Longitude: &lon, RadiusKm: &radius, PublicOnly: true}, events.Pagination{Limit: 10})
 	require.NoError(t, err)
-	require.Len(t, result.Events, 1)
+	require.Len(t, result.Events, 10)
 	require.Equal(t, "00000000000000000000000001", result.Events[0].ULID)
+	require.Equal(t, "00000000000000000000000003", result.Events[1].ULID)
 	rows, err := pool.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+trace.sql, trace.args...)
 	require.NoError(t, err)
 	defer rows.Close()
@@ -263,10 +281,8 @@ func TestEventRepositoryListProximityIndexPlan(t *testing.T) {
 		plan = append(plan, line)
 	}
 	require.NoError(t, rows.Err())
-	// Do not assert a planner snapshot or chosen strategy: those vary with
-	// PostgreSQL versions/statistics. The migration definition above guards the
-	// expression index; log the real query's natural plan for performance review.
 	t.Log("Event proximity plan (5,000 venues/events):\n" + strings.Join(plan, "\n"))
+	require.Contains(t, strings.Join(plan, "\n"), "hashed SubPlan", "nearby venue IDs should be built once and probed by effective venue ID")
 
 	t.Run("migration reverses and reapplies", func(t *testing.T) {
 		tx, err := pool.Begin(ctx)
