@@ -273,7 +273,7 @@ All supported fields:
   "doorTime": "2026-02-15T19:30:00-05:00",
   
   "location": {
-    "@id": "https://toronto.togather.foundation/places/01ABC...",
+    "@id": "https://staging.toronto.togather.foundation/places/01ABC...",
     "name": "Venue Name",
     "streetAddress": "123 Main St",
     "addressLocality": "Toronto",
@@ -291,7 +291,7 @@ All supported fields:
   },
   
   "organizer": {
-    "@id": "https://toronto.togather.foundation/organizations/01XYZ...",
+    "@id": "https://staging.toronto.togather.foundation/organizations/01XYZ...",
     "name": "Organizer Name",
     "url": "https://organizer.com"
   },
@@ -396,7 +396,7 @@ Content-Type: application/ld+json
 {
   "@context": "https://schema.org",
   "@type": "Event",
-  "@id": "https://toronto.togather.foundation/events/01KG123ABC...",
+  "@id": "https://staging.toronto.togather.foundation/events/01KG123ABC...",
   "name": "Comedy Night at The Tranzac",
   "location": {
     "@type": "Place",
@@ -414,7 +414,7 @@ Content-Type: application/ld+json
 {
   "@context": "https://schema.org",
   "@type": "Event",
-  "@id": "https://toronto.togather.foundation/events/01KG123ABC...",
+  "@id": "https://staging.toronto.togather.foundation/events/01KG123ABC...",
   "name": "Comedy Night at The Tranzac"
 }
 ```
@@ -478,10 +478,10 @@ coordinate coverage is incomplete. No distance is returned or used for sorting.
     {
       "@context": "https://schema.org",
       "@type": "Event",
-      "@id": "https://toronto.togather.foundation/events/01KG...",
+      "@id": "https://staging.toronto.togather.foundation/events/01KG...",
       "name": "Comedy Night at The Tranzac",
       "startDate": "2026-02-15T20:00:00-05:00",
-      "location": "https://toronto.togather.foundation/places/01KH..."
+      "location": "https://staging.toronto.togather.foundation/places/01KH..."
     }
   ],
   "next_cursor": "MTczODg5MTIwMDAwMDowMUtHMTIzQUJD"
@@ -529,14 +529,14 @@ non-public event's existence is never leaked (see below).
 {
   "@context": "https://schema.org",
   "@type": "Event",
-  "@id": "https://toronto.togather.foundation/events/01KG...",
+  "@id": "https://staging.toronto.togather.foundation/events/01KG...",
   "name": "Comedy Night at The Tranzac",
   "description": "Join us for an evening of stand-up comedy...",
   "startDate": "2026-02-15T20:00:00-05:00",
   "endDate": "2026-02-15T23:00:00-05:00",
   "location": {
     "@type": "Place",
-    "@id": "https://toronto.togather.foundation/places/01KH...",
+    "@id": "https://staging.toronto.togather.foundation/places/01KH...",
     "name": "The Tranzac",
     "address": {
       "@type": "PostalAddress",
@@ -562,7 +562,7 @@ Content-Type: application/ld+json
 {
   "@context": "https://schema.org",
   "@type": "Event",
-  "@id": "https://toronto.togather.foundation/events/01KG...",
+  "@id": "https://staging.toronto.togather.foundation/events/01KG...",
   "sel:tombstone": true,
   "sel:deletedAt": "2026-01-15T10:30:00Z"
 }
@@ -976,7 +976,7 @@ Content-Type: application/ld+json
 {
   "@context": "https://schema.org",
   "@type": "Event",
-  "@id": "https://toronto.togather.foundation/events/01KG123ABC...",
+  "@id": "https://staging.toronto.togather.foundation/events/01KG123ABC...",
   "name": "Jazz Night",
   "startDate": "2026-02-15T20:00:00-05:00"
 }

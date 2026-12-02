@@ -207,7 +207,7 @@ The SEL automatically detects duplicate events. If you submit the same event twi
 ```bash
 HTTP/1.1 409 Conflict
 {
-  "@id": "https://toronto.togather.foundation/events/01KG...",
+  "@id": "https://staging.toronto.togather.foundation/events/01KG...",
   "name": "Event Name"
 }
 ```
