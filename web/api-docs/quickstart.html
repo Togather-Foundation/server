@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Developer quickstart | Togather</title>
+    <link rel="alternate" type="text/markdown" href="/api/docs.md">
+    <style>
+        body { font: 1rem/1.6 system-ui, sans-serif; margin: 2rem auto; max-width: 48rem; padding: 0 1rem; }
+        pre { background: #f3f5f7; color: #171717; padding: 1rem; overflow: auto; }
+        code { overflow-wrap: anywhere; }
+    </style>
+</head>
+<body>
+    <main>
+        <nav aria-label="Documentation">
+            <a href="/">Node homepage</a> ·
+            <a href="/api/docs.md">Markdown</a> ·
+            <a href="/api/docs/reference">Interactive API reference</a>
+        </nav>
+        <h1>Developer quickstart</h1>
+        <p>Read public Shared Events Library data over REST or MCP without an API key.</p>
+
+        <h2>Choose a node</h2>
+        <p>These commands use this node. <a href="https://staging.toronto.togather.foundation/">Toronto staging</a>
+            is publicly accessible for early alpha testing. It contains real event data whose
+            accuracy is not guaranteed. Togather has no production server yet.</p>
+        <pre><code>TOGATHER_URL={{.ShellURL}}</code></pre>
+
+        <h2>Read an event over REST</h2>
+        <p><a href="/api/v1/events?limit=1">Read the first event from this node</a> or run the command below.</p>
+        <pre><code>curl -fsS -H 'Accept: application/ld+json' "$TOGATHER_URL/api/v1/events?limit=1"</code></pre>
+        <p>Read the events from <code>items</code>. For event filters and pagination,
+            see the <a href="https://github.com/Togather-Foundation/server/blob/main/docs/integration/api-guide.md#event-retrieval">REST event guide</a>.</p>
+
+        <h2>Connect an MCP client</h2>
+        <p>In a client that supports Streamable HTTP, add
+            <code>{{.MCPURL}}</code> as a server URL.
+            Leave authentication unset for public reads. Call the <code>events</code>
+            tool with <code>{"limit": 1}</code>. To try the same call with curl, run:</p>
+        <pre><code>curl -fsS "$TOGATHER_URL/mcp" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"events","arguments":{"limit":1}}}'</code></pre>
+        <p>The <a href="https://github.com/Togather-Foundation/server/blob/main/docs/integration/mcp-server.md">MCP integration guide</a>
+            covers client configuration, tool arguments, and the initialization protocol.
+            MCP is available on nodes with the HTTP transport enabled.</p>
+
+        <h2>Get a key to submit events</h2>
+        <p>Open the <a href="/dev/login">developer portal for this node</a>, sign in, and create an API key.
+            Send <code>Authorization: Bearer &lt;api-key&gt;</code> when submitting an event over REST
+            or calling an MCP write or account tool on this node.</p>
+
+        <h2>API reference</h2>
+        <ul>
+            <li><a href="/api/docs/reference">Interactive Scalar reference</a> (JavaScript)</li>
+            <li>OpenAPI specification in <a href="/api/v1/openapi.json">JSON</a> and <a href="/api/v1/openapi.yaml">YAML</a></li>
+            <li><a href="https://github.com/Togather-Foundation/server/blob/main/docs/integration/developer-quickstart.md">Key management guide</a></li>
+        </ul>
+    </main>
+</body>
+</html>

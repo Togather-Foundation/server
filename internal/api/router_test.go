@@ -321,6 +321,7 @@ func TestPublicRouteNotFound(t *testing.T) {
 		{"POST", "/", "", 405, "", "", "GET, HEAD"},
 		{"GET", "/does-not-exist", "", 404, "text/html", `href="/api/docs"`, ""},
 		{"GET", "/does-not-exist", "text/markdown", 404, "text/markdown", "[Developer quickstart](/api/docs)", ""},
+		{"HEAD", "/does-not-exist", "", 404, "text/html", "", ""},
 		{"HEAD", "/does-not-exist", "text/markdown", 404, "text/markdown", "", ""},
 		{"GET", "/api/v1", "application/json", 404, "application/problem+json", "not-found", ""},
 		{"GET", "/api/v1/does-not-exist?limit=1", "application/json", 404, "application/problem+json", "not-found", ""},
@@ -353,6 +354,10 @@ func TestPublicRouteNotFound(t *testing.T) {
 			if !strings.Contains(rec.Body.String(), tc.body) {
 				t.Errorf("body does not contain %q", tc.body)
 			}
+			if tc.status == http.StatusNotFound && strings.HasPrefix(tc.mediaType, "text/") && tc.mediaType != "text/plain" &&
+				!strings.Contains(strings.Join(rec.Header().Values("Vary"), ", "), "Accept") {
+				t.Error("web 404 missing Vary: Accept")
+			}
 			if tc.method == http.MethodHead && rec.Body.Len() != 0 {
 				t.Error("HEAD wrote a body")
 			}
@@ -364,6 +369,51 @@ func TestPublicRouteNotFound(t *testing.T) {
 				if got.Status != tc.status || got.Instance != req.URL.Path || got.Type == "" || got.Title == "" || got.Detail == "" {
 					t.Errorf("incomplete not-found problem: %+v", got)
 				}
+			}
+		})
+	}
+}
+
+func TestPublicDeveloperDocs(t *testing.T) {
+	router := newOfflineRouter(t)
+	for _, tc := range []struct {
+		path, accept, mediaType, vary, link, body string
+	}{
+		{"/", "", "text/html", "Accept", `</index.md>; rel="alternate"`, `href="/api/docs"`},
+		{"/", "text/markdown", "text/markdown", "Accept", `</index.md>; rel="alternate"`, "[Developer quickstart](/api/docs)"},
+		{"/", "text/html, text/markdown;q=0", "text/html", "Accept", `</index.md>; rel="alternate"`, "Shared Events Library"},
+		{"/index.md", "", "text/markdown", "", "", "[Developer quickstart](/api/docs)"},
+		{"/api/docs", "", "text/html", "Accept", `</api/docs.md>; rel="alternate"`, `href="/api/docs/reference"`},
+		{"/api/docs/", "", "text/html", "Accept", `</api/docs.md>; rel="alternate"`, `href="/dev/login"`},
+		{"/api/docs", "text/markdown", "text/markdown", "Accept", `</api/docs.md>; rel="alternate"`, "# Developer quickstart"},
+		{"/api/docs.md", "", "text/markdown", "", "", "# Developer quickstart"},
+		{"/api/docs/reference", "", "text/html", "", "", "Scalar.createApiReference"},
+		{"/api/docs/index.html", "", "text/html", "", "", "Scalar.createApiReference"},
+		{"/llms.txt", "", "text/plain", "", "", "[Quickstart (Markdown)](/api/docs.md)"},
+	} {
+		t.Run(tc.path+" "+tc.accept, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req.Header.Set("Accept", tc.accept)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Errorf("status = %d, want 200", rec.Code)
+			}
+			if !strings.HasPrefix(rec.Header().Get("Content-Type"), tc.mediaType) {
+				t.Errorf("Content-Type = %q, want %q", rec.Header().Get("Content-Type"), tc.mediaType)
+			}
+			if !strings.Contains(strings.Join(rec.Header().Values("Vary"), ", "), tc.vary) {
+				t.Errorf("Vary = %v, want %q", rec.Header().Values("Vary"), tc.vary)
+			}
+			links := strings.Join(rec.Header().Values("Link"), ", ")
+			if !strings.Contains(links, tc.link) {
+				t.Errorf("Link = %q, want %q", links, tc.link)
+			}
+			if strings.HasPrefix(tc.path, "/api/") && !strings.Contains(links, `<https://node.example/api/v1/openapi.json>; rel="service-desc"`) {
+				t.Errorf("Link = %q, missing service-desc", links)
+			}
+			if !strings.Contains(rec.Body.String(), tc.body) {
+				t.Errorf("body does not contain %q", tc.body)
 			}
 		})
 	}

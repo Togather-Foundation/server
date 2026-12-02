@@ -3,11 +3,12 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
 func TestAPIDocsHandler(t *testing.T) {
-	handler := APIDocsHandler()
+	handler := APIDocsHandler("https://node.example/")
 
 	tests := []struct {
 		name           string
@@ -17,14 +18,14 @@ func TestAPIDocsHandler(t *testing.T) {
 		expectedType   string
 	}{
 		{
-			name:           "GET root returns index.html",
+			name:           "GET root returns HTML quickstart",
 			method:         http.MethodGet,
 			path:           "/api/docs",
 			expectedStatus: http.StatusOK,
 			expectedType:   "text/html",
 		},
 		{
-			name:           "GET with trailing slash returns index.html",
+			name:           "GET with trailing slash returns HTML quickstart",
 			method:         http.MethodGet,
 			path:           "/api/docs/",
 			expectedStatus: http.StatusOK,
@@ -76,9 +77,13 @@ func TestAPIDocsHandler(t *testing.T) {
 
 			if tt.expectedType != "" {
 				contentType := rec.Header().Get("Content-Type")
-				if contentType != tt.expectedType && !containsContentType(contentType, tt.expectedType) {
+				if !strings.HasPrefix(contentType, tt.expectedType) {
 					t.Errorf("expected Content-Type to contain %q, got %q", tt.expectedType, contentType)
 				}
+			}
+
+			if tt.method == http.MethodHead && rec.Body.Len() != 0 {
+				t.Error("HEAD wrote a body")
 			}
 
 			// Verify cache headers for successful responses
@@ -94,10 +99,8 @@ func TestAPIDocsHandler(t *testing.T) {
 					if cacheControl != "no-cache, must-revalidate" {
 						t.Errorf("expected no-cache for HTML, got %q", cacheControl)
 					}
-					// HTML should have relaxed CSP to allow Scalar inline scripts
-					csp := rec.Header().Get("Content-Security-Policy")
-					if !contains(csp, "'unsafe-inline'") {
-						t.Errorf("expected CSP to allow unsafe-inline for HTML, got %q", csp)
+					if csp := rec.Header().Get("Content-Security-Policy"); csp != "" {
+						t.Errorf("quickstart should inherit the server's default CSP, got %q", csp)
 					}
 				}
 			}
@@ -107,10 +110,10 @@ func TestAPIDocsHandler(t *testing.T) {
 
 // TestAPIDocsHandlerContent verifies the embedded files are actually served
 func TestAPIDocsHandlerContent(t *testing.T) {
-	handler := APIDocsHandler()
+	handler := APIDocsHandler("https://node.example/")
 
-	t.Run("index.html contains Scalar initialization", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api/docs", nil)
+	t.Run("interactive reference contains Scalar initialization", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/docs/reference", nil)
 		rec := httptest.NewRecorder()
 
 		handler.ServeHTTP(rec, req)
@@ -121,6 +124,10 @@ func TestAPIDocsHandlerContent(t *testing.T) {
 
 		body := rec.Body.String()
 
+		if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "'unsafe-inline'") {
+			t.Errorf("expected Scalar-specific CSP, got %q", csp)
+		}
+
 		// Verify key elements of the Scalar UI HTML
 		requiredStrings := []string{
 			"<!doctype html>",
@@ -130,7 +137,7 @@ func TestAPIDocsHandlerContent(t *testing.T) {
 		}
 
 		for _, required := range requiredStrings {
-			if !contains(body, required) {
+			if !strings.Contains(body, required) {
 				t.Errorf("expected HTML to contain %q, but it was not found", required)
 			}
 		}
@@ -152,23 +159,37 @@ func TestAPIDocsHandlerContent(t *testing.T) {
 	})
 }
 
-// Helper functions
-func contains(haystack, needle string) bool {
-	return len(haystack) > 0 && len(needle) > 0 &&
-		(haystack == needle || len(haystack) >= len(needle) &&
-			findSubstring(haystack, needle))
-}
-
-func findSubstring(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
+func TestQuickstartWithoutJavaScript(t *testing.T) {
+	handler := APIDocsHandler("https://node.example/")
+	for _, path := range []string{"/api/docs", "/api/docs.md"} {
+		t.Run(path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			body := rec.Body.String()
+			if strings.Contains(body, "https://node.example//") || strings.Contains(body, "test data") {
+				t.Error("quickstart contains an incorrect node URL or staging description")
+			}
+			if strings.Contains(body, "<script") || strings.Contains(body, "Scalar.createApiReference") {
+				t.Error("the quickstart contains executable JavaScript")
+			}
+			for _, required := range []string{
+				"https://staging.toronto.togather.foundation",
+				"/api/v1/events?limit=1",
+				"tools/call",
+				"/dev/login",
+				"/api/docs/reference",
+				"docs/integration/mcp-server.md",
+				"docs/integration/api-guide.md",
+				"early alpha testing",
+				"real event data",
+				"accuracy is not guaranteed",
+				"no production server yet",
+				"https://node.example/mcp",
+			} {
+				if !strings.Contains(body, required) {
+					t.Errorf("quickstart missing %q", required)
+				}
+			}
+		})
 	}
-	return false
-}
-
-func containsContentType(contentType, expected string) bool {
-	// Content-Type may include charset, e.g., "text/html; charset=utf-8"
-	return contains(contentType, expected)
 }

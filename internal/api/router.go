@@ -528,6 +528,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	mux := http.NewServeMux()
 	// Landing page at web root (server-4i67)
 	mux.Handle("/{$}", web.IndexHandler())
+	mux.Handle("/index.md", web.IndexMarkdownHandler())
 	mux.Handle("/landing.js", web.LandingJSHandler())
 	// Well-known endpoints (RFC 8615). Known ones are registered explicitly;
 	// anything else under /.well-known/ returns 404 rather than falling through
@@ -557,8 +558,13 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	mux.Handle("/readyz", healthChecker.Readyz()) // Readiness check with dependency verification
 	mux.Handle("/version", VersionHandler(version, gitCommit, buildDate))
 	mux.Handle("/api/v1/stats", http.HandlerFunc(statsHandler.GetStats)) // Public server statistics (server-71ua)
-	mux.Handle("/api/docs/", web.APIDocsHandler())                       // Scalar API documentation UI (server-6lnc)
-	mux.Handle("/api/docs", web.APIDocsHandler())                        // Scalar API documentation UI (server-6lnc)
+	apiDocs := web.APIDocsHandler(cfg.Server.BaseURL)
+	mux.Handle("/api/docs", apiDocs)
+	mux.Handle("/api/docs/{$}", apiDocs)
+	mux.Handle("/api/docs.md", apiDocs)
+	mux.Handle("/api/docs/reference", apiDocs)
+	mux.Handle("/api/docs/index.html", apiDocs)
+	mux.Handle("/api/docs/scalar-standalone.js", apiDocs)
 
 	// Prometheus metrics endpoint (FR-022)
 	mux.Handle("/metrics", promhttp.HandlerFor(

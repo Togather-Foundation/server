@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Shared Events Library server for Toronto. Open API for event discovery, federation-ready, privacy-first infrastructure for local culture.">
     <title>Shared Events Library – Toronto Togather</title>
+    <link rel="alternate" type="text/markdown" href="/index.md">
     
     <!-- OpenGraph metadata -->
     <meta property="og:type" content="website">
@@ -286,7 +287,7 @@
                     </ul>
                 </li>
                 <li><strong>Developer Portal:</strong> <a href="/dev/login">/dev/login</a> (create and manage API keys)</li>
-                <li><strong>Comprehensive Guides:</strong> <a href="/api/docs">Interactive API Docs</a> with authentication details</li>
+                <li><strong>Developer quickstart:</strong> <a href="/api/docs">Run a first REST or MCP read</a> · <a href="/api/docs.md">Markdown</a></li>
             </ul>
         </section>
         
@@ -300,14 +301,15 @@
                 <li><strong>When you need a key:</strong> only for the <em>write/account</em> tools — <code>add_event</code>, <code>api_keys</code>, <code>manage_api_key</code>. A key also enables per-agent rate limits and usage stats. Get one free at <a href="/dev/login">/dev/login</a>.</li>
                 <li><strong>No key? Connect anyway.</strong> Point your agent at <code>&lt;base-url&gt;/mcp</code> without any header — it will discover the 6 public tools. If you try a write tool without a key, you'll get a clear <code>tool "add_event" requires an API key</code> error.</li>
                 <li><strong>Key env var:</strong> expected at <code>$TOGATHER_MCP_API_KEY</code> (or <code>SEL_API_KEY</code>). If unset, create one at <a href="/dev/login">/dev/login</a> (GitHub OAuth, instant) and export it or paste it into your config header.</li>
-                <li><strong>Register in your local config file</strong> (not a claude.ai remote connector — that can't send a header and will fail with "still unauthorized"). This server has <strong>no OAuth</strong>. In opencode use <code>type: "remote"</code>; in Claude Desktop add a remote server under <code>mcpServers</code>.<br>
+                <li><strong>Register in your local config file</strong> (not a claude.ai remote connector — that can't send a header and will fail with "still unauthorized"). This server has <strong>no OAuth</strong>. In OpenCode use <code>type: "remote"</code>; in Claude Desktop add a remote server under <code>mcpServers</code>.<br>
+                    OpenCode example for the public Toronto staging node, available for early alpha testing:<br>
                     <code>"togather-sel": { "type": "remote", "url": "https://staging.toronto.togather.foundation/mcp", "headers": { "Authorization": "Bearer {env:TOGATHER_MCP_API_KEY}" }, "enabled": true }</code><br>
                     <span style="font-size: 0.9rem;">Read-only users can omit the <code>headers</code> line entirely. opencode substitutes <code>{env:VAR}</code>; shell <code>${VAR}</code> is not interpolated.</span></li>
                 <li><strong>Sessions:</strong> Streamable HTTP is stateless. <code>Mcp-Session-Id</code> is optional and ignored; <code>initialize</code> does not issue a session header. MCP clients may initialize to discover capabilities, while manual <code>tools/list</code> and <code>tools/call</code> requests can skip the handshake. Send <code>Content-Type: application/json</code> on POSTs.</li>
                 <li><strong>MCP Tools:</strong> <em>public</em> — <code>events</code>, <code>search</code>, <code>places</code>, <code>organizations</code>, <code>geocode_address</code>, <code>reverse_geocode</code> · <em>require key</em> — <code>add_event</code>, <code>api_keys</code>, <code>manage_api_key</code></li>
                 <li><strong>No MCP? Use REST directly</strong> — filter server-side to avoid large payloads:<br>
                     <code>GET /api/v1/events?q=open+source&amp;startDate=2026-03-01&amp;limit=10</code></li>
-                <li><strong>Full Integration Guide:</strong> <a href="/api/docs">Interactive API Docs</a> and <a href="https://github.com/Togather-Foundation/server/blob/main/docs/integration/mcp-server.md">MCP Server guide</a></li>
+                <li><strong>Full Integration Guide:</strong> <a href="/api/docs">Developer quickstart</a> and <a href="https://github.com/Togather-Foundation/server/blob/main/docs/integration/mcp-server.md">MCP Server guide</a></li>
                 <li><strong>Machine-readable discovery:</strong> <a href="/llms.txt">/llms.txt</a></li>
             </ul>
         </section>
@@ -341,7 +343,7 @@
             <ul>
                 <li><strong>GitHub:</strong> <a href="https://github.com/Togather-Foundation/server">Togather-Foundation/server</a></li>
                 <li><strong>API Endpoints:</strong> <code>/api/v1/events</code>, <code>/api/v1/places</code>, <code>/api/v1/organizations</code></li>
-                <li><strong>Interactive API Docs:</strong> <a href="/api/docs">/api/docs</a> (Scalar UI)</li>
+                <li><strong>Interactive API Docs:</strong> <a href="/api/docs/reference">Open the Scalar reference</a></li>
                 <li><strong>OpenAPI Specs:</strong> <a href="/api/v1/openapi.json">JSON</a> | <a href="/api/v1/openapi.yaml">YAML</a></li>
                 <li><strong>Health Check:</strong> <a href="/health">/health</a></li>
                 <li><strong>Version Info:</strong> <a href="/version">/version</a></li>
@@ -353,7 +355,7 @@
             <ul>
                 <li><strong>About:</strong> <a href="https://togather.foundation">Togather Foundation</a></li>
                 <li><strong>Vision:</strong> <a href="https://togather.foundation/ecosystem">Explore the Ecosystem</a></li>
-                <li><strong>Interactive Docs:</strong> <a href="/api/docs">Browse the API</a></li>
+                <li><strong>Interactive Docs:</strong> <a href="/api/docs/reference">Browse the API</a></li>
                 <li><strong>Contact:</strong> <a href="mailto:info@togather.foundation">info@togather.foundation</a></li>
             </ul>
         </section>

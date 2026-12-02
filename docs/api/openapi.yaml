@@ -9,6 +9,9 @@ info:
     Unknown paths under `/api/v1` return HTTP 404 with an
     `application/problem+json` response.
 
+    The developer quickstart at `/api/docs` includes anonymous REST and MCP
+    examples for this node. The interactive reference is at `/api/docs/reference`.
+
     ## Getting an API Key
     
     **Public read access:** No authentication required for reading events, places, or organizations.
@@ -3022,6 +3025,114 @@ paths:
                       The node's IANA civil timezone (e.g. America/Toronto) used to render
                       event times in local civil time (configurable via DEFAULT_TIMEZONE,
                       default America/Toronto).
+
+  /:
+    get:
+      operationId: getNodeHomepage
+      summary: Node homepage
+      description: |
+        The node overview for developers and agents. HTML is the default;
+        request `Accept: text/markdown` for the Markdown representation.
+        Also available via HEAD.
+      security: []
+      responses:
+        '200':
+          description: Node overview
+          headers:
+            Vary:
+              schema:
+                type: string
+                example: Accept
+          content:
+            text/html:
+              schema:
+                type: string
+            text/markdown:
+              schema:
+                type: string
+
+  /index.md:
+    get:
+      operationId: getNodeHomepageMarkdown
+      summary: Node homepage in Markdown
+      description: The Markdown node overview. Also available via HEAD.
+      security: []
+      responses:
+        '200':
+          description: Markdown node overview
+          content:
+            text/markdown:
+              schema:
+                type: string
+
+  /api/docs:
+    get:
+      operationId: getDeveloperQuickstart
+      summary: Developer quickstart
+      description: |
+        Script-free REST and MCP examples and a link to the developer portal.
+        HTML is the default; request `Accept: text/markdown` for Markdown.
+        The trailing slash variant and HEAD are also supported.
+      security: []
+      responses:
+        '200':
+          description: Developer quickstart
+          headers:
+            Vary:
+              schema:
+                type: string
+                example: Accept
+          content:
+            text/html:
+              schema:
+                type: string
+            text/markdown:
+              schema:
+                type: string
+
+  /api/docs.md:
+    get:
+      operationId: getDeveloperQuickstartMarkdown
+      summary: Developer quickstart in Markdown
+      description: The REST and MCP quickstart in Markdown. Also available via HEAD.
+      security: []
+      responses:
+        '200':
+          description: Markdown developer quickstart
+          content:
+            text/markdown:
+              schema:
+                type: string
+
+  /api/docs/reference:
+    get:
+      operationId: getInteractiveAPIReference
+      summary: Interactive API reference
+      description: |
+        Scalar API reference using the node's OpenAPI specification.
+        The `/api/docs/index.html` alias and HEAD are also supported.
+      security: []
+      responses:
+        '200':
+          description: Interactive HTML reference
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /llms.txt:
+    get:
+      operationId: getAgentDocumentationIndex
+      summary: Documentation index for agents
+      description: Plain text index of REST and MCP guides and public tools. Also available via HEAD.
+      security: []
+      responses:
+        '200':
+          description: Agent documentation index
+          content:
+            text/plain:
+              schema:
+                type: string
 
   /api/v1/openapi.json:
     get:

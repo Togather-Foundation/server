@@ -5,14 +5,26 @@
 
 ---
 
-## Getting Started in 4 Steps
+## Make a public read
 
-> **Why do you need a key at all?** Reading events is **public** — no key required for
-> `GET /api/v1/events`, places, organizations, or the change feed. The API key is an
-> **identity + write credential**: it lets you submit events (so the commons stays
-> accountable for who wrote what), gates the `/mcp` agent gateway, and enables
-> per-developer usage stats. If you only need to *read*, skip straight
-> to the [REST API](api-guide.md) — no signup.
+On any Togather node, open `/api/docs` for the HTML quickstart or `/api/docs.md`
+for Markdown. The quickstart includes anonymous REST and MCP examples for that
+node. The interactive Scalar reference is at `/api/docs/reference`.
+
+Set `TOGATHER_URL` to your node. For public early alpha testing, use Toronto
+staging. It contains real event data whose accuracy is not guaranteed.
+Togather has no production server yet.
+
+```bash
+TOGATHER_URL=https://staging.toronto.togather.foundation
+curl -fsS -H 'Accept: application/ld+json' "$TOGATHER_URL/api/v1/events?limit=1"
+```
+
+Public REST endpoints and MCP read tools need no key. Use the steps below to
+submit events or call MCP write and account tools. An API key identifies the
+caller and enables usage stats.
+
+## Getting Started in 4 Steps
 
 ### 1. Get Developer Access
 
@@ -48,12 +60,12 @@ server developer invite your-email@example.com --name "Your Name"
 **Via API:**
 ```bash
 # First, get your JWT token
-curl -X POST https://toronto.togather.foundation/api/v1/dev/login \
+curl -X POST "$TOGATHER_URL/api/v1/dev/login" \
      -H "Content-Type: application/json" \
      -d '{"email": "your-email@example.com", "password": "your-password"}'
 
 # Then create a key
-curl -X POST https://toronto.togather.foundation/api/v1/dev/api-keys \
+curl -X POST "$TOGATHER_URL/api/v1/dev/api-keys" \
      -H "Authorization: Bearer $YOUR_JWT_TOKEN" \
      -H "Content-Type: application/json" \
      -d '{"name": "My Event Scraper"}'
@@ -66,7 +78,7 @@ Use your API key to submit events:
 ```bash
 export SEL_API_KEY="your-api-key-here"
 
-curl -X POST https://toronto.togather.foundation/api/v1/events \
+curl -X POST "$TOGATHER_URL/api/v1/events" \
      -H "Authorization: Bearer $SEL_API_KEY" \
      -H "Content-Type: application/json" \
      -d '{
@@ -136,7 +148,7 @@ Revoke keys immediately if:
 
 **Via API:**
 ```bash
-curl -X DELETE https://toronto.togather.foundation/api/v1/dev/api-keys/$KEY_ID \
+curl -X DELETE "$TOGATHER_URL/api/v1/dev/api-keys/$KEY_ID" \
      -H "Authorization: Bearer $YOUR_JWT_TOKEN"
 ```
 
@@ -147,7 +159,7 @@ curl -X DELETE https://toronto.togather.foundation/api/v1/dev/api-keys/$KEY_ID \
 ### List Your API Keys
 
 ```bash
-curl https://toronto.togather.foundation/api/v1/dev/api-keys \
+curl "$TOGATHER_URL/api/v1/dev/api-keys" \
      -H "Authorization: Bearer $YOUR_JWT_TOKEN"
 ```
 

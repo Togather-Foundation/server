@@ -7,8 +7,7 @@ import (
 
 // OpenAPILink adds an RFC 8631 service-description Link header to every API
 // response, advertising the machine-readable OpenAPI spec location. Clients
-// (curl, agents, tooling) can discover the spec without executing JavaScript —
-// /api/docs is a Scalar JS shell and would otherwise be a dead end.
+// (curl, agents, tooling) can discover the spec without parsing the quickstart.
 //
 // Link: <https://<baseURL>/api/v1/openapi.json>; rel="service-desc"; type="application/json"
 //

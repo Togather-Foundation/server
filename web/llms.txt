@@ -1,266 +1,29 @@
-# Togather / Shared Events Library (SEL)
-# llms.txt — LLM and AI agent discovery file
-# See: https://llmstxt.org
+# Togather Shared Events Library
 
-## What is this?
+> An open data commons for local events. Public event data is available under CC0.
 
-Togather is open infrastructure for local event discovery. The Shared Events
-Library (SEL) aggregates, validates, and serves local event data as a public
-commons under CC0 license.
+## When to use each interface
 
-Each SEL instance serves a geographic node (e.g. Toronto). Nodes federate via
-ActivityPub.
+Use MCP over Streamable HTTP at /mcp when your client can call tools. Use REST
+for scripts, applications, or direct HTTP requests. Reads are anonymous. Get a
+key for submissions and MCP account tools. Use the public change feed for
+incremental polling.
 
-## Preferred: MCP Endpoint (for agents with MCP configured)
+## Start here
 
-If your agent runtime supports MCP (Claude Desktop, OpenCode, etc.), connect directly
-for structured tool access — one call returns typed, filtered results with no JSON parsing.
-
-Protocol: Model Context Protocol (MCP), streamable HTTP transport
-Endpoint: <base-url>/mcp
-Auth: Read-only tools are PUBLIC (no key). Write/account tools (add_event, api_keys,
-      manage_api_key) require an API key (Bearer token).
-Get a free key: /dev/login (GitHub OAuth, instant)
-
-> Why a key? Reading is public — GET /api/v1/events, places, organizations, the
-> change feed, AND the read-only MCP tools all need no key. The key is only for
-> writes (POST /api/v1/events) and the MCP write/account tools; it also enables
-> per-agent rate limits and usage stats. Read-only agents can skip keys entirely —
-> an anonymous MCP session can call events, places, organizations, search,
-> geocode_address, and reverse_geocode.
-
-> Key env var: expected at `$TOGATHER_MCP_API_KEY` (or `SEL_API_KEY`). If unset,
-> create one at /dev/login (GitHub OAuth, instant) and export it or paste it into
-> your config header.
-
-> Setup note for agents: the server does NOT implement OAuth. Register /mcp in
-> your local config file (NOT a claude.ai remote connector — it cannot send a
-> header and will fail with "still unauthorized"). In opencode use `type: "remote"`;
-> in Claude Desktop add a remote server under `mcpServers`. Example:
->   "togather-sel": { "type": "remote", "url": "https://staging.toronto.togather.foundation/mcp",
->     "headers": { "Authorization": "Bearer {env:TOGATHER_MCP_API_KEY}" }, "enabled": true }
-> Read-only agents can omit the `headers` line entirely — the 6 public tools work
-> without a key.
-> (opencode substitutes `{env:VAR}`; shell `${VAR}` is not interpolated.)
-
-> Sessions: the streamable HTTP transport is stateless. `Mcp-Session-Id` is
-> optional and ignored; `initialize` does not issue a session header. MCP clients
-> may initialize to discover capabilities, while manual tools/list and tools/call
-> requests can skip the handshake. Send `Content-Type: application/json` on POSTs.
+- [Node overview](/index.md)
+- [Quickstart (Markdown)](/api/docs.md): REST and MCP reads, staging, and keys.
+- [Developer portal](/dev/login): Sign in to create an API key for this node.
+- [OpenAPI JSON](/api/v1/openapi.json): Machine-readable REST contract.
+- [REST guide](https://github.com/Togather-Foundation/server/blob/main/docs/integration/api-guide.md): Filters, pagination, submissions, and change feed.
+- [MCP guide](https://github.com/Togather-Foundation/server/blob/main/docs/integration/mcp-server.md): Tool parameters, transports, and authentication.
+- [Agent skills](https://github.com/Togather-Foundation/server/tree/main/skills): Event search, curation, and operations.
 
 ### Available MCP Tools
 
-- events             — list events with filters (date, location, keyword, category) OR get a
-                       single event by ULID (full JSON-LD, including url/description/endDate
-                       for provenance checking) [public, no key]
-- search             — full-text search across events, places, and organizations [public]
-- places             — list venues/locations with filters OR get a single place by ULID [public]
-- organizations      — list event organizers with filters OR get a single organization by ULID [public]
-- geocode_address    — geocode an address or place name to coordinates [public]
-- reverse_geocode    — reverse geocode coordinates to a human-readable address [public]
-- add_event          — submit a new event from JSON-LD (requires API key)
-- api_keys           — list API keys and usage statistics for the authenticated developer (requires API key)
-- manage_api_key     — create or revoke API keys (requires API key)
-
-MCP tools use snake_case params (query, start_date, end_date, cursor) but also
-accept the REST camelCase aliases (q, startDate, endDate, after) — either
-spelling works, so you never need to rename params when moving between the REST
-API and MCP. Anonymous sessions see only the 6 public tools in tools/list; a
-valid key reveals all 9.
-
-### MCP Resources
-
-- JSON-LD context for events
-- OpenAPI specification
-- Server metadata
-
-Full MCP integration guide: /api/docs
-
-## Fallback: REST API (no MCP required, no auth for reads)
-
-If MCP is not available, use the REST API directly. Filter server-side to avoid
-fetching large result sets.
-
-### Quick-start queries (no auth needed)
-
-Search by keyword:
-  GET /api/v1/events?q=open+source&limit=10
-
-Filter by date range:
-  GET /api/v1/events?startDate=2026-03-01&endDate=2026-03-31&limit=20
-
-Combine keyword + date:
-  GET /api/v1/events?q=tech&startDate=2026-03-01&limit=10
-
-Get a single event by ULID:
-  GET /api/v1/events/{ulid}
-
-### Query parameters for GET /api/v1/events
-
-Note: param names are camelCase (matching JSON-LD field names). If you use a
-snake_case alias (e.g. start_date, venue_id), the server will accept it and
-apply it, but the response will include a "warnings" array telling you the
-correct canonical name. Use camelCase to suppress warnings.
-
-Unknown query parameters (e.g. lat/lng/radius_km) are IGNORED, not rejected —
-you get 200 with results that were never filtered by them. Check the
-"warnings" array after every call: if a param you sent is listed there, it did
-not filter your results. See /api/v1/openapi.json for the full supported
-parameter list.
-
-Event proximity uses `near_lat` and `near_lon` together and an optional
-`radius` in kilometres:
-  GET /api/v1/events?near_lat=43.6532&near_lon=-79.3832&radius=5
-Supply both coordinates; a radius without them is invalid. Coordinates must be
-finite and within latitude [-90, 90] and longitude [-180, 180]; zero is valid.
-Radius must be finite and positive, defaults to
-`EVENTS_DEFAULT_RADIUS_KM` (10), and is capped by `EVENTS_MAX_RADIUS_KM` (100).
-These event-specific settings do not change place proximity search. Events
-remain ordered by their earliest matching occurrence, soonest first, using the
-existing cursor. Date and proximity conditions must match the same occurrence.
-No distance field is returned or used for sorting. An occurrence without
-coordinates on its effective venue cannot match. An occurrence venue overrides
-the primary venue; when none is set, the primary venue is used. A virtual URL
-does not prevent a match when the effective venue has coordinates. Venue
-coordinate coverage is incomplete. `near_place` and a combined
-`near=` parameter are not supported for events. Check `warnings` and the node's
-OpenAPI spec before trusting proximity filters, especially on older nodes.
-
-Default date behaviour: when neither startDate nor endDate is supplied, the
-server automatically applies startDate=today (server timezone) so that past
-events are excluded. Pass startDate explicitly to override, or pass endDate
-alone to request a historical range.
-
-- q                 — full-text keyword search (title, description)
-- keywords          — comma-separated keyword tags
-- startDate         — ISO 8601 date, e.g. 2026-03-01  (alias: start_date)
-- endDate           — ISO 8601 date, e.g. 2026-03-31  (alias: end_date)
-- city              — requested city; a city within this node's geographic boundary
-                      matches the whole node, one outside it matches nothing (NOT matched
-                      against per-event addressLocality)
-- region            — requested region/state; same boundary semantics as city
-- venueId           — ULID of the venue/place to filter by  (alias: venue_id)
-- organizerId       — ULID of the organizer to filter by    (alias: organizer_id)
-- state             — lifecycle state filter                 (alias: lifecycle_state).
-                      Public endpoints only return published/postponed/rescheduled/
-                      sold_out/cancelled/completed; `state=draft` returns an empty list,
-                      and `pending_review` is rejected with 400.
-- domain            — event domain filter                    (alias: event_domain)
-- limit             — max results (default 50, max 200)
-- after             — pagination cursor (from previous response next_cursor); `cursor` is
-                      accepted as an alias (with a warnings entry) so the MCP param name works on REST too
-
-### Response shape (JSON-LD — field names are Schema.org, not REST conventions)
-
-The API returns JSON-LD. Field names differ from typical REST APIs:
-
-  Response envelope:
-    .items[]          — array of events (NOT .events[] or .data[])
-    .next_cursor      — pagination cursor for the next page
-    .warnings[]       — alias warnings, present only when snake_case params were used
-
-  Per event:
-    .name             — event title (NOT .title)
-    .startDate        — ISO 8601 start time (NOT .start_date or .starts_at)
-    .endDate          — ISO 8601 end time
-    .description      — event description (omitted when not available)
-    .keywords[]       — keyword tags (omitted when not available)
-    .location.name    — venue name (NOT .location_name or .venue)
-    .location.address.streetAddress   — street
-    .location.address.addressLocality — city
-    .["@id"]          — canonical URL, e.g. https://<node>/events/<ulid>
-    (fetch /@id for full record including organizer, offers, provenance)
-
-  Minimal jq to extract title + time + venue:
-    curl -s '<url>' | jq -r '.items[] | "\(.startDate) — \(.name) — \(.location.name // "?")"'
-
-### Polling for new events (curator / daily-sync pattern)
-
-Use the change feed to discover events added since your last check — no seen-set or
-ULID tracking required. The feed is public (no auth), ordered by ingestion sequence,
-and covers every event ever added to this node.
-
-Step 1 — bootstrap with a timestamp (first run):
-  GET /api/v1/feeds/changes?since=2026-06-01T00:00:00Z&action=create&include_snapshot=true&limit=200
-
-Step 2 — store next_cursor from the response (e.g. "c2VxXzQyNDc").
-
-Step 3 — on each subsequent poll, pass the cursor:
-  GET /api/v1/feeds/changes?since=<next_cursor>&action=create&include_snapshot=true&limit=200
-
-Step 4 — when next_cursor is empty, you are caught up. Store the last cursor for next run.
-
-?since= accepts either an ISO 8601 timestamp (bootstrap) or an opaque cursor (subsequent
-polls). Cursors are stable and sequence-based, so you never miss an event or re-process
-one across restarts.
-
-?action=create returns only new events. Omit to also receive updates and deletes.
-?include_snapshot=true embeds the full JSON-LD event record in each change entry so you
-do not need a second GET /api/v1/events/{ulid} call.
-
-Change feed response shape:
-  .changes[]
-    .action           — "create", "update", or "delete"
-    .changed_at       — ingestion timestamp (ISO 8601)
-    .sequence_number  — stable monotonic sequence position
-    .event_ulid       — ULID of the event
-    .snapshot         — full JSON-LD event (only when include_snapshot=true)
-  .next_cursor        — pass as ?since= on next call (empty when caught up)
-
-### Other endpoints
-
-Read places (no auth):        GET /api/v1/places?q=...&limit=10
-Read organizations (no auth): GET /api/v1/organizations?q=...&limit=10
-Submit events (API key):      POST /api/v1/events
-Interactive docs:             /api/docs
-OpenAPI spec (JSON):          /api/v1/openapi.json
-OpenAPI spec (YAML):          /api/v1/openapi.yaml
-
-## Key URLs
-
-Health check:   /health
-Server version: /version
-SEL profile:    /.well-known/sel-profile
-Sitemap:        /sitemap.xml
-
-## Agent Skills (Hermes)
-
-Togather provides installable Agent Skills so AI assistants (Hermes, Claude Code,
-Codex, OpenCode) can curate and deliver event picks to people automatically —
-no coding required.
-
-Skills live in the repo under `skills/` and follow the Agent Skills v1 specification
-(https://agentskills.io).
-
-### Available Skills
-
-- togather-events-install — setup wizard for automated daily curation (polling script,
-  cron jobs, event profile, chat delivery)
-- togather-events-search  — ad-hoc event queries via public REST API and MCP;
-  domain, keyword, city, date filters
-- togather-review         — guidebook for triaging the event review queue; warning
-  types, batch strategies, CLI reference
-- togather-server-ops     — auth (API keys + JWT), REST API reference, MCP
-  connectivity, data quality patterns
-
-### Install via Hermes
-
-  hermes skills tap add Togather-Foundation/server
-  hermes skills install togather-events-install togather-events-search togather-review togather-server-ops
-
-### Install for Other Agent Runtimes
-
-Copy the skill directory into your agent's skills folder. Each skill is self-contained
-with a SKILL.md and optional scripts/, references/, and assets/ directories.
-
-Repo: https://github.com/Togather-Foundation/server/tree/main/skills
-
-## License
-
-All event data served by this node is CC0 (public domain dedication).
-Source attribution is preserved in provenance metadata.
-
-## Contact
-
-Togather Foundation: info@togather.foundation
-Website: https://togather.foundation
+- events — list events or get an event by ID
+- places — list places or get a place by ID
+- organizations — list organizations or get an organization by ID
+- search — search events, places, and organizations
+- geocode_address — look up coordinates by address
+- reverse_geocode — look up an address by coordinates

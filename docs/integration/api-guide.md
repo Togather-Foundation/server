@@ -1,7 +1,10 @@
 # SEL API Documentation
 
 **Version:** 0.1.0  
-**Base URL:** The node's configured `SERVER_BASE_URL` (default `http://localhost:8080`)
+**Base URL:** Use the address of your Togather node. Toronto staging at
+`https://staging.toronto.togather.foundation` is public for early alpha
+testing. It contains real event data whose accuracy is not guaranteed.
+Togather has no production server yet.
 
 ---
 
@@ -67,6 +70,14 @@ curl -fsS "$NODE_URL/api/v1/openapi.json" | jq '.servers'
 curl -fsS "$NODE_URL/api/v1/events?limit=1" | jq '.items'
 ```
 
+The same node serves the JavaScript-free quickstart at `/api/docs` and the
+interactive Scalar reference at `/api/docs/reference`. The homepage and
+quickstart default to `text/html; charset=utf-8` and return
+`text/markdown; charset=utf-8` with an explicit `Accept: text/markdown`.
+Both emit `Vary: Accept` and advertise their Markdown URL in a `Link` header.
+Request `/index.md` or `/api/docs.md` directly for Markdown. The agent
+documentation index at `/llms.txt` is served as `text/plain; charset=utf-8`.
+
 The OpenAPI spec provides:
 - Complete endpoint documentation with request/response schemas
 - Authentication requirements for each endpoint
@@ -102,7 +113,7 @@ Authorization: Bearer your-api-key-here
 
 1. Request an invitation from an admin or contact [info@togather.foundation](mailto:info@togather.foundation)
 2. Accept the invitation via email and set your password
-3. Log in to the developer portal: `https://toronto.togather.foundation/dev/login`
+3. Log in to the developer portal at `/dev/login` on your node
 4. Navigate to API Keys and create a new key
 5. Copy the key immediately (shown only once)
 
@@ -456,7 +467,8 @@ coordinate coverage is incomplete. No distance is returned or used for sorting.
 > `nearLat` or `nearLon` (those aliases are supported by the MCP events tool). Legacy aliases
 > (`start_date`, `end_date`, `venue_id`, `organizer_id`, `lifecycle_state`,
 > `event_domain`, `search`) are still accepted, but each one adds an entry to the
-> response `warnings` array. Prefer the canonical names.
+> response `warnings` array. Use the canonical names. Unknown parameters are
+> also reported in `warnings` and do not filter the results.
 
 #### Response
 
@@ -591,7 +603,7 @@ Authenticate with email and password.
 
 **Request:**
 ```bash
-curl -X POST https://toronto.togather.foundation/api/v1/dev/login \
+curl -X POST "$TOGATHER_URL/api/v1/dev/login" \
      -H "Content-Type: application/json" \
      -d '{
        "email": "alice@example.com",
@@ -632,7 +644,7 @@ Clear the developer session cookie.
 
 **Request:**
 ```bash
-curl -X POST https://toronto.togather.foundation/api/v1/dev/logout \
+curl -X POST "$TOGATHER_URL/api/v1/dev/logout" \
      -H "Authorization: Bearer $DEVELOPER_JWT"
 ```
 
@@ -644,7 +656,7 @@ Accept an invitation and create a developer account.
 
 **Request:**
 ```bash
-curl -X POST https://toronto.togather.foundation/api/v1/dev/accept-invitation \
+curl -X POST "$TOGATHER_URL/api/v1/dev/accept-invitation" \
      -H "Content-Type: application/json" \
      -d '{
        "token": "invitation-token-from-email",
@@ -683,7 +695,7 @@ List all API keys owned by the authenticated developer.
 
 **Request:**
 ```bash
-curl https://toronto.togather.foundation/api/v1/dev/api-keys \
+curl "$TOGATHER_URL/api/v1/dev/api-keys" \
      -H "Authorization: Bearer $DEVELOPER_JWT"
 ```
 
@@ -714,7 +726,7 @@ Create a new API key.
 
 **Request:**
 ```bash
-curl -X POST https://toronto.togather.foundation/api/v1/dev/api-keys \
+curl -X POST "$TOGATHER_URL/api/v1/dev/api-keys" \
      -H "Authorization: Bearer $DEVELOPER_JWT" \
      -H "Content-Type: application/json" \
      -d '{"name": "My Event Scraper"}'
@@ -750,7 +762,7 @@ Revoke an API key.
 
 **Request:**
 ```bash
-curl -X DELETE https://toronto.togather.foundation/api/v1/dev/api-keys/$KEY_ID \
+curl -X DELETE "$TOGATHER_URL/api/v1/dev/api-keys/$KEY_ID" \
      -H "Authorization: Bearer $DEVELOPER_JWT"
 ```
 
@@ -1084,7 +1096,7 @@ All errors follow RFC 7807 (Problem Details for HTTP APIs).
 const fetch = require('node-fetch');
 
 const API_KEY = process.env.SEL_API_KEY;
-const BASE_URL = 'https://sel.togather.events';
+const BASE_URL = 'https://staging.toronto.togather.foundation';
 
 async function submitEvent(event) {
   const response = await fetch(`${BASE_URL}/api/v1/events`, {
@@ -1134,7 +1146,7 @@ import uuid
 from datetime import datetime
 
 API_KEY = os.environ['SEL_API_KEY']
-BASE_URL = 'https://sel.togather.events'
+BASE_URL = 'https://staging.toronto.togather.foundation'
 
 def submit_event(event_data, source_url, event_id):
     # Generate idempotency key based on source + event ID

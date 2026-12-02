@@ -11,6 +11,9 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
+//go:embed index.md
+var indexMarkdown []byte
+
 //go:embed not-found.html
 var notFoundHTML []byte
 
@@ -26,7 +29,21 @@ func IndexHandler() http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
-		writePage(w, r, http.StatusOK, "text/html", indexHTML)
+		advertiseMarkdown(w, "/index.md")
+		writeNegotiatedPage(w, r, http.StatusOK, indexHTML, indexMarkdown)
+	})
+}
+
+// IndexMarkdownHandler serves the canonical Markdown representation of the landing page.
+func IndexMarkdownHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
+		writePage(w, r, http.StatusOK, "text/markdown", indexMarkdown)
 	})
 }
 
@@ -35,6 +52,10 @@ func NotFoundHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeNegotiatedPage(w, r, http.StatusNotFound, notFoundHTML, notFoundMarkdown)
 	})
+}
+
+func advertiseMarkdown(w http.ResponseWriter, path string) {
+	w.Header().Add("Link", "<"+path+`>; rel="alternate"; type="text/markdown"`)
 }
 
 func writeNegotiatedPage(w http.ResponseWriter, r *http.Request, status int, html, markdown []byte) {

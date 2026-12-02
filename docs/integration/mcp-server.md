@@ -30,6 +30,28 @@ The MCP server is available as:
 > login problem). Get a free key at `/dev/login` (GitHub OAuth, instant) for the write
 > tools.
 
+## First read from a public node
+
+Open `/api/docs` on your node for an anonymous read example. The Markdown
+version is at `/api/docs.md`. The public Toronto staging node is available for
+early alpha testing. It contains real event data whose accuracy is not
+guaranteed. Togather has no production server yet.
+
+For example, connect OpenCode to Toronto staging with a remote server entry:
+
+```json
+{
+  "type": "remote",
+  "url": "https://staging.toronto.togather.foundation/mcp",
+  "enabled": true
+}
+```
+
+Call `events` with `{"limit": 1}`. For write and account tools, sign in to
+`/dev/login` on that node and create a key. OpenCode can substitute an
+environment variable in the `Authorization` header, for example
+`Bearer {env:TOGATHER_MCP_API_KEY}`.
+
 ## Configuration
 
 Environment variables are shared with the main server configuration, plus MCP-specific settings:

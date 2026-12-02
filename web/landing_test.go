@@ -134,6 +134,7 @@ func TestIndexHTMLStructure(t *testing.T) {
 		"GitHub:",
 		"https://github.com/Togather-Foundation/server",
 		"/api/docs",
+		`<link rel="alternate" type="text/markdown" href="/index.md">`,
 		"/api/v1/openapi.json",
 		"/api/v1/openapi.yaml",
 		"Togather Foundation",
