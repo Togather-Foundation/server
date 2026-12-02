@@ -116,11 +116,26 @@ The MCP server provides 9 tools:
 | `api_keys` | **API key** | List API keys and usage statistics for the developer bound to the Bearer key |
 | `manage_api_key` | **API key** | Create or revoke API keys for the developer bound to the Bearer key |
 
-### Unified List/Get Operations
+### Public tool results
 
-The `events`, `places`, and `organizations` tools accept an optional `id` parameter:
-- **With `id` parameter**: Returns a single entity (e.g., `{"id": "01KGSV7H8ZDHTYTV6QKFGMFFMZ"}`)
-- **Without `id` parameter**: Returns a list of entities matching filter criteria
+The six public tools advertise JSON Schema output contracts in
+`tools/list.result.tools[].outputSchema`. A successful call sends the result
+object in `result.structuredContent` and the same object serialized as JSON in
+the first `result.content` text block. Older clients can continue reading the
+text block. Failed calls keep their existing MCP error responses.
+
+| Tool | Successful result |
+|------|-------------------|
+| `events`, `places`, `organizations` | A JSON-LD entity when called with an `id`, or a JSON-LD tombstone for an eligible deleted entity. Without an `id`, returns an object with an `items` array and a `next_cursor` string. |
+| `search` | An object with an `items` array and a `count`. Each item is a JSON-LD summary with a `type` tag of `event`, `place`, or `organization`. |
+| `geocode_address` | An object with `latitude`, `longitude`, `display_name`, `source`, and `cached`. |
+| `reverse_geocode` | An object with `latitude`, `longitude`, `display_name`, and an `address` object. Address components are included when available. |
+
+Lists and search return an empty `items` array when there are no matches.
+For paginated tools, pass `next_cursor` as the next call's `cursor`. An empty
+`next_cursor` marks the end of the list. The event list defaults to a JSON-LD
+`@context` on each item. Set `context: "document"` to move that context to
+the containing object. An emitted `@context` may be an embedded object or a URI.
 
 Examples:
 
@@ -373,14 +388,13 @@ curl -X POST http://localhost:8080/mcp \
     "params": {
       "name": "events",
       "arguments": {
-        "limit": 5,
-        "include_past": false
+        "limit": 5
       }
     }
   }'
 ```
 
-**Expected response:**
+**Example response:**
 ```json
 {
   "jsonrpc": "2.0",
@@ -389,9 +403,14 @@ curl -X POST http://localhost:8080/mcp \
     "content": [
       {
         "type": "text",
-        "text": "{\"items\":[{\"@context\":\"...\",\"@type\":\"Event\",\"@id\":\"01HZXY...\",\"name\":\"Community Meetup\",\"startDate\":\"2026-02-15T19:00:00Z\"}],\"next_cursor\":\"abc123\"}"
+        "text": "{\"items\":[],\"next_cursor\":\"\",\"timeZone\":\"America/Toronto\"}"
       }
-    ]
+    ],
+    "structuredContent": {
+      "items": [],
+      "next_cursor": "",
+      "timeZone": "America/Toronto"
+    }
   }
 }
 ```

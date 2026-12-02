@@ -56,8 +56,9 @@ func (t *SearchTools) WithLogger(logger zerolog.Logger) *SearchTools {
 // SearchTool returns the MCP tool definition for cross-entity search.
 func (t *SearchTools) SearchTool() mcp.Tool {
 	return mcp.Tool{
-		Name:        "search",
-		Description: "Search events, places, and organizations with a single query. Returns a merged JSON array with type tags.",
+		Name:            "search",
+		RawOutputSchema: searchOutput().json(),
+		Description:     "Search events, places, and organizations with a single query. Returns an object containing the combined results with type tags and a result count.",
 		Annotations: mcp.ToolAnnotation{
 			Title:           "Search events, places, and organizations",
 			ReadOnlyHint:    mcp.ToBoolPtr(true),

@@ -39,8 +39,9 @@ func (t *GeocodingTools) GeocodeAddressTool() mcp.Tool {
 	}
 
 	return mcp.Tool{
-		Name:        "geocode_address",
-		Description: "Geocode an address or place name to geographic coordinates (latitude/longitude). Uses OpenStreetMap Nominatim with caching. Returns coordinates and a human-readable display name.",
+		Name:            "geocode_address",
+		RawOutputSchema: geocodeOutput().json(),
+		Description:     "Geocode an address or place name to geographic coordinates (latitude/longitude). Uses OpenStreetMap Nominatim with caching. Returns coordinates and a human-readable display name.",
 		Annotations: mcp.ToolAnnotation{
 			Title:           "Geocode an address to coordinates",
 			ReadOnlyHint:    mcp.ToBoolPtr(true),
@@ -118,8 +119,9 @@ func (t *GeocodingTools) GeocodeAddressHandler(ctx context.Context, request mcp.
 // ReverseGeocodeTool returns the MCP tool definition for reverse geocoding.
 func (t *GeocodingTools) ReverseGeocodeTool() mcp.Tool {
 	return mcp.Tool{
-		Name:        "reverse_geocode",
-		Description: "Reverse geocode geographic coordinates to a human-readable address. Converts latitude/longitude to an address with structured components (road, city, state, etc.). Uses OpenStreetMap Nominatim with caching.",
+		Name:            "reverse_geocode",
+		RawOutputSchema: reverseGeocodeOutput().json(),
+		Description:     "Reverse geocode geographic coordinates to a human-readable address. Converts latitude/longitude to an address with structured components (road, city, state, etc.). Uses OpenStreetMap Nominatim with caching.",
 		Annotations: mcp.ToolAnnotation{
 			Title:           "Reverse geocode coordinates to an address",
 			ReadOnlyHint:    mcp.ToBoolPtr(true),

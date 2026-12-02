@@ -77,8 +77,9 @@ func (t *EventTools) WithLogger(logger zerolog.Logger) *EventTools {
 // If id parameter is provided, returns a single event. Otherwise, returns a list of events.
 func (t *EventTools) EventsTool() mcp.Tool {
 	return mcp.Tool{
-		Name:        "events",
-		Description: "List events with optional filters, or get a specific event by ULID. If 'id' is provided, returns a single JSON-LD formatted event. Otherwise, returns a JSON array of events matching the filter criteria.",
+		Name:            "events",
+		RawOutputSchema: eventsOutput().json(),
+		Description:     "List events with optional filters, or get a specific event by ULID. If 'id' is provided, returns a single JSON-LD formatted event. Otherwise, returns an object containing matching events and a pagination cursor.",
 		Annotations: mcp.ToolAnnotation{
 			Title:           "List or get events",
 			ReadOnlyHint:    mcp.ToBoolPtr(true),

@@ -46,8 +46,9 @@ func (t *OrganizationTools) WithLoc(loc *time.Location) *OrganizationTools {
 // If id parameter is provided, returns a single organization. Otherwise, returns a list of organizations.
 func (t *OrganizationTools) OrganizationsTool() mcp.Tool {
 	return mcp.Tool{
-		Name:        "organizations",
-		Description: "List organizations with optional filters, or get a specific organization by ULID. If 'id' is provided, returns a single JSON-LD formatted organization. Otherwise, returns a JSON array of organizations matching the filter criteria.",
+		Name:            "organizations",
+		RawOutputSchema: organizationsOutput().json(),
+		Description:     "List organizations with optional filters, or get a specific organization by ULID. If 'id' is provided, returns a single JSON-LD formatted organization. Otherwise, returns an object containing matching organizations and a pagination cursor.",
 		Annotations: mcp.ToolAnnotation{
 			Title:           "List or get organizations",
 			ReadOnlyHint:    mcp.ToBoolPtr(true),
