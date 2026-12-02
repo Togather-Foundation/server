@@ -330,11 +330,14 @@ fixtures or mutate the target database.
   # Should return 200 OK
   ```
 
-- [ ] **OpenAPI schema available**
+- [ ] **API catalog and OpenAPI target the deployed node**
   ```bash
-  curl -s https://<domain>/openapi.json | jq -r '.openapi'
-  # Should return OpenAPI version (e.g., "3.1.0")
+  curl -fsS "$BASE_URL/.well-known/api-catalog" | jq '.linkset'
+  curl -fsS "$BASE_URL/api/v1/openapi.json" | jq '.openapi, .servers'
+  curl -fsS "$BASE_URL/api/v1/events?limit=1" | jq '.items'
   ```
+  The catalog links and the OpenAPI server URL should use the deployed node's
+  configured `SERVER_BASE_URL`.
 
 ### Events API
 
@@ -715,7 +718,7 @@ Unified test interface with environment-aware testing:
 9. Events API endpoint
 10. Places API endpoint
 11. Organizations API endpoint
-12. OpenAPI schema validation
+12. API catalog, OpenAPI server target, and discovery of an anonymous event read
 13. Admin UI accessibility
 14. HTTPS certificate validation
 15. Active slot identification

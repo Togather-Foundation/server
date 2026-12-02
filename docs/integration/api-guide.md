@@ -1,7 +1,7 @@
 # SEL API Documentation
 
 **Version:** 0.1.0  
-**Base URL:** `https://sel.togather.events` (production) or `http://localhost:8080` (development)
+**Base URL:** The node's configured `SERVER_BASE_URL` (default `http://localhost:8080`)
 
 ---
 
@@ -43,16 +43,29 @@ The API returns JSON or JSON-LD via the `Accept` header. Dereferenceable entity 
 
 ## OpenAPI Specification
 
-The complete OpenAPI 3.1.0 specification is available at:
+The node serves its complete OpenAPI 3.1 specification at `/api/v1/openapi.json`
+(`application/json`) and `/api/v1/openapi.yaml` (`application/x-yaml`). Both set
+`servers[0].url` to the node's configured `SERVER_BASE_URL` (default
+`http://localhost:8080`). Operation paths already contain the `/api/v1`
+prefix on versioned endpoints.
 
-**Endpoint:** `GET /api/v1/openapi.json`
+The homepage advertises `/.well-known/api-catalog` with `rel=api-catalog`.
+The [RFC 9727](https://www.rfc-editor.org/info/rfc9727) catalog serves
+`application/linkset+json` and its RFC 9727 profile. A HEAD request returns the
+canonical catalog URL in a `Link` header with `rel=api-catalog`. Follow the `item` link
+to the public event collection. That entry's `service-desc` links point to
+both OpenAPI formats, and its `service-doc` link points to `/api/docs`.
+API responses also advertise the JSON specification via a `service-desc`
+Link header.
 
-**Example:**
+Use the URL of the node you want to query. This example uses a local node.
+
 ```bash
-curl https://sel.togather.events/api/v1/openapi.json
+NODE_URL=http://localhost:8080
+curl -fsS "$NODE_URL/.well-known/api-catalog" | jq .
+curl -fsS "$NODE_URL/api/v1/openapi.json" | jq '.servers'
+curl -fsS "$NODE_URL/api/v1/events?limit=1" | jq '.items'
 ```
-
-**Response:** OpenAPI 3.1.0 specification in JSON format
 
 The OpenAPI spec provides:
 - Complete endpoint documentation with request/response schemas
@@ -68,7 +81,7 @@ The OpenAPI spec provides:
 - Validate API contracts in CI/CD pipelines
 - Auto-generate documentation with **ReDoc** or **Swagger UI**
 
-**Source:** The canonical YAML source is maintained at `docs/api/openapi.yaml` in the repository.
+**Source:** The canonical YAML at `docs/api/openapi.yaml` has a relative server URL. A running node supplies its configured URL when it serves the document.
 
 ---
 

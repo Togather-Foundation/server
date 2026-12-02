@@ -536,6 +536,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 		http.NotFound(w, r)
 	}))
 	mux.Handle("/.well-known/sel-profile", http.HandlerFunc(wellKnownHandler.SELProfile))
+	registerAPIDiscovery(mux, cfg.Server.BaseURL)
 	// OAuth stub routes: SEL is a resource server only and does not implement an
 	// authorization server (no discovery, no IdP). These must 404 rather than
 	// fall through to the HTML not-found page (OAUTH-03).
@@ -556,10 +557,8 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	mux.Handle("/readyz", healthChecker.Readyz()) // Readiness check with dependency verification
 	mux.Handle("/version", VersionHandler(version, gitCommit, buildDate))
 	mux.Handle("/api/v1/stats", http.HandlerFunc(statsHandler.GetStats)) // Public server statistics (server-71ua)
-	mux.Handle("/api/v1/openapi.json", OpenAPIHandler())
-	mux.Handle("/api/v1/openapi.yaml", OpenAPIYAMLHandler()) // YAML format (server-v7yn)
-	mux.Handle("/api/docs/", web.APIDocsHandler())           // Scalar API documentation UI (server-6lnc)
-	mux.Handle("/api/docs", web.APIDocsHandler())            // Scalar API documentation UI (server-6lnc)
+	mux.Handle("/api/docs/", web.APIDocsHandler())                       // Scalar API documentation UI (server-6lnc)
+	mux.Handle("/api/docs", web.APIDocsHandler())                        // Scalar API documentation UI (server-6lnc)
 
 	// Prometheus metrics endpoint (FR-022)
 	mux.Handle("/metrics", promhttp.HandlerFor(

@@ -149,12 +149,8 @@ info:
     url: https://creativecommons.org/publicdomain/zero/1.0/
 
 servers:
-  - url: https://{node}
-    description: SEL Node (paths include the `/api/v1` prefix; health, well-known and MCP endpoints live at the node root)
-    variables:
-      node:
-        default: toronto.togather.foundation
-        description: SEL node domain
+  - url: /
+    description: SEL node root. Both served formats use the configured SERVER_BASE_URL (default http://localhost:8080). API paths include their full prefix.
 
 tags:
   - name: Admin
@@ -2883,6 +2879,43 @@ paths:
         '503':
           description: Service not ready
 
+  /.well-known/api-catalog:
+    get:
+      operationId: getApiCatalog
+      summary: Discover the node's REST API
+      description: |
+        Returns an RFC 9727 API catalog. The catalog lists the event collection as an API entry
+        point and links to both OpenAPI formats and the developer documentation. URLs use
+        SERVER_BASE_URL (default http://localhost:8080).
+      tags: [Health]
+      security: []
+      responses:
+        '200':
+          description: API catalog linkset with the RFC 9727 profile
+          headers:
+            Link:
+              description: The canonical catalog location with the api-catalog relation.
+              schema:
+                type: string
+          content:
+            application/linkset+json:
+              schema:
+                $ref: '#/components/schemas/ApiCatalog'
+    head:
+      operationId: headApiCatalog
+      summary: Get API catalog metadata
+      description: Returns the same response headers as GET without a response body.
+      tags: [Health]
+      security: []
+      responses:
+        '200':
+          description: API catalog metadata
+          headers:
+            Link:
+              description: The canonical catalog location with the api-catalog relation.
+              schema:
+                type: string
+
   /.well-known/sel-profile:
     get:
       operationId: getSELProfile
@@ -2926,7 +2959,7 @@ paths:
     get:
       operationId: getOpenApiSpec
       summary: OpenAPI specification
-      description: Retrieve the OpenAPI 3.1 specification for this API in JSON format. Useful for API documentation and client generation.
+      description: Retrieve the OpenAPI 3.1 specification in JSON format. Its server URL uses SERVER_BASE_URL (default http://localhost:8080).
       tags: [Health]
       security: []
       responses:
@@ -3919,13 +3952,14 @@ paths:
     get:
       operationId: getOpenAPIYAML
       summary: Get this OpenAPI specification (YAML)
+      description: The server URL uses SERVER_BASE_URL (default http://localhost:8080).
       tags: [Health]
       security: []
       responses:
         '200':
           description: OpenAPI document
           content:
-            application/yaml:
+            application/x-yaml:
               schema:
                 type: string
 
@@ -5212,6 +5246,42 @@ components:
         format: uuid
 
   schemas:
+    ApiCatalog:
+      type: object
+      required: [linkset]
+      properties:
+        linkset:
+          type: array
+          items:
+            type: object
+            required: [anchor]
+            properties:
+              anchor:
+                type: string
+                format: uri-reference
+              item:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiCatalogLink'
+              service-desc:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiCatalogLink'
+              service-doc:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiCatalogLink'
+
+    ApiCatalogLink:
+      type: object
+      required: [href]
+      properties:
+        href:
+          type: string
+          format: uri-reference
+        type:
+          type: string
+
     ConsolidateResponse:
       type: object
       description: Result of an atomic event consolidation operation

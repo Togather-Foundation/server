@@ -1,13 +1,16 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
 
-	"sigs.k8s.io/yaml"
+	"gopkg.in/yaml.v3"
+	jsonyaml "sigs.k8s.io/yaml"
 )
 
 const openAPISourcePath = "docs/api/openapi.yaml"
@@ -18,82 +21,95 @@ const openAPISourcePath = "docs/api/openapi.yaml"
 // containers) while still allowing reasonable project nesting depth.
 const maxParentTraversal = 10
 
-var (
-	openAPIJSON    []byte
-	openAPIJSONErr error
-	openAPIYAML    []byte
-	openAPIYAMLErr error
-	openAPIOnce    sync.Once
+const (
+	openAPIJSONPath = "/api/v1/openapi.json"
+	openAPIYAMLPath = "/api/v1/openapi.yaml"
+	openAPIJSONType = "application/json"
+	openAPIYAMLType = "application/x-yaml"
 )
 
-func OpenAPIHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
+// openAPIHandlers caches the rendered document per router, so both formats
+// describe the same node without using request headers to identify it.
+func openAPIHandlers(baseURL string) (jsonHandler, yamlHandler http.HandlerFunc) {
+	load := sync.OnceValues(func() (map[string][]byte, error) {
+		return loadOpenAPI(baseURL)
+	})
 
-		openAPIOnce.Do(func() {
-			data, err := os.ReadFile(openAPISourcePath)
-			if err != nil {
-				data, err = os.ReadFile(resolveOpenAPIPath())
-				if err != nil {
-					openAPIJSONErr = err
-					openAPIYAMLErr = err
-					return
-				}
+	serve := func(contentType string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", "GET")
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
 			}
-			// Store raw YAML for YAML endpoint
-			openAPIYAML = data
-			// Convert to JSON for JSON endpoint
-			openAPIJSON, openAPIJSONErr = yaml.YAMLToJSON(data)
-		})
 
-		if openAPIJSONErr != nil {
-			http.Error(w, "openapi unavailable", http.StatusInternalServerError)
-			return
+			spec, err := load()
+			if err != nil {
+				http.Error(w, "openapi unavailable", http.StatusInternalServerError)
+				return
+			}
+
+			w.Header().Set("Content-Type", contentType)
+			_, _ = w.Write(spec[contentType])
 		}
-
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(openAPIJSON)
 	}
+
+	return serve(openAPIJSONType), serve(openAPIYAMLType)
 }
 
-// OpenAPIYAMLHandler returns the OpenAPI specification in YAML format.
-// Serves the raw YAML file without conversion.
-func OpenAPIYAMLHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
+func loadOpenAPI(baseURL string) (map[string][]byte, error) {
+	data, err := os.ReadFile(openAPISourcePath)
+	if err != nil {
+		data, err = os.ReadFile(resolveOpenAPIPath())
+		if err != nil {
+			return nil, fmt.Errorf("read OpenAPI source: %w", err)
 		}
-
-		openAPIOnce.Do(func() {
-			data, err := os.ReadFile(openAPISourcePath)
-			if err != nil {
-				data, err = os.ReadFile(resolveOpenAPIPath())
-				if err != nil {
-					openAPIJSONErr = err
-					openAPIYAMLErr = err
-					return
-				}
-			}
-			// Store raw YAML for YAML endpoint
-			openAPIYAML = data
-			// Convert to JSON for JSON endpoint
-			openAPIJSON, openAPIJSONErr = yaml.YAMLToJSON(data)
-		})
-
-		if openAPIYAMLErr != nil {
-			http.Error(w, "openapi unavailable", http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/x-yaml")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(openAPIYAML)
 	}
+
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("parse OpenAPI source: %w", err)
+	}
+	if len(doc.Content) != 1 {
+		return nil, errors.New("OpenAPI source must contain a document")
+	}
+	servers := yamlMappingValue(doc.Content[0], "servers")
+	if servers == nil || servers.Kind != yaml.SequenceNode || len(servers.Content) != 1 {
+		return nil, errors.New("OpenAPI source must declare one server")
+	}
+	serverURL := yamlMappingValue(servers.Content[0], "url")
+	if serverURL == nil || serverURL.Kind != yaml.ScalarNode {
+		return nil, errors.New("OpenAPI server must declare a URL")
+	}
+
+	// An unconfigured router can use the source document's relative target.
+	if baseURL != "" {
+		serverURL.Value = baseURL
+	}
+	yamlData, err := yaml.Marshal(&doc)
+	if err != nil {
+		return nil, fmt.Errorf("render OpenAPI YAML: %w", err)
+	}
+	jsonData, err := jsonyaml.YAMLToJSON(yamlData)
+	if err != nil {
+		return nil, fmt.Errorf("render OpenAPI JSON: %w", err)
+	}
+	return map[string][]byte{
+		openAPIJSONType: jsonData,
+		openAPIYAMLType: yamlData,
+	}, nil
+}
+
+func yamlMappingValue(node *yaml.Node, key string) *yaml.Node {
+	if node.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return node.Content[i+1]
+		}
+	}
+	return nil
 }
 
 func resolveOpenAPIPath() string {
@@ -124,5 +140,5 @@ func repoRoot() (string, error) {
 		return "", os.ErrNotExist
 	}
 	base := filepath.Dir(file)
-	return filepath.Join(base, "..", "..", ".."), nil
+	return filepath.Join(base, "..", ".."), nil
 }

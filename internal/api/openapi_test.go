@@ -8,7 +8,7 @@ import (
 )
 
 func TestOpenAPIHandler(t *testing.T) {
-	handler := OpenAPIHandler()
+	handler, _ := openAPIHandlers("http://localhost:8080")
 
 	tests := []struct {
 		name           string
@@ -68,7 +68,7 @@ func TestOpenAPIHandler(t *testing.T) {
 
 func TestOpenAPIHandlerCaching(t *testing.T) {
 	// Test that OpenAPI spec is loaded once and cached
-	handler := OpenAPIHandler()
+	handler, _ := openAPIHandlers("http://localhost:8080")
 
 	// Make first request
 	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/openapi.json", nil)
@@ -127,7 +127,7 @@ func TestRepoRoot(t *testing.T) {
 
 func TestOpenAPIHandlerMultipleConcurrentRequests(t *testing.T) {
 	// Test that handler is safe for concurrent use
-	handler := OpenAPIHandler()
+	handler, _ := openAPIHandlers("http://localhost:8080")
 
 	done := make(chan bool)
 	numRequests := 10
@@ -154,7 +154,7 @@ func TestOpenAPIHandlerMultipleConcurrentRequests(t *testing.T) {
 }
 
 func TestOpenAPIYAMLHandler(t *testing.T) {
-	handler := OpenAPIYAMLHandler()
+	_, handler := openAPIHandlers("http://localhost:8080")
 
 	tests := []struct {
 		name           string
@@ -214,7 +214,7 @@ func TestOpenAPIYAMLHandler(t *testing.T) {
 
 func TestOpenAPIYAMLHandlerCaching(t *testing.T) {
 	// Test that OpenAPI YAML spec is loaded once and cached
-	handler := OpenAPIYAMLHandler()
+	_, handler := openAPIHandlers("http://localhost:8080")
 
 	// Make first request
 	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/openapi.yaml", nil)
@@ -241,8 +241,7 @@ func TestOpenAPIYAMLHandlerCaching(t *testing.T) {
 
 func TestOpenAPIFormatConsistency(t *testing.T) {
 	// Test that JSON and YAML endpoints serve the same spec content
-	jsonHandler := OpenAPIHandler()
-	yamlHandler := OpenAPIYAMLHandler()
+	jsonHandler, yamlHandler := openAPIHandlers("http://localhost:8080")
 
 	// Get JSON response
 	reqJSON := httptest.NewRequest(http.MethodGet, "/api/v1/openapi.json", nil)

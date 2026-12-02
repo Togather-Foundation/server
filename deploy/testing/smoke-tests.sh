@@ -464,31 +464,47 @@ test_organizations_api() {
 
 test_openapi_schema() {
     ((TESTS_RUN++)) || true
-    log "INFO" "Test 12/${TESTS_TOTAL}: OpenAPI schema endpoint - GET ${BASE_URL}/api/v1/openapi.json"
-    
-    local response
-    if response=$(http_get "${BASE_URL}/api/v1/openapi.json" 200) && [[ -n "$response" ]]; then
-        # Validate it's valid JSON with openapi field
-        if echo "$response" | jq -e '.openapi' >/dev/null 2>&1; then
-            local openapi_version=$(echo "$response" | jq -r '.openapi')
-            local api_title=$(echo "$response" | jq -r '.info.title // "unknown"')
-            log "SUCCESS" "OpenAPI schema available (OpenAPI ${openapi_version})"
-            log "INFO" "  API: ${api_title}"
-            ((TESTS_PASSED++)) || true
-            return 0
-        else
-            log "FAIL" "OpenAPI schema has invalid format (missing 'openapi' field)"
-            log "ERROR" "  Response preview: $(echo "$response" | head -c 200)"
-            ((TESTS_FAILED++)) || true
-            return 1
-        fi
-    else
-        log "FAIL" "OpenAPI schema endpoint not available - API documentation missing"
-        log "ERROR" "  Endpoint should return OpenAPI 3.1.0 specification"
-        log "ERROR" "  This is required for API clients and tools"
+    local node="${BASE_URL%/}"
+    local catalog_url="$node/.well-known/api-catalog"
+    local entry_url="$node/api/v1/events"
+    local spec_url="$node/api/v1/openapi.json"
+    local catalog spec events headers
+
+    log "INFO" "Test 12/${TESTS_TOTAL}: API catalog and OpenAPI discovery - GET ${catalog_url}"
+    if ! catalog=$(http_get "$catalog_url" 200) ||
+        ! jq -e --arg catalog "$catalog_url" --arg entry "$entry_url" \
+            --arg json "$spec_url" --arg yaml "$node/api/v1/openapi.yaml" --arg doc "$node/api/docs" '
+            any(.linkset[]; .anchor == $catalog and any(.item[]?; .href == $entry))
+            and any(.linkset[]; .anchor == $entry
+                and any(."service-desc"[]?; .href == $json and .type == "application/json")
+                and any(."service-desc"[]?; .href == $yaml and .type == "application/x-yaml")
+                and any(."service-doc"[]?; .href == $doc and .type == "text/html"))' \
+            <<<"$catalog" >/dev/null; then
+        log "FAIL" "API catalog did not advertise this node's event collection, specs and docs"
         ((TESTS_FAILED++)) || true
         return 1
     fi
+
+    if ! spec=$(http_get "$spec_url" 200) ||
+        ! jq -e --arg node "$node" '
+            .openapi == "3.1.0" and [.servers[].url] == [$node] and .paths["/api/v1/events"].get != null' \
+            <<<"$spec" >/dev/null; then
+        log "FAIL" "OpenAPI specification did not target ${node}"
+        ((TESTS_FAILED++)) || true
+        return 1
+    fi
+
+    if ! events=$(http_get "${entry_url}?limit=1" 200) ||
+        ! jq -e '.items | type == "array" and length <= 1' <<<"$events" >/dev/null ||
+        ! headers=$(curl -fsS --max-time "$TIMEOUT" -D - -o /dev/null "$spec_url") ||
+        ! grep -Fi "link: <${spec_url}>; rel=\"service-desc\"; type=\"application/json\"" <<<"$headers" >/dev/null; then
+        log "FAIL" "Discovered event read or service-desc Link header did not match the catalog"
+        ((TESTS_FAILED++)) || true
+        return 1
+    fi
+
+    log "SUCCESS" "Catalog and OpenAPI spec lead to an anonymous event read on ${node}"
+    ((TESTS_PASSED++)) || true
 }
 
 test_admin_ui() {
