@@ -38,7 +38,7 @@ type Config struct {
 	Environment        string
 }
 
-// EventSearchConfig controls event proximity search radii in kilometres.
+// EventSearchConfig controls event proximity radii and text search time limits.
 type EventSearchConfig struct {
 	// DefaultRadiusKM is used when coordinates are supplied without a radius.
 	// Environment variable: EVENTS_DEFAULT_RADIUS_KM (default: 10).
@@ -46,6 +46,9 @@ type EventSearchConfig struct {
 	// MaxRadiusKM caps caller-supplied radii.
 	// Environment variable: EVENTS_MAX_RADIUS_KM (default: 100).
 	MaxRadiusKM float64
+	// TimeoutMillis caps PostgreSQL statement time for event text searches.
+	// Environment variable: EVENTS_SEARCH_TIMEOUT_MS (default: 5000).
+	TimeoutMillis int
 }
 
 // WithDefaults preserves compatibility for callers using zero-value config.
@@ -55,6 +58,9 @@ func (c EventSearchConfig) WithDefaults() EventSearchConfig {
 	}
 	if c.MaxRadiusKM == 0 {
 		c.MaxRadiusKM = 100
+	}
+	if c.TimeoutMillis == 0 {
+		c.TimeoutMillis = 5000
 	}
 	return c
 }
@@ -84,6 +90,13 @@ func loadEventSearchConfig() (EventSearchConfig, error) {
 	}
 	if c.DefaultRadiusKM > c.MaxRadiusKM {
 		return EventSearchConfig{}, fmt.Errorf("EVENTS_DEFAULT_RADIUS_KM must not exceed EVENTS_MAX_RADIUS_KM")
+	}
+	if raw := os.Getenv("EVENTS_SEARCH_TIMEOUT_MS"); raw != "" {
+		timeout, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 32)
+		if err != nil || timeout <= 0 {
+			return EventSearchConfig{}, fmt.Errorf("EVENTS_SEARCH_TIMEOUT_MS must be an integer between 1 and %d", math.MaxInt32)
+		}
+		c.TimeoutMillis = int(timeout)
 	}
 	return c, nil
 }

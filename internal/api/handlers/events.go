@@ -130,7 +130,7 @@ func (h *EventsHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.Service.ListPublic(r.Context(), filters, pagination)
 	if err != nil {
-		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.Env)
+		writeEventListError(w, r, err, h.Env)
 		return
 	}
 
@@ -201,6 +201,15 @@ func (h *EventsHandler) List(w http.ResponseWriter, r *http.Request) {
 		resp.Context = contextValue
 	}
 	writeJSON(w, http.StatusOK, resp, contentTypeFromRequest(r))
+}
+
+func writeEventListError(w http.ResponseWriter, r *http.Request, err error, env string) {
+	if errors.Is(err, events.ErrSearchTimeout) {
+		problem.Write(w, r, http.StatusServiceUnavailable, "https://sel.events/problems/event-search-timeout",
+			"Event search timed out", err, env, problem.WithDetail("Try a more specific search or a smaller date range."))
+		return
+	}
+	problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, env)
 }
 
 func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {

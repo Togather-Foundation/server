@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/api/pagination"
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/domain/ids"
 	identityrank "github.com/Togather-Foundation/server/internal/identity/rank"
@@ -19,25 +20,13 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// escapeILIKEPattern escapes special characters in ILIKE patterns to prevent SQL injection.
-// PostgreSQL ILIKE uses % and _ as wildcards, and \ as escape character.
-func escapeILIKEPattern(pattern string) string {
-	if pattern == "" {
-		return ""
-	}
-	// Escape backslashes first, then % and _
-	escaped := strings.ReplaceAll(pattern, `\`, `\\`)
-	escaped = strings.ReplaceAll(escaped, `%`, `\%`)
-	escaped = strings.ReplaceAll(escaped, `_`, `\_`)
-	return escaped
-}
-
 var _ events.Repository = (*EventRepository)(nil)
 
 type EventRepository struct {
-	pool   *pgxpool.Pool
-	tx     pgx.Tx
-	logger zerolog.Logger
+	pool                *pgxpool.Pool
+	tx                  pgx.Tx
+	logger              zerolog.Logger
+	searchTimeoutMillis int
 	// reviewRowLockTimeout bounds UpsertReviewRow's wait for the events row
 	// lock. Empty means the package default (3s); tests set it shorter.
 	reviewRowLockTimeout string
@@ -117,9 +106,6 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
 		keywordArray = filters.Keywords
 	}
 
-	// Escape ILIKE patterns to prevent SQL injection
-	escapedQuery := escapeILIKEPattern(filters.Query)
-
 	// Public visibility allowlist. nil (admin list) disables the filter.
 	var publicStates []string
 	if filters.PublicOnly {
@@ -133,7 +119,6 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
 		filters.OrganizerULID,
 		filters.LifecycleState,
 		filters.Domain,
-		escapedQuery,
 		keywordArray,
 		cursorTimestamp,
 		cursorULID,
@@ -151,10 +136,39 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
         SELECT p.id FROM places p
         WHERE ($3 = '' OR p.ulid = $3)
           AND ST_DWithin(p.geo_point::geography,
-              ST_SetSRID(ST_MakePoint($13::float8, $14::float8), 4326)::geography,
-              $15::float8)
+              ST_SetSRID(ST_MakePoint($12::float8, $13::float8), 4326)::geography,
+              $14::float8)
     )) IS TRUE`
 		args = append(args, *filters.Longitude, *filters.Latitude, *filters.RadiusKm*1000)
+	}
+
+	textQuery := strings.TrimSpace(filters.Query)
+	textPredicate := ""
+	if textQuery != "" {
+		args = append(args, textQuery)
+		// Match the expression in idx_events_search_vector so selective searches can use GIN.
+		textPredicate = fmt.Sprintf(`AND to_tsvector('english', COALESCE(e.name, '') || ' ' || COALESCE(e.description, ''))
+			@@ plainto_tsquery('english', $%d::text)`, len(args))
+
+		timeoutMillis := (config.EventSearchConfig{TimeoutMillis: r.searchTimeoutMillis}).WithDefaults().TimeoutMillis
+		tx, err := queryer.Begin(ctx)
+		if err != nil {
+			return events.ListResult{}, fmt.Errorf("begin event search: %w", err)
+		}
+		// Roll back the read-only work (or savepoint) to restore the timeout even
+		// if the statement was canceled and the request context has expired.
+		defer func() {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Duration(timeoutMillis)*time.Millisecond)
+			defer cancel()
+			_ = tx.Rollback(cleanupCtx)
+		}()
+		_, err = tx.Exec(ctx, `SELECT set_config('statement_timeout',
+			LEAST($1::int, COALESCE(NULLIF(setting::int, 0), $1::int))::text, true)
+			FROM pg_settings WHERE name = 'statement_timeout'`, timeoutMillis)
+		if err != nil {
+			return events.ListResult{}, fmt.Errorf("set event search timeout: %w", err)
+		}
+		queryer = tx
 	}
 
 	rows, err := queryer.Query(ctx, `
@@ -196,21 +210,21 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
     AND ($4 = '' OR org.ulid = $4)
     AND ($5 = '' OR e.lifecycle_state = $5)
     AND ($6 = '' OR e.event_domain = $6)
-    AND ($7 = '' OR (e.name ILIKE '%' || $7 || '%' ESCAPE '\' OR e.description ILIKE '%' || $7 || '%' ESCAPE '\'))
-    AND (coalesce(cardinality($8::text[]), 0) = 0 OR e.keywords && $8::text[])
-    AND ($11::text[] IS NULL OR e.lifecycle_state = ANY($11::text[]))
+    `+textPredicate+`
+    AND (coalesce(cardinality($7::text[]), 0) = 0 OR e.keywords && $7::text[])
+    AND ($10::text[] IS NULL OR e.lifecycle_state = ANY($10::text[]))
   ) filtered
  WHERE row_num = 1
    AND (
-     $9::timestamptz IS NULL OR
-     start_time > $9::timestamptz OR
-     (start_time = $9::timestamptz AND ulid > $10)
+     $8::timestamptz IS NULL OR
+     start_time > $8::timestamptz OR
+     (start_time = $8::timestamptz AND ulid > $9)
    )
  ORDER BY start_time ASC, ulid ASC
- LIMIT $12
+ LIMIT $11
  `, args...)
 	if err != nil {
-		return events.ListResult{}, fmt.Errorf("list events: %w", err)
+		return events.ListResult{}, eventListQueryError(err, textQuery != "")
 	}
 	defer rows.Close()
 
@@ -341,7 +355,7 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
 		items = append(items, event)
 	}
 	if err := rows.Err(); err != nil {
-		return events.ListResult{}, fmt.Errorf("iterate events: %w", err)
+		return events.ListResult{}, eventListQueryError(err, textQuery != "")
 	}
 
 	result := events.ListResult{}
@@ -354,6 +368,14 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
 	}
 	result.Events = items
 	return result, nil
+}
+
+func eventListQueryError(err error, textSearch bool) error {
+	var pgErr *pgconn.PgError
+	if textSearch && errors.As(err, &pgErr) && pgErr.Code == "57014" {
+		return fmt.Errorf("%w: %w", events.ErrSearchTimeout, err)
+	}
+	return fmt.Errorf("list events: %w", err)
 }
 
 func (r *EventRepository) GetByULID(ctx context.Context, ulid string) (*events.Event, error) {
@@ -1587,6 +1609,7 @@ RETURNING id::text
 }
 
 type queryer interface {
+	Begin(context.Context) (pgx.Tx, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
@@ -1610,14 +1633,10 @@ func (r *EventRepository) BeginTx(ctx context.Context) (events.Repository, event
 		return nil, nil, fmt.Errorf("begin transaction: %w", err)
 	}
 
-	txRepo := &EventRepository{
-		pool:                 r.pool,
-		tx:                   tx,
-		logger:               r.logger,
-		reviewRowLockTimeout: r.reviewRowLockTimeout,
-	}
+	txRepo := *r
+	txRepo.tx = tx
 
-	return txRepo, &txCommitter{tx: tx}, nil
+	return &txRepo, &txCommitter{tx: tx}, nil
 }
 
 // txCommitter implements events.TxCommitter

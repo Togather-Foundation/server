@@ -69,7 +69,7 @@ func (t *SearchTools) SearchTool() mcp.Tool {
 			Properties: map[string]interface{}{
 				"query": map[string]interface{}{
 					"type":        "string",
-					"description": "Search query to match names and descriptions",
+					"description": "Search query to match names and descriptions. Event search requires all whole-word terms in any order and uses English stemming.",
 				},
 				"types": map[string]interface{}{
 					"type":        "array",

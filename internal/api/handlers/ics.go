@@ -39,7 +39,7 @@ func (h *ICSHandler) FeedHandler(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.Service.ListPublic(r.Context(), filters, pagination)
 	if err != nil {
-		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.Env)
+		writeEventListError(w, r, err, h.Env)
 		return
 	}
 

@@ -174,6 +174,13 @@ Event list items and individual events include the stored public listing URL as
 marked as synthetic include `"sel:synthetic": true`. Unmarked events omit the
 property, so clients can exclude fixtures by checking for `true`.
 
+### Event text search
+
+The MCP `events` list tool accepts `query` or `q`. The `search` tool applies the
+same semantics to events. Every searchable term must occur in the name or
+description, in any order, with whole-word matching and English stemming. Text
+searches that exceed the PostgreSQL time limit return a tool error.
+
 ### Event proximity filters
 
 The MCP `events` list tool supports proximity filters with the same behavior as

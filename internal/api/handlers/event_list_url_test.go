@@ -56,3 +56,38 @@ func TestEventListsPublicURL(t *testing.T) {
 		})
 	}
 }
+
+func TestEventListsSearchTimeout(t *testing.T) {
+	repo := stubEventsRepo{
+		listFn: func(_ events.Filters, _ events.Pagination) (events.ListResult, error) {
+			return events.ListResult{}, events.ErrSearchTimeout
+		},
+	}
+	service := events.NewService(repo)
+	public := NewEventsHandler(service, nil, nil, nil, nil, "production", "", zerolog.Nop())
+	ics := NewICSHandler(service, "production", "")
+	admin := NewAdminHandler(service, nil, nil, nil, nil, nil, "production", "")
+
+	for _, tc := range []struct {
+		path   string
+		handle http.HandlerFunc
+	}{
+		{path: "/api/v1/events", handle: public.List},
+		{path: "/api/v1/events.ics", handle: ics.FeedHandler},
+		{path: "/api/v1/admin/events", handle: admin.ListEvents},
+		{path: "/api/v1/admin/events/pending", handle: admin.ListPendingEvents},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.path+"?q=AI", nil)
+			res := httptest.NewRecorder()
+			tc.handle(res, req)
+
+			require.Equal(t, http.StatusServiceUnavailable, res.Code)
+			require.Equal(t, "application/problem+json", res.Header().Get("Content-Type"))
+			var payload map[string]any
+			require.NoError(t, json.NewDecoder(res.Body).Decode(&payload))
+			require.Equal(t, "https://sel.events/problems/event-search-timeout", payload["type"])
+			require.Equal(t, tc.path, payload["instance"])
+		})
+	}
+}

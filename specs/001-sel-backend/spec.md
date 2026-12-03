@@ -176,7 +176,7 @@ Peer SEL nodes and external consumers need to sync changes efficiently without p
 - **FR-016**: System MUST render human-readable HTML pages for event URIs with embedded JSON-LD
 - **FR-017**: System MUST provide health check endpoints at `/healthz` (liveness) and `/readyz` (readiness)
 - **FR-018**: System MUST auto-publish submitted events immediately; low-confidence or flagged events also appear in admin review queue
-- **FR-019**: System MUST support query filters: date range, city/region, venue ID, organizer ID, lifecycle_state, free-text search, keywords, and event domain
+- **FR-019**: System MUST support query filters: date range, city/region, venue ID, organizer ID, lifecycle_state, free-text search, keywords, and event domain. Event text search (`q` or `search`) MUST match all searchable terms in any order across the event name and description. Use whole-word matching with English stemming and ignore English stop words. A nonblank query with no searchable terms returns no events. PostgreSQL MUST bound text-search statements with a configurable timeout, and HTTP event lists MUST return an RFC 7807 response with status 503 when that limit is reached.
 - **FR-020**: System MUST apply role-based rate limits: Public 60 req/min, Agents 300 req/min, Admins unlimited
 - **FR-021**: System MUST accept authenticated federation sync submissions at `POST /api/v1/federation/sync` and preserve foreign `@id` values
 - **FR-022**: System MUST validate canonical URI patterns and normalize `sameAs` links to full URIs

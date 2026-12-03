@@ -683,6 +683,8 @@ func TestLoadRejectsInvalidEventSearchConfig(t *testing.T) {
 		{"EVENTS_DEFAULT_RADIUS_KM", "NaN"}, {"EVENTS_DEFAULT_RADIUS_KM", "+Inf"}, {"EVENTS_DEFAULT_RADIUS_KM", "bad"},
 		{"EVENTS_MAX_RADIUS_KM", "0"}, {"EVENTS_MAX_RADIUS_KM", "-1"}, {"EVENTS_MAX_RADIUS_KM", "9"},
 		{"EVENTS_MAX_RADIUS_KM", "NaN"}, {"EVENTS_MAX_RADIUS_KM", "-Inf"}, {"EVENTS_MAX_RADIUS_KM", "bad"},
+		{"EVENTS_SEARCH_TIMEOUT_MS", "0"}, {"EVENTS_SEARCH_TIMEOUT_MS", "-1"},
+		{"EVENTS_SEARCH_TIMEOUT_MS", "2147483648"}, {"EVENTS_SEARCH_TIMEOUT_MS", "bad"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			t.Setenv("ENVIRONMENT", "test")
@@ -696,6 +698,20 @@ func TestLoadRejectsInvalidEventSearchConfig(t *testing.T) {
 				t.Fatalf("expected event search config error, got %v", err)
 			}
 		})
+	}
+}
+
+func TestLoadEventSearchTimeout(t *testing.T) {
+	t.Setenv("EVENTS_SEARCH_TIMEOUT_MS", "")
+	cfg, err := loadEventSearchConfig()
+	if err != nil || cfg.TimeoutMillis != 5000 {
+		t.Fatalf("expected default text search timeout of 5000 ms, got %d and %v", cfg.TimeoutMillis, err)
+	}
+
+	t.Setenv("EVENTS_SEARCH_TIMEOUT_MS", "1500")
+	cfg, err = loadEventSearchConfig()
+	if err != nil || cfg.TimeoutMillis != 1500 {
+		t.Fatalf("expected configured text search timeout of 1500 ms, got %d and %v", cfg.TimeoutMillis, err)
 	}
 }
 

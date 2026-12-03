@@ -159,6 +159,7 @@ services:
       # Event proximity search
       EVENTS_DEFAULT_RADIUS_KM: ${EVENTS_DEFAULT_RADIUS_KM:-10}
       EVENTS_MAX_RADIUS_KM: ${EVENTS_MAX_RADIUS_KM:-100}
+      EVENTS_SEARCH_TIMEOUT_MS: ${EVENTS_SEARCH_TIMEOUT_MS:-5000}
 
       # Nominatim / Geocoding
       NOMINATIM_USER_EMAIL: ${NOMINATIM_USER_EMAIL:-nominatim@togather.foundation}

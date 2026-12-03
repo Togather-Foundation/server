@@ -94,7 +94,7 @@ func (t *EventTools) EventsTool() mcp.Tool {
 				},
 				"query": map[string]interface{}{
 					"type":        "string",
-					"description": "Search query to filter events by name or description (alias: q)",
+					"description": "Match all terms as whole words across name and description, in any order, with English stemming (alias: q)",
 				},
 				"start_date": map[string]interface{}{
 					"type":        "string",

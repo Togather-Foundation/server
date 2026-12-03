@@ -278,6 +278,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/EventSearchTimeout'
 
     post:
       operationId: createEvent
@@ -543,6 +545,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          $ref: '#/components/responses/EventSearchTimeout'
 
   /api/v1/events/{id}/ics:
     get:
@@ -901,6 +905,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/EventSearchTimeout'
 
   /api/v1/admin/events/series-candidates:
     get:
@@ -4273,6 +4279,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/EventSearchTimeout'
 
   /api/v1/admin/events/{id}/publish:
     post:
@@ -5217,7 +5225,13 @@ components:
     query:
       name: q
       in: query
-      description: Free-text search on name and description. Aliased by `search`.
+      description: |
+        Matches all search terms as whole words in any order across the event
+        name and description. English stemming matches forms such as `knit`
+        and `knitting`. Common stop words such as `the` are ignored. A nonblank
+        query with no searchable terms returns an empty result. `search` is an
+        alias for `q`. The PostgreSQL statement timeout for text searches is
+        configurable via `EVENTS_SEARCH_TIMEOUT_MS` (default 5000 milliseconds).
       schema:
         type: string
 
@@ -8294,6 +8308,13 @@ components:
 
     NotFound:
       description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+    EventSearchTimeout:
+      description: Event text search exceeded the PostgreSQL statement timeout.
       content:
         application/problem+json:
           schema:

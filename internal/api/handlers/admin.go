@@ -79,7 +79,7 @@ func (h *AdminHandler) ListPendingEvents(w http.ResponseWriter, r *http.Request)
 	// Fetch pending events
 	result, err := h.Service.List(r.Context(), filters, pagination)
 	if err != nil {
-		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.Env)
+		writeEventListError(w, r, err, h.Env)
 		return
 	}
 
@@ -128,7 +128,7 @@ func (h *AdminHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.Service.List(r.Context(), filters, pagination)
 	if err != nil {
-		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.Env)
+		writeEventListError(w, r, err, h.Env)
 		return
 	}
 

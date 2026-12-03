@@ -98,7 +98,7 @@ Each item is a typed schema.org object (Event, Place, or Organization) with `@ty
 | `organizerId` | ULID | Filter by organizer ULID | `?organizerId=01HYX5...` |
 | `state` | String | Filter by lifecycle state | `?state=published` |
 | `domain` | String | Filter by event domain | `?domain=music` |
-| `q` | String | Full-text search | `?q=festival` |
+| `q` | String | Whole-word full-text search across name and description, requiring all terms in any order with English stemming | `?q=film+festival` |
 | `keywords` | String | Comma-separated keywords | `?keywords=jazz,summer` |
 
 ---

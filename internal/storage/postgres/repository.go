@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,10 +43,18 @@ func NewRepository(pool *pgxpool.Pool, logger zerolog.Logger) (*Repository, erro
 	}, nil
 }
 
+// WithEventSearchConfig sets the event text search timeout before the repository is used.
+func (r *Repository) WithEventSearchConfig(cfg config.EventSearchConfig) *Repository {
+	r.events.searchTimeoutMillis = cfg.WithDefaults().TimeoutMillis
+	return r
+}
+
 // Events returns the events repository
 func (r *Repository) Events() storage.EventRepository {
 	if r.tx != nil {
-		return &EventRepository{pool: r.pool, tx: r.tx, logger: r.events.logger}
+		repo := *r.events
+		repo.tx = r.tx
+		return &repo
 	}
 	return r.events
 }
@@ -112,7 +121,7 @@ func (r *Repository) WithTx(ctx context.Context, fn func(context.Context, storag
 	txRepo := &Repository{
 		pool:          r.pool,
 		tx:            tx,
-		events:        &EventRepository{pool: r.pool, tx: tx, logger: r.events.logger},
+		events:        r.events,
 		places:        &PlaceRepository{pool: r.pool, tx: tx},
 		organizations: &OrganizationRepository{pool: r.pool, tx: tx},
 		provenance:    &ProvenanceRepository{pool: r.pool, tx: tx},

@@ -220,8 +220,10 @@ type eventListQueryTrace struct {
 }
 
 func (trace *eventListQueryTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	trace.sql = data.SQL
-	trace.args = append([]any(nil), data.Args...)
+	if strings.HasPrefix(data.SQL, "\nSELECT id, ulid, name, description") {
+		trace.sql = data.SQL
+		trace.args = append([]any(nil), data.Args...)
+	}
 	return ctx
 }
 
@@ -236,8 +238,8 @@ func TestEventRepositoryListProximityIndexPlan(t *testing.T) {
 	require.Contains(t, definition, "geo_point")
 	require.Contains(t, definition, "::geography")
 
-	// Put a cluster of venues inside the 5 km radius. A short substring has no
-	// usable trigrams, and a dense radius can match far more venues than estimated.
+	// Put a cluster of venues inside the 5 km radius. Seed both a common and
+	// a rare term to exercise the planner at different text selectivities.
 	_, err := pool.Exec(ctx, `
 		WITH venues AS (
 			INSERT INTO places (ulid, name, latitude, longitude)
@@ -247,17 +249,19 @@ func TestEventRepositoryListProximityIndexPlan(t *testing.T) {
 			FROM generate_series(1, 5000) g RETURNING id, ulid
 		), seeded_events AS (
 			INSERT INTO events (ulid, name, primary_venue_id, lifecycle_state)
-			SELECT ulid, CASE WHEN ulid::bigint % 100 <> 2 THEN 'AI event ' ELSE 'Other event ' END || ulid,
+			SELECT ulid, CASE WHEN ulid::bigint % 100 <> 2 THEN 'AI event ' ELSE 'Crochet event ' END || ulid,
 				id, 'published' FROM venues
 			RETURNING id, primary_venue_id
 		)
 		INSERT INTO event_occurrences (event_id, start_time, venue_id)
 		SELECT id, $1::timestamptz, primary_venue_id FROM seeded_events`, clock.FutureTime(10))
 	require.NoError(t, err)
-	for _, table := range []string{"places", "events", "event_occurrences"} {
+	for _, table := range []string{"places", "event_occurrences"} {
 		_, err = pool.Exec(ctx, "ANALYZE "+table)
 		require.NoError(t, err)
 	}
+	_, err = pool.Exec(ctx, "VACUUM ANALYZE events")
+	require.NoError(t, err)
 	trace := &eventListQueryTrace{}
 	poolConfig := pool.Config()
 	poolConfig.ConnConfig.Tracer = trace
@@ -271,18 +275,31 @@ func TestEventRepositoryListProximityIndexPlan(t *testing.T) {
 	require.Len(t, result.Events, 10)
 	require.Equal(t, "00000000000000000000000001", result.Events[0].ULID)
 	require.Equal(t, "00000000000000000000000003", result.Events[1].ULID)
-	rows, err := pool.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+trace.sql, trace.args...)
-	require.NoError(t, err)
-	defer rows.Close()
-	var plan []string
-	for rows.Next() {
-		var line string
-		require.NoError(t, rows.Scan(&line))
-		plan = append(plan, line)
+	explain := func() string {
+		t.Helper()
+		rows, err := pool.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+trace.sql, trace.args...)
+		require.NoError(t, err)
+		defer rows.Close()
+		var plan []string
+		for rows.Next() {
+			var line string
+			require.NoError(t, rows.Scan(&line))
+			plan = append(plan, line)
+		}
+		require.NoError(t, rows.Err())
+		return strings.Join(plan, "\n")
 	}
-	require.NoError(t, rows.Err())
-	t.Log("Event proximity plan (5,000 venues/events):\n" + strings.Join(plan, "\n"))
-	require.Contains(t, strings.Join(plan, "\n"), "hashed SubPlan", "nearby venue IDs should be built once and probed by effective venue ID")
+	plan := explain()
+	t.Log("Common term proximity plan (5,000 venues/events):\n" + plan)
+	require.Contains(t, plan, "hashed SubPlan", "nearby venue IDs should be built once and probed by effective venue ID")
+
+	result, err = NewEventRepository(tracedPool, zerolog.Nop()).List(ctx,
+		events.Filters{Query: "crochet", Latitude: &lat, Longitude: &lon, RadiusKm: &radius, PublicOnly: true}, events.Pagination{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, result.Events, 10)
+	plan = explain()
+	t.Log("Selective term proximity plan (5,000 venues/events):\n" + plan)
+	require.Contains(t, plan, "idx_events_search_vector", "the full-text index should narrow a selective search with a radius")
 
 	t.Run("migration reverses and reapplies", func(t *testing.T) {
 		tx, err := pool.Begin(ctx)

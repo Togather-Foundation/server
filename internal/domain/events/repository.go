@@ -8,6 +8,8 @@ import (
 
 var ErrNotFound = errors.New("event not found")
 
+var ErrSearchTimeout = errors.New("event text search timed out")
+
 var ErrConflict = errors.New("event conflict")
 
 // ErrRetryable indicates a transient database contention failure — a lock

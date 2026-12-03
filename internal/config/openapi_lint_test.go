@@ -23,6 +23,7 @@ var openapiConfigEntries = []struct {
 }{
 	{envVar: "EVENTS_DEFAULT_RADIUS_KM", wantSubstr: "EVENTS_DEFAULT_RADIUS_KM"},
 	{envVar: "EVENTS_MAX_RADIUS_KM", wantSubstr: "EVENTS_MAX_RADIUS_KM"},
+	{envVar: "EVENTS_SEARCH_TIMEOUT_MS", wantSubstr: "EVENTS_SEARCH_TIMEOUT_MS"},
 	{
 		envVar:     "RATE_LIMIT_PUBLIC",
 		wantSubstr: "RATE_LIMIT_PUBLIC",
