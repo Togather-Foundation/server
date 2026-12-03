@@ -1,3 +1,25 @@
+<!-- AGENT:NAV
+purpose:~togather;skills;install;server;hermes;events;source;event
+lines:98
+nav[16]{s,n,name,about}:
+23,76,#Agent Skills for Togather SEL,~togather;skills;install;server;hermes
+30,15,##For Contributors,~source;maintain;release;agentmap;configure
+32,5,###,~source;configure;analysis;configuration;delegate
+37,4,###,~release;deploy;prepare;publish;sel
+41,4,###,~maintain;agentmap;files;long;markdown
+45,10,##For City Residents,~togather;events;city;event;search
+49,3,###,~event;togather;daily;events;install
+52,3,###,~events;search;togather;api;city
+55,10,##For Server Operators,~server;togather;reference;review;data
+59,3,###,~review;togather;batch;cli;data
+62,3,###,~server;ops;reference;togather;api
+65,25,##Install,~install;skills;togather;hermes;events
+67,19,###Hermes,~togather;install;hermes;skills;events
+86,4,###Other Agents,~skill;agent;directory;skills;specification
+90,6,##Prerequisites,~access;admin;anonymously;api;authenticated
+96,3,##Format,~skills;specification;agent;agentskills;assets
+-->
+
 # Agent Skills for Togather SEL
 
 [Agent Skills](https://agentskills.io) for Togather SEL. This directory is the canonical
@@ -68,7 +90,7 @@ Copy the skill directory you want into your agent's skills folder. Each skill is
 ## Prerequisites
 
 - A running Togather SEL server
-- API keys: agent/public scope for queries, admin scope for review queue operations
+- API keys for authenticated operations, including admin scope for review queue access. Public queries can run anonymously.
 - For the curation pipeline: Hermes with cron scheduling, Python 3.9+, curl
 
 ## Format

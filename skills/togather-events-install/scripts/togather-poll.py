@@ -3,7 +3,7 @@
 
 Usage:
     togather-poll --server https://your-instance.example.com \\
-                  --api-key YOUR_KEY \\
+                  [--api-key YOUR_KEY] \\
                   [--city "Toronto"] \\
                   [--output-dir ~/.hermes/togather]
 
@@ -23,9 +23,10 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # ── City filter: known non-local cities (case-insensitive substrings) ──
@@ -45,8 +46,8 @@ def parse_args():
     )
     p.add_argument("--server", required=True,
                    help="Base URL of the Togather instance")
-    p.add_argument("--api-key", required=True,
-                   help="Togather API key (agent/public scope)")
+    p.add_argument("--api-key", default=os.getenv("TOGATHER_API_KEY", ""),
+                   help="Optional API key (defaults to TOGATHER_API_KEY)")
     p.add_argument("--city", default="Toronto",
                    help="City name for venue filtering (default: Toronto)")
     p.add_argument("--output-dir", default=None,
@@ -101,26 +102,41 @@ def fetch_page(server: str, api_key: str, cursor: str,
         f"?since={cursor}&action=create&include_snapshot=true&limit={limit}"
     )
     req = urllib.request.Request(url)
-    req.add_header("Authorization", f"Bearer {api_key}")
+    if api_key:
+        req.add_header("Authorization", f"Bearer {api_key}")
     req.add_header("Accept", "application/json")
 
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")
-        print(json.dumps({
-            "status": "error",
-            "message": f"HTTP {e.code} from change feed",
-            "detail": body[:500],
-        }), file=sys.stderr)
-        sys.exit(1)
-    except urllib.error.URLError as e:
-        print(json.dumps({
-            "status": "error",
-            "message": f"Could not reach {server}: {e.reason}",
-        }), file=sys.stderr)
-        sys.exit(1)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            with e:
+                retry_after = e.headers.get("Retry-After", "").strip()
+                # Togather sends whole seconds. Long waits can be retried on
+                # the next scheduled run without tying up the current job.
+                if (e.code == 429 and attempt < 2 and retry_after.isascii()
+                        and retry_after.isdecimal() and len(retry_after) <= 2
+                        and int(retry_after) <= 60):
+                    delay = int(retry_after)
+                else:
+                    body = e.read(500).decode("utf-8", errors="replace")
+                    error = {
+                        "status": "error",
+                        "message": f"HTTP {e.code} from change feed",
+                        "detail": body,
+                    }
+                    if e.code == 429 and retry_after:
+                        error["retry_after"] = retry_after
+                    print(json.dumps(error), file=sys.stderr)
+                    sys.exit(1)
+            time.sleep(delay)
+        except urllib.error.URLError as e:
+            print(json.dumps({
+                "status": "error",
+                "message": f"Could not reach {server}: {e.reason}",
+            }), file=sys.stderr)
+            sys.exit(1)
 
 
 def main():
@@ -149,9 +165,8 @@ def main():
         cursor = cursor_file.read_text().strip()
     else:
         # Default: start from 30 days ago
-        cursor = (datetime.now(timezone.utc)
-                  .replace(day=datetime.now(timezone.utc).day - 30)
-                  .strftime("%Y-%m-%dT%H:%M:%SZ"))
+        start = datetime.now(timezone.utc) - timedelta(days=30)
+        cursor = start.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     # Resolve non-local city list
     non_local = DEFAULT_NON_LOCAL_CITIES.copy()

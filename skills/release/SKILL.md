@@ -4,10 +4,10 @@ description: Cut and deploy a Togather SEL Server release after validating CI, c
 ---
 <!-- AGENT:NAV
 purpose:release;version;changelog;github;data;deploy;run;changes
-lines:333
+lines:344
 nav[15]{s,n,name,about}:
-26,308,#Release Workflow,release;version;changelog;github;data
-31,9,##Overview,~release;data;automated;changelog;changes
+26,319,#Release Workflow,release;version;changelog;github;data
+31,9,##Overview,~release;data;production;automated;changelog
 40,8,##Prerequisites,~main;auth;authenticated;branch;changes
 48,29,##Step 1: Pre-Release Validation,~run;main;branch;current;git
 77,21,##Step 2: Gather Release Data,~data;release;gather;collects;git
@@ -16,11 +16,11 @@ nav[15]{s,n,name,about}:
 185,21,##Step 5: Execute the Release,~version;release;commit;script;tag
 206,16,##Step 6: Watch the GitHub Release,~github;release;actions;binary;foundation
 222,41,##Step 7: Deploy to Staging,~deploy;backup;database;deployment;staging
-263,16,##Step 8: Staging Verification,~version;correctly;evidence;returns;staging
-279,14,##Step 9: Deploy to Production,~production;deploy;version;smoke;bash
-293,14,##Step 10: Post-Release,~review;configured;evidence;handoff;merge
-307,16,##Rollback,~rollback;production;staging;absolutely;bash
-323,11,##Version Numbering Guide,~minor;patch;add;breaking;bump
+263,24,##Step 8: Staging Verification,~staging;deploy;proxy;version;database
+287,17,##Step 9: Deploy to Production,~production;deploy;staging;version;release
+304,14,##Step 10: Post-Release,~review;configured;evidence;handoff;merge
+318,16,##Rollback,~rollback;production;staging;absolutely;bash
+334,11,##Version Numbering Guide,~minor;patch;add;breaking;bump
 -->
 
 # Release Workflow
@@ -35,7 +35,7 @@ Releases follow semantic versioning. The release process:
 2. Gathers structured data about changes since last release
 3. Uses that data + a consistent prompt to generate a polished changelog
 4. Tags the commit and pushes to trigger the automated GitHub release workflow
-5. Deploys to staging and then production
+5. Deploys to staging and then production when a production target is configured
 
 ## Prerequisites
 
@@ -266,7 +266,7 @@ Use the [agent checklist and evidence handoff](../../docs/deploy/deployment-test
 to verify the exact served commit, source sync/audit, backup evidence and remaining
 capacity. Record any temporary manual workaround and remove its files after use.
 
-Verify manually at `https://staging.toronto.togather.foundation`:
+Use the staging URL configured in `.deploy.conf.staging` for manual verification.
 
 - [ ] `/health` returns `{"status":"healthy"}` with correct version
 - [ ] `/version` returns `{"version":"v$VERSION",...}`
@@ -276,9 +276,20 @@ Verify manually at `https://staging.toronto.togather.foundation`:
 
 ---
 
+If the release changes ingress or database port publishing, check from a
+separate host that neither app slot nor the configured PostgreSQL host port
+accepts direct connections. On the server, confirm loopback bindings and
+verify public HTTPS and database connectivity from the active app. For
+trusted proxy changes, also verify the proxy peer and client quota behavior.
+See [staging proxy trust](../../docs/deploy/env-management.md#staging-proxy-trust)
+and the [database deployment notes](../../docs/deploy/remote-deployment.md).
+
 ## Step 9: Deploy to Production
 
-After you are satisfied with staging:
+Proceed after staging verification when a production target exists and is
+configured for the release. Togather currently has only its public early-alpha
+staging node, which serves real event data whose accuracy isn't guaranteed.
+Complete the release handoff after staging while it is the only target.
 
 ```bash
 # Deploy the same tagged version to production

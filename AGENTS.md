@@ -301,7 +301,7 @@ The `domain` field sets the default `event_domain` (`arts`, `music`, `culture`, 
 
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-files[17]{path,lines,about}:
+files[21]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
@@ -326,8 +326,16 @@ kanban-review.md,93,review;reviewer;branch;ticket;default;detail;handoff;revisio
 scraper.md,2296,source;url;event;events;scrape;sources;server;scraper
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
+skills/
+README.md,98,togather;skills;install;server;hermes;events;source;event
 skills/agentmap-maintain/
 SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
 skills/release/
-SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
+SKILL.md,344,release;version;changelog;github;data;deploy;run;changes
+skills/togather-events-install/
+SKILL.md,381,togather;hermes;events;daily;step;event;city;profile
+skills/togather-events-search/
+SKILL.md,276,events;node;api;togather;limit;name;domain;event
+skills/togather-server-ops/
+SKILL.md,347,api;admin;togather;server;key;mcp;events;source
 -->

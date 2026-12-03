@@ -10,6 +10,26 @@ metadata:
     category: productivity
     related_skills: [togather-events-search]
 ---
+<!-- AGENT:NAV
+purpose:~togather;hermes;events;daily;step;event;city;profile
+lines:381
+nav[15]{s,n,name,about}:
+34,348,#Togather Events — Install Wizard,~togather;hermes;events;daily;step
+48,13,##The Big Picture,~checks;curator;morning;new;person
+61,296,##The Wizard,~togather;hermes;events;step;daily
+65,30,###Step 1: The Basics,~city;ask;node;key;api
+95,23,###Step 2: The Engine,~scripts;hermes;poll;script;togather
+118,98,###Step 3: Your Taste,~profile;event;template;hermes;question
+131,68,####Path A: The Interview,~question;venues;interest;profile;become
+199,17,####Path B: The Template,~template;event;hermes;profile;sections
+216,62,###Step 4: The Daily Magic,~daily;togather;step;event;events
+278,46,###Step 5: The Sunday Roundup,~week;digest;togather;step;daily
+324,13,###Step 6: One More Thing,~events;search;togather;hermes;install
+337,20,###Step 7: The Reveal,~run;action;daily;togather;confirm
+357,18,##Pitfalls,~cron;daily;events;prompt;script
+368,7,###Cron Prompts Are Self-Contained,~cron;agent;prompt;prompts;change
+375,7,##Verification,~city;end;hermes;server;togather
+-->
 
 # Togather Events — Install Wizard
 
@@ -45,30 +65,20 @@ preferences, and they're done. Everything else is automatic.
 ### Step 1: The Basics (gather config)
 
 Walk through these one at a time with `clarify()`. Be conversational.
-Don't fire off all four at once — ask each one, acknowledge the answer,
+Don't fire off all three at once — ask each one, acknowledge the answer,
 move to the next.
 
 **"First up — where's your city's Togather server?"**
 
 Ask for the base URL. Give them an example format to make it easy:
-`https://toronto.togather.foundation`. If they don't know it, suggest
+`https://your-instance.example.com`. If they don't know it, suggest
 they ask their city's volunteer operator.
-
-**"And do you have an API key?"**
-
-They'll need one from the operator. If they don't have it yet, pause here
-and tell them to grab it — this step can't be skipped. If they run their
-own instance, they can create one with `server api-key create <name>`.
 
 **"Which city is this node configured for?"**
 
-Record the city name for the curator profile, e.g. `Toronto`, `Montreal`, or
-`Vancouver`. The poll script's `--city` parameter is checked against the
-server's configured geographic boundary: a matching locality includes the
-whole node, while a city outside the boundary matches nothing. It does not
-filter individual events by their address locality. If the user wants a
-smaller area, curate from event venue/address data or use event proximity
-filters when coordinates are available.
+Record the city name for the curator profile. The change feed serves this
+node's inventory. The poller uses a local venue-name blacklist for coarse
+filtering. Use event venue or address data for more precise curation.
 
 **"Where should I send your picks?"**
 
@@ -77,8 +87,10 @@ natural one. If they're on Matrix, suggest a room. On Telegram, just
 "your Telegram." On Discord, ask which channel. Phrase it like:
 "I see you're on [platform] — want picks delivered there?"
 
-Store all four values. You'll use them in every step that follows.
-Call them `$SERVER`, `$API_KEY`, `$CITY`, and `$DELIVER`.
+Store the node URL, city, and delivery target as `$SERVER`, `$CITY`, and
+`$DELIVER`. The public change feed works anonymously. If the operator
+requires a key for its node, keep it in the cron environment as
+`TOGATHER_API_KEY`. The script also accepts `--api-key` for existing callers.
 
 ### Step 2: The Engine (install the poll script)
 
@@ -92,14 +104,14 @@ cp SKILL_DIR/scripts/togather-poll.py ~/.hermes/scripts/
 chmod +x ~/.hermes/scripts/togather-poll.py
 
 python3 ~/.hermes/scripts/togather-poll.py \
-  --server $SERVER \
-  --api-key $API_KEY \
+  --server "$SERVER" \
   --city "$CITY"
 ```
 
 If it comes back with `"new_events": 0`, that's fine — it means we're
 caught up. If it returns a count, even better, there's already data.
-If it errors, we troubleshoot before moving on (wrong URL? bad key?).
+If it errors, inspect the HTTP status before proceeding. For `429`, the
+poller retries twice per page when `Retry-After` is at most 60 seconds.
 
 Celebrate this moment. The hardest part is done.
 
@@ -222,10 +234,10 @@ best events for today and tell the user about them like a friend would.
 STEP 1 — Collect new events
 Run the poll script:
   python3 ~/.hermes/scripts/togather-poll.py \
-    --server $SERVER \
-    --api-key $API_KEY \
+    --server "$SERVER" \
     --city "$CITY"
 
+If the poller exits with an error, report the polling failure and stop.
 If the output says new_events: 0, reply with [SILENT] and stop. No news
 is fine — don't send an empty update.
 
@@ -349,7 +361,7 @@ so they see it in action immediately.
 | Poll script returns `new_events: 0` every day | Cursor consumed all past events | Delete `~/.hermes/togather/cursor.txt` to reset |
 | Daily cron produces duplicate picks | Dedup file not being written | Check that cron prompt STEP 5 saves to `daily_mentioned.json` |
 | Cron job can't find the script | Script not in `~/.hermes/scripts/` | Re-run Step 2 copy command |
-| Poll script returns HTTP error | Wrong server URL or API key | Verify with `curl -H "Authorization: Bearer $API_KEY" $SERVER/api/v1/feeds/changes` |
+| Poll script returns HTTP error | Node, authorization, or throttling issue | Read the status and problem details. Check the node URL, any configured key, and `Retry-After` on a `429`. |
 | `daily_new.jsonl` exceeds read limit | Too many new events | The prompt chunks at 30 lines; reduce to 20 if still too large |
 | Weekly digest shows already-seen events | `last_recommended.json` not written | Check that Step 5 STEP 4 cleanup is running |
 
@@ -365,5 +377,5 @@ directly — every instruction the agent needs must be in that prompt.
 After installation:
 1. `cronjob(action="list")` — two jobs exist and are enabled
 2. `~/.hermes/togather/event-profile.md` exists
-3. `python3 ~/.hermes/scripts/togather-poll.py --server $SERVER --api-key $API_KEY --city "$CITY"` returns valid JSON
+3. `python3 ~/.hermes/scripts/togather-poll.py --server "$SERVER" --city "$CITY"` returns valid JSON
 4. Optional: trigger a test run to verify end-to-end delivery

@@ -10,6 +10,30 @@ metadata:
     category: devops
     related_skills: [togather-review]
 ---
+<!-- AGENT:NAV
+purpose:~api;admin;togather;server;key;mcp;events;source
+lines:347
+nav[19]{s,n,name,about}:
+38,310,#Togather Server Operations,~api;admin;key;server;togather
+47,15,##Quick Context,~api;events;admin;queue;review
+62,12,##Discover a Node,~api;node;openapi;url;configured
+74,41,##Authentication,~api;key;admin;token;jwt
+76,11,###Public reads and API keys,~api;key;anonymous;authorization;client
+87,12,###Admin Auth,~admin;api;key;jwt;token
+99,16,###Token Exchange,~key;api;token;server;togather
+115,72,##REST API Reference,~api;admin;jwt;cursor;event
+117,48,###Public Endpoints,~cursor;event;public;events;near
+165,9,###REST errors and quotas,~ratelimit;limit;problem;rate;reset
+174,13,###Admin Endpoints,~admin;api;jwt;queue;post
+187,27,##MCP and REST Coverage,mcp;events;tools;structured;rest
+201,13,###Connecting MCP to Hermes,~mcp;hermes;togather;tools;com
+214,33,##Database backups before repair,~source;repair;run;container;docs
+247,53,##Scraper Operations,~source;warnings;scraper;per;feed
+300,25,##Data Quality Patterns,~check;event;location;name;duplicate
+325,8,##Env Vars Reference,~api;key;env;togather;admin
+333,10,##Pitfalls,~api;key;admin;instead;jwt
+343,5,##Verification,~api;togather;base;curl;mcp
+-->
 
 # Togather Server Operations
 
@@ -35,17 +59,30 @@ The server exposes:
 - **MCP endpoint** (`/mcp`) — agent-native tool access
 - **Change feed** (`/api/v1/feeds/changes`) — poll for new/modified events
 
-## Auth: Two-Tier System
+## Discover a Node
 
-The Togather server uses TWO separate auth mechanisms. Know which one you need.
+Use the configured node URL as `TOGATHER_BASE_URL`. Open `/llms.txt` for
+the agent documentation index and `/api/docs` for a JavaScript-free REST
+and MCP quickstart. Use `/.well-known/api-catalog` to discover the event
+collection, service docs, and OpenAPI descriptions. The served spec at
+`/api/v1/openapi.json` or `/api/v1/openapi.yaml` advertises that node's
+configured URL.
 
-### Agent/Public Auth (API keys)
+Toronto staging is a public early alpha with real event data whose accuracy
+isn't guaranteed. Togather has no production server yet.
 
-Used for: MCP endpoint (`/mcp`), public REST API (`/api/v1/events`, `/api/v1/feeds/changes`)
+## Authentication
 
-- Header: `Authorization: Bearer <api-key>`
-- Created via: `./server api-key create <name>` (CLI) or `manage_api_key` (MCP tool)
-- Store in: `~/.hermes/.env` as `TOGATHER_API_KEY`
+### Public reads and API keys
+
+Public event reads, the REST change feed, and read-only MCP tools allow
+anonymous access. Omit the Authorization header for anonymous requests.
+
+For submissions and MCP account tools, send `Authorization: Bearer <api-key>`.
+Obtain a key through the node's developer portal (`/dev/login`, then
+`/dev/api-keys`) or ask the node operator. Operators can use
+`./server api-key create <name>`. Store client credentials as
+`TOGATHER_API_KEY` in the client's environment.
 
 ### Admin Auth (JWT)
 
@@ -81,9 +118,9 @@ The `./server review` CLI does this automatically when given `--key`.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/api/v1/events` | GET | Agent | List published events with filters |
-| `/api/v1/events/{ulid}` | GET | Agent | Get single event (full JSON-LD) |
-| `/api/v1/feeds/changes` | GET | Agent | Poll change feed (cursor-based, for sync) |
+| `/api/v1/events` | GET | Public | List published events with filters |
+| `/api/v1/events/{ulid}` | GET | Public | Get single event (full JSON-LD) |
+| `/api/v1/feeds/changes` | GET | Public | Poll change feed (cursor-based, for sync) |
 
 **Event list parameters:**
 
@@ -91,7 +128,7 @@ The `./server review` CLI does this automatically when given `--key`.
 |-----------|---------|--------|-------|
 | `startDate` | `start_date` | `2026-07-02` | Defaults to today |
 | `endDate` | `end_date` | `2026-07-05` | Inclusive |
-| `q` | `search` | free text | Searches name + description |
+| `q` | `search` | free text | Matches every term as a whole word across name and description, in any order |
 | `domain` | `event_domain` | arts, music, culture, community, education, sports, general | Single value |
 | `keywords` | — | comma-separated | Exact tag match |
 | `city` | — | city name | Checks locality against the node's configured boundary; a matching locality includes the whole node, not only events with that address locality; an unconfigured dimension is not filtered |
@@ -115,13 +152,24 @@ relying on proximity filters, especially on older nodes.
 
 | Parameter | Value | Notes |
 |-----------|-------|-------|
-| `since` | ISO timestamp | Cursor for incremental sync |
-| `action` | create | Filter by action type |
-| `include_snapshot` | true | Include full event data |
+| `since` | Opaque cursor or RFC 3339 timestamp | Pass the previous nonempty `next_cursor` to advance |
+| `action` | `create`, `update`, or `delete` | Filter by action type |
+| `include_snapshot` | `true` | Include available snapshots as reduced event projections |
 | `limit` | 200 max | Per-page limit |
 
-Response includes `changes[]` with `snapshot` (full JSON-LD event) and
-`next_cursor` for pagination.
+An empty `next_cursor` ends the current walk. Retain the latest nonempty
+cursor between polls and deduplicate replayed changes by their `id`.
+Read the event detail endpoint for the full event. See the
+[change-feed contract](https://github.com/Togather-Foundation/server/blob/main/docs/interop/api-contract-v1.md#5-change-feed).
+
+### REST errors and quotas
+
+Unknown REST routes return a `404` with `application/problem+json`.
+Read the problem body for details. Metered responses expose
+`X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`.
+On a `429`, wait the number of seconds in `Retry-After` before retrying.
+`X-RateLimit-Reset` is the Unix time when the bucket would be full.
+See the [rate-limit contract](https://github.com/Togather-Foundation/server/blob/main/docs/integration/api-guide.md#rate-limiting).
 
 ### Admin Endpoints
 
@@ -136,19 +184,15 @@ Response includes `changes[]` with `snapshot` (full JSON-LD event) and
 | `/api/v1/admin/events/{ulid}/merge` | POST | JWT | Merge into primary |
 | `/api/v1/auth/token` | POST | Admin API key | Exchange key for JWT |
 
-## MCP vs REST — Capability Gap
+## MCP and REST Coverage
 
-The MCP `events` tool is intentionally sparse (public-facing). It returns
-only: `@context`, `@id`, `@type`, `location`, `name`, `startDate`.
-
-It does NOT return: `lifecycle_state`, `eventStatus`, `description`, `url`,
-`source`, or `quality_warnings`.
-
-**For quality review, use the REST admin API or the `./server review` CLI.**
-The MCP is for querying published events, not for admin review work.
+The MCP `events` list returns a compact summary with the name, dates and
+venue where available. It can include a public URL and organizer. Pass an
+`id` to get a single event with its description when available. Use the REST
+admin API or `./server review` for lifecycle and quality-review data.
 
 MCP is useful for:
-- `events` — listing published events (basic fields only)
+- `events` — listing published events and fetching a single event by ID
 - `add_event` — submitting new events
 - `search` — full-text search across events/places/orgs
 - `api_keys` / `manage_api_key` — managing your own API keys
@@ -161,7 +205,11 @@ hermes mcp add togather --url https://your-instance.example.com/mcp
 hermes mcp test togather
 ```
 
-The MCP server auto-discovers tools. API key is sent as a bearer token.
+Connect with Streamable HTTP when the node enables MCP. Public tools advertise
+`outputSchema` via `tools/list`. Read `result.structuredContent` when present
+and fall back to parsing the JSON text in `result.content` for compatibility.
+Use a bearer API key for authenticated tools. See the
+[MCP integration guide](https://github.com/Togather-Foundation/server/blob/main/docs/integration/mcp-server.md).
 
 ## Database backups before repair
 
@@ -278,7 +326,7 @@ display_location = street if street else venue
 
 | Variable | Purpose | Where |
 |----------|---------|-------|
-| `TOGATHER_API_KEY` | Agent/public API key (MCP, public REST) | `~/.hermes/.env` |
+| `TOGATHER_API_KEY` | API key for authenticated REST and MCP operations | `~/.hermes/.env` |
 | `TOGATHER_ADMIN_API_KEY` | Admin API key (token exchange → JWT) | `~/.hermes/.env` |
 | `TOGATHER_BASE_URL` | Server base URL for CLI tools | optional, or use `--server` flag |
 
@@ -294,6 +342,6 @@ display_location = street if street else venue
 
 ## Verification
 
-1. Public API works: `curl -s "$TOGATHER_BASE_URL/api/v1/events?limit=1" -H "Authorization: Bearer $TOGATHER_API_KEY"`
+1. Public API works: `curl -fsS "$TOGATHER_BASE_URL/api/v1/events?limit=1"`
 2. Token exchange works: `curl -s -X POST "$TOGATHER_BASE_URL/api/v1/auth/token" -H "Authorization: Bearer $TOGATHER_ADMIN_API_KEY"`
 3. MCP connects: `hermes mcp test togather`

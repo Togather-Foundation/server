@@ -10,6 +10,27 @@ metadata:
     category: productivity
     related_skills: [togather-events-install]
 ---
+<!-- AGENT:NAV
+purpose:~events;node;api;togather;limit;name;domain;event
+lines:276
+nav[16]{s,n,name,about}:
+35,242,#Togather Events Search,~events;node;api;event;limit
+47,9,##When to Use,~user;events;curation;find;wants
+56,12,##Quick Reference,~events;api;limit;node;domain
+68,13,##Setup,~env;hermes;node;reload;url
+81,111,##Procedure,~event;venue;node;events;api
+83,14,###Phase 1: Determine the Query,~node;across;boundary;city;configured
+97,26,###Phase 2: Query the API,~curl;event;name;api;startdate
+123,45,###Phase 3: API Reference,~venue;node;events;near;coordinates
+168,14,###Phase 4: MCP,~mcp;event;hermes;instance;togather
+182,10,###Phase 5: Present Results,~present;results;abbreviated;age;appropriate
+192,66,##Filtering Patterns,~family;events;kid;name;domain
+194,9,###By Domain,~domain;events;startdate;200;2026
+203,11,###By Keywords,~keywords;search;200;api;broader
+214,44,###Kid-Friendly Filtering,~family;name;kid;signals;strong
+258,11,##Pitfalls,~results;event;node;limit;proximity
+269,8,##Verification,~base;togather;url;api;array
+-->
 
 # Togather Events Search
 
@@ -20,8 +41,8 @@ scope; proximity narrows that node's inventory and does not discover events
 from other nodes. Also
 covers the MCP endpoint for simpler queries.
 
-Requires `curl`, Python 3.9+, public API access, and `TOGATHER_BASE_URL` plus
-`TOGATHER_API_KEY` (the key is needed only for authenticated operations).
+Requires `curl`, Python 3.9+, public API access, and a node URL in
+`TOGATHER_BASE_URL`. Public reads work anonymously.
 
 ## When to Use
 
@@ -42,7 +63,7 @@ For automated daily curation, use `togather-events-install` instead.
 | Node locality | `GET /api/v1/events?city=Toronto&limit=200` (checks configured node boundary; not an event-address filter) |
 | Nearby events | `GET /api/v1/events?near_lat=43.6532&near_lon=-79.3832&radius=5&limit=50` (within this node only) |
 | Get single event | `GET /api/v1/events/{ulid}` |
-| MCP (sparse fields) | Connect to `/mcp` endpoint with API key |
+| MCP (sparse fields) | Connect anonymously to `/mcp` when enabled |
 
 ## Setup
 
@@ -50,12 +71,12 @@ Set environment variables before use. Add to `~/.hermes/.env`:
 
 ```bash
 TOGATHER_BASE_URL=https://your-instance.example.com
-TOGATHER_API_KEY=your-api-key-here
 ```
 
 Reload env in your Hermes session: `/reload`
 
-If these are not set, ask the user for their server URL and API key.
+If the node URL is missing, ask the user for it. The node’s `/api/docs` has
+REST and MCP quickstart examples.
 
 ## Procedure
 
@@ -65,7 +86,7 @@ Ask the user what they're looking for, or infer from the conversation:
 
 - **Date**: today, tomorrow, this weekend, a specific date
 - **Domain**: arts, music, culture, community, education, sports, general
-- **Keywords**: free-text search across name and description
+- **Keywords**: whole-word search across name and description using `q`
 - **City/region**: locality request checked against this node's configured geographic boundary; it does not filter each event's address, and an unconfigured dimension is not filtered
 - **Node scope**: each node serves its configured city/region boundary, which may span multiple municipalities; the query cannot search across nodes
 - **Nearby**: when coordinates are available, finite latitude and longitude plus an optional radius in kilometres
@@ -75,13 +96,12 @@ If the user doesn't specify, default to today, all domains, limit 50.
 
 ### Phase 2: Query the API
 
-Use `execute_code` or `terminal` with curl. Authorization uses the
-`TOGATHER_API_KEY` env var:
+Use `execute_code` or `terminal` with curl. For a `429` response, wait the
+number of seconds in `Retry-After` before retrying.
 
 **Direct curl:**
 ```bash
-curl -s "$TOGATHER_BASE_URL/api/v1/events?startDate=$(date +%Y-%m-%d)&limit=50" \
-  -H "Authorization: Bearer $TOGATHER_API_KEY" | python3 -m json.tool
+curl -fsS "$TOGATHER_BASE_URL/api/v1/events?startDate=$(date +%Y-%m-%d)&limit=50"
 ```
 
 **Python (execute_code):**
@@ -90,8 +110,7 @@ from hermes_tools import terminal
 import json
 
 result = terminal(
-    command=f'curl -s "$TOGATHER_BASE_URL/api/v1/events?startDate=2026-07-02&domain=arts&limit=50" '
-            f'-H "Authorization: Bearer $TOGATHER_API_KEY"'
+    command='curl -fsS "$TOGATHER_BASE_URL/api/v1/events?startDate=2026-07-02&domain=arts&limit=50"'
 )
 data = json.loads(result['output'])
 for event in data.get('items', []):
@@ -109,7 +128,7 @@ for event in data.get('items', []):
 |-----------|---------|--------|-------|
 | `startDate` | `start_date` | `2026-07-02` | Defaults to today if unset |
 | `endDate` | `end_date` | `2026-07-05` | Inclusive |
-| `q` | `search` | `free text` | Searches name + description |
+| `q` | `search` | `free text` | Matches all terms as whole words across name and description, in any order |
 | `domain` | `event_domain` | `arts`, `music`, `culture`, `community`, `education`, `sports`, `general` | Single value |
 | `keywords` | — | `kids,family,workshop` | Comma-separated |
 | `city` | — | `Toronto` | Checks against the node's configured locality boundary; matching city includes the node inventory, not just events whose address says Toronto |
@@ -155,9 +174,10 @@ Hermes' MCP integration. Connect once:
 hermes mcp add togather --url https://your-instance.example.com/mcp
 ```
 
-The MCP `events` tool returns a subset of fields: `@context`, `@id`,
-`@type`, `location`, `name`, `startDate`. It does NOT return `description`,
-`url`, `lifecycle_state`, or `source`. Use the REST API for richer queries.
+Read `structuredContent` when present or parse the JSON text in `content`.
+The MCP `events` list returns a compact event summary, which may include
+the public URL. Pass an `id` to fetch a single event with its description
+when available. Use the REST API for the full event representation.
 
 ### Phase 5: Present Results
 
@@ -240,31 +260,17 @@ for e in events:
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Empty results from `keywords` search | Keywords are exact-tag match, not free text | Use `q` parameter instead |
-| MCP `events` missing description/URL | MCP intentionally returns sparse fields | Use REST API for rich queries |
-| `curl` command gets API key redacted | Hermes secret redaction in tool output | Use `execute_code` or reference env var indirectly |
+| MCP event list omits the description | List results are compact | Fetch the event by ID |
 | Too many results to process | Default limit is small, increase to 200 | Always set `limit=200` for broad queries |
 | City name appears not to narrow event addresses | `city` checks the requested locality against the node's configured boundary; a matching locality includes the whole node | Use proximity filters for a coordinate radius, or inspect returned event addresses |
 | Nearby results omit known venues | Venues without stored coordinates cannot match | Explain the coordinate coverage limit; check venue data |
 | Proximity request returns ordinary unfiltered events | Node may not support the filter, or a request parameter may be unrecognized | Check `warnings` and that node's OpenAPI spec; do not trust the results as proximity-filtered |
 
-### Env Var Access
-
-On some Hermes configurations, `$TOGATHER_API_KEY` may be redacted in
-terminal output. If this happens, use `execute_code` instead of `terminal`
-for curl commands, or source the env file inline:
-
-```bash
-KEY=$(python3 -c "import os; print(os.getenv('TOGATHER_API_KEY', ''))")
-curl -s "$TOGATHER_BASE_URL/api/v1/events" -H "Authorization: Bearer $KEY"
-```
-
 ## Verification
 
-1. Set `TOGATHER_BASE_URL` and `TOGATHER_API_KEY` in `~/.hermes/.env`
-2. Run `/reload` in a Hermes session
-3. Query today's events:
+1. Set `TOGATHER_BASE_URL` in `~/.hermes/.env` and run `/reload`.
+2. Query the node and check for a JSON object with an `items` array.
+
    ```bash
-   curl -s "$TOGATHER_BASE_URL/api/v1/events?startDate=$(date +%Y-%m-%d)&limit=5" \
-     -H "Authorization: Bearer $TOGATHER_API_KEY"
+   curl -fsS "$TOGATHER_BASE_URL/api/v1/events?limit=5"
    ```
-4. Should return a JSON object with an `items` array
