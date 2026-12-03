@@ -1,13 +1,13 @@
 <!-- AGENT:NAV
 purpose:codex;agents;repository;mcp;configuration;skills;configure;files
-lines:98
+lines:109
 nav[6]{s,n,name,about}:
-13,86,#Agent Tooling,~codex;agents;mcp;repository;configuration
+13,97,#Agent Tooling,~codex;agents;repository;mcp;skills
 20,18,##Codex setup,~codex;togather;hermes;mcp;optional
 38,14,##Shared instructions,~skill;skills;agents;configure;files
-52,11,##Custom agents,~agents;codex;scraper;ask;avoiding
-63,19,##MCP configuration boundary,~codex;configuration;mcp;hermes;repository
-82,17,##Verification,~codex;configuration;mcp;pathlib;toml
+52,22,##Custom agents,~agents;docs;reviewer;change;codex
+74,19,##MCP configuration boundary,~codex;configuration;mcp;hermes;repository
+93,17,##Verification,~codex;configuration;mcp;pathlib;toml
 -->
 
 # Agent Tooling
@@ -56,9 +56,20 @@ Codex project agents are defined in `.codex/agents/`:
 - `explore` performs read-only codebase discovery.
 - `diagnose` investigates hard failures without editing files.
 - `scraper-worker` owns one live scraper-source inspection and YAML update.
+- `docs-reviewer` compares a change with user docs, operator runbooks, and skills,
+  including files the change did not edit. Use it before handing off a
+  user- or operator-visible change. Pass the base/head or working diff.
 
 Ask Codex to delegate to one of these agents by name. The wrapper tells the subagent to
 load the canonical prompt in `agents/agents/`, avoiding a second copy of the role.
+When custom agents are unavailable, use the
+[docs review checklist](../../agents/agents/docs-reviewer.md) directly.
+
+`make lint-docs` runs locally and in GitHub CI. It checks repository file links
+from Markdown, including skills and role prompts, and documented public REST
+query names, including both quickstart formats. The [reviewer](../../agents/agents/docs-reviewer.md)
+compares prose and examples with the implementation for semantic changes such as
+authentication, response fields, and rollout order.
 
 ## MCP configuration boundary
 

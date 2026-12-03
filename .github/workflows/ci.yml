@@ -26,6 +26,16 @@ jobs:
       - name: Test operational safeguards without a live database
         run: make test-tooling
 
+  lint-docs:
+    name: Documentation Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check documentation and skills
+        run: make lint-docs
+
   # YAML validation
   validate-yaml:
     name: Validate YAML

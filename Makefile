@@ -50,7 +50,7 @@ help:
 	@echo "  make lint-openapi  - Validate OpenAPI specification"
 	@echo "  make lint-yaml     - Validate YAML files (GitHub workflows, configs)"
 	@echo "  make lint-js       - Validate JavaScript syntax (web/admin/static/js)"
-	@echo "  make lint-docs     - Check local Markdown links and documented API query parameter names"
+	@echo "  make lint-docs     - Check docs and skill links and documented API query parameters"
 	@echo "  make lint-shell    - Lint shell scripts with shellcheck"
 	@echo "  make vulncheck     - Run govulncheck vulnerability scan"
 	@echo "  make ci            - Run full CI pipeline (warm lint by default; use COLD=1 for GH Actions parity)"
@@ -174,6 +174,7 @@ test-unit-coverage:
 
 # Hermetic operational regression checks: fake Docker/HTTP/load clients, no live DB.
 test-tooling:
+	@$(RUN) bash scripts/testing/doc-checks-test.sh
 	@$(RUN) bash deploy/testing/deploy-verification-behavior-test.sh
 	@$(RUN) bash deploy/testing/deploy-rollback-behavior-test.sh
 	@$(RUN) bash deploy/testing/deploy-preflight-behavior-test.sh
@@ -493,9 +494,9 @@ lint-js:
 
 # Run vulnerability scan (requires govulncheck)
 
-# Check local Markdown links in docs/ resolve to real files
+# Check repository Markdown links and documented REST parameter names
 lint-docs:
-	@echo "Checking Markdown links in docs/..."
+	@echo "Checking Markdown file links..."
 	@scripts/check-doc-links.sh
 	@echo ""
 	@echo "Checking documented API query parameters..."
@@ -562,7 +563,7 @@ ci: sqlc-generate vulncheck
 	@echo "==> Validating JavaScript files..."
 	@$(MAKE) lint-js
 	@echo ""
-	@echo "==> Checking Markdown links in docs/..."
+	@echo "==> Checking Markdown file links..."
 	@$(MAKE) lint-docs
 	@echo ""
 	@echo "==> Linting shell scripts..."
@@ -645,7 +646,7 @@ ci-fast:
 	@echo "==> Validating JavaScript files..."
 	@$(MAKE) lint-js
 	@echo ""
-	@echo "==> Checking Markdown links in docs/..."
+	@echo "==> Checking Markdown file links..."
 	@$(MAKE) lint-docs
 	@echo ""
 	@echo "==> Linting shell scripts..."

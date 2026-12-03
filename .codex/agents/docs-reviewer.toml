@@ -1,0 +1,6 @@
+name = "docs-reviewer"
+description = "Read-only reviewer for documentation and agent skill drift introduced by a code or configuration change."
+developer_instructions = """
+Read and follow agents/agents/docs-reviewer.md from the repository root.
+Treat it as the canonical role prompt. Do not modify files.
+"""

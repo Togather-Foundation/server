@@ -21,8 +21,12 @@ Before planning or writing code, search the project docs:
 - `@specs/AGENTS.md` — read before writing or reviewing any plan, spec, or task document
 - `@internal/storage/postgres/AGENTS.md`, `@web/AGENTS.md`, `@tests/AGENTS.md`, `@tests/e2e/AGENTS.md` — read before touching files in those directories
 
-Use Grep/Glob/Read to find relevant docs. Do not assume — the project is well-documented and docs often contain decisions that must be preserved.
-You MUST update docs as needed.
+When a change affects public behavior or operator workflows, update the relevant docs,
+examples, and skills in the same branch. Before handoff, give the base/head or working
+diff to the read-only `docs-reviewer` subagent and address its findings. If delegation
+is unavailable, use the [review checklist](agents/agents/docs-reviewer.md) yourself.
+Run `scripts/agent-run.sh make lint-docs` for affected docs or examples. Internal-only
+changes need docs edits only when they invalidate existing guidance.
 
 ## Fast Path
 
@@ -301,8 +305,10 @@ The `domain` field sets the default `event_domain` (`arts`, `music`, `culture`, 
 
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-files[17]{path,lines,about}:
+files[18]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
+agents/agents/
+docs-reviewer.md,34,behavior;changes;check;code;documentation;guide;review;agent
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
@@ -313,7 +319,7 @@ docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/
 README.md,122,test;agents;development;tests;agent;guide;race;architecture
-agent-tooling.md,98,codex;agents;repository;mcp;configuration;skills;configure;files
+agent-tooling.md,109,codex;agents;repository;mcp;configuration;skills;configure;files
 architecture.md,1480,event;events;api;json;data;sel;artsdata;https
 development.md,552,validation;logger;server;pyshacl;ttl;log;shacl;event
 security.md,583,security;admin;rate;server;api;key;data;agent

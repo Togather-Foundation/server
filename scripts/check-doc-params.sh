@@ -176,11 +176,13 @@ def iter_files():
             continue
         for dirpath, dirnames, filenames in os.walk(base):
             rel = os.path.relpath(dirpath, root)
-            # Generated Scalar assets are vendored, not our documentation.
-            if rel == os.path.join("web", "api-docs") or rel.startswith(
-                os.path.join("web", "api-docs") + os.sep
-            ):
+            # The quickstart is authored here. Skip other reference assets.
+            api_docs = os.path.join("web", "api-docs")
+            if rel == api_docs:
                 dirnames[:] = []
+                for name in ("quickstart.html", "quickstart.md"):
+                    if name in filenames:
+                        yield os.path.join(dirpath, name)
                 continue
             dirnames[:] = [
                 d

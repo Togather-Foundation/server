@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# check-doc-links.sh — Verify all relative Markdown links in docs/ resolve to real files.
+# check-doc-links.sh — Verify Markdown file links in docs, skills, roles, and README.
 #
-# Checks only local relative links (not http/https/mailto/#anchors).
+# Checks relative links and this repository’s GitHub main blob/tree links.
+# External URLs and anchor fragments are skipped.
 # Skips content inside fenced code blocks (``` or ~~~).
 # Run from the repo root:
 #   scripts/check-doc-links.sh
@@ -12,7 +13,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SEARCH_DIR="${1:-$ROOT/docs}"
+if [[ $# -gt 0 ]]; then
+    SEARCH_PATHS=("$1")
+else
+    SEARCH_PATHS=("$ROOT/docs" "$ROOT/skills" "$ROOT/agents" "$ROOT/README.md")
+fi
 ERRORS=0
 FILES_CHECKED=0
 LINKS_CHECKED=0
@@ -29,7 +34,13 @@ check_link() {
     [[ "$path" == "null" ]] && return 0
 
     local src_dir
-    src_dir="$(dirname "$src_file")"
+    case "$path" in
+        https://github.com/Togather-Foundation/server/blob/main/*|https://github.com/Togather-Foundation/server/tree/main/*)
+            path="${path#*/main/}"
+            src_dir="$ROOT"
+            ;;
+        *) src_dir="$(dirname "$src_file")" ;;
+    esac
     local target
     target="$(cd "$src_dir" && realpath -m "$path" 2>/dev/null || echo "")"
 
@@ -40,7 +51,7 @@ check_link() {
     fi
 }
 
-# Extract local relative links from a markdown file, skipping fenced code blocks.
+# Extract file links from a Markdown file, skipping fenced code blocks.
 extract_links() {
     local file="$1"
     python3 - "$file" <<'PYEOF'
@@ -55,10 +66,10 @@ content = re.sub(r'(?m)^[ \t]*(`{3,}|~{3,}).*?^\1[ \t]*$', '', content, flags=re
 # Extract link targets from [text](target) syntax
 for m in re.finditer(r'\[(?:[^\]]*)\]\(([^)]+)\)', content):
     target = m.group(1).strip()
-    # Skip http/https/ftp/mailto and pure anchors
-    if re.match(r'^(https?|ftp)://', target):
+    repo_link = re.match(r'^https://github\.com/Togather-Foundation/server/(?:blob|tree)/main/', target)
+    if re.match(r'^(https?|ftp)://', target) and not repo_link:
         continue
-    if target.startswith('mailto:'):
+    if target.startswith(('mailto:', '/')):
         continue
     print(target)
 PYEOF
@@ -72,14 +83,14 @@ while IFS= read -r -d '' md_file; do
         LINKS_CHECKED=$((LINKS_CHECKED + 1))
         check_link "$md_file" "$link"
     done < <(extract_links "$md_file")
-done < <(find "$SEARCH_DIR" -name "*.md" -print0 | sort -z)
+done < <(find "${SEARCH_PATHS[@]}" -name "*.md" -print0 | sort -z)
 
 echo ""
-echo "Checked $LINKS_CHECKED local links across $FILES_CHECKED Markdown files."
+echo "Checked $LINKS_CHECKED file links across $FILES_CHECKED Markdown files."
 
 if [[ $ERRORS -gt 0 ]]; then
     echo "✗ $ERRORS broken link(s) found."
     exit 1
 else
-    echo "✓ All local links OK."
+    echo "✓ All file links OK."
 fi
