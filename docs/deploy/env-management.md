@@ -45,6 +45,8 @@ Deployment fails without these three:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `BLUE_GREEN_BIND_IP` | Docker default | Host address for published blue/green app ports. Set to `127.0.0.1` for staging with host Caddy. |
+| `TRUSTED_PROXY_CIDRS` | empty | Comma-separated CIDRs for immediate peers trusted to supply client IP headers. See [Staging proxy trust](#staging-proxy-trust). |
 | `DAILY_REPORT_EXCLUDE_IPS` | `-` | Comma-separated list of IP addresses to exclude from the daily usage report endpoint (`GET /api/v1/admin/reports/daily-usage`). Typically set to the server owner's own IPs. |
 | `GEOCODING_BOUNDARY_FALLBACK_ENABLED` | `false` | Enable the opt-in boundary geocoder fallback. When false no geocoding request is made from ingest. |
 | `GEOCODING_BOUNDARY_FALLBACK_MAX_LOOKUPS_PER_BATCH` | `5` | Per-batch cap on boundary fallback lookups. |
@@ -76,6 +78,16 @@ From highest to lowest:
 - The new values are automatically picked up
 
 You do not need to manually restart containers after editing `.env`. A full deploy handles it.
+
+## Staging Proxy Trust
+
+Staging's host Caddy overwrites `X-Forwarded-For` and `X-Real-IP` with the client address it sees. The application uses those headers for per-client rate limits only when the connection comes from a trusted peer. With `TRUSTED_PROXY_CIDRS` empty, it keys requests on the immediate peer address.
+
+1. Set `BLUE_GREEN_BIND_IP=127.0.0.1` in `/opt/togather/.env.staging`. Use a revision that supports this setting. After a rollout, check `docker port togather-server-<slot> 8080/tcp` and curl the active slot's `/health` over loopback. From a separate host, confirm neither port 8081 nor 8082 answers directly. Keep direct backend access on the staging host limited to trusted operators and services.
+2. Check the immediate peer in each slot during successive rollouts. On the staging host, get the active container's PID with `docker inspect -f '{{.State.Pid}}' togather-server-<slot>`. Run `sudo timeout 15 nsenter -t "$pid" -n tcpdump -ni any -c 1 'tcp dst port 8080 and tcp[tcpflags] & tcp-syn != 0'` while making a request to `/health` through staging HTTPS. Read the source IP of the incoming connection. Recheck after Docker network or Caddy changes.
+3. Add only the observed proxy address or addresses to `TRUSTED_PROXY_CIDRS` in `/opt/togather/.env.staging`, using `/32` for IPv4 and `/128` for IPv6. Audit the environment and roll out. Verify the active container's setting, HTTPS health, and independent quotas for requests from distinct clients. Client-supplied forwarding headers should have no effect on which quota is charged.
+
+Clear `TRUSTED_PROXY_CIDRS` before deploying a revision that predates `BLUE_GREEN_BIND_IP`, or whenever the intended proxy peer cannot be verified.
 
 ---
 

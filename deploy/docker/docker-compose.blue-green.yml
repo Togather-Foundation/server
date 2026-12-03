@@ -53,10 +53,10 @@ services:
     container_name: togather-server-blue
 
     # Override port mapping to avoid conflicts
-    # Blue slot exposed on host port 8081
+    # Staging binds to loopback for host Caddy and deployment health checks.
     # NOTE: This completely replaces the ports from base service
     ports:
-      - "8081:8080"
+      - "${BLUE_GREEN_BIND_IP:+${BLUE_GREEN_BIND_IP}:}8081:8080"
 
     # Add slot identifier to environment
     environment:
@@ -107,10 +107,10 @@ services:
     container_name: togather-server-green
 
     # Override port mapping to avoid conflicts
-    # Green slot exposed on host port 8082
+    # Use the same host binding as the blue slot.
     # NOTE: This completely replaces the ports from base service
     ports:
-      - "8082:8080"
+      - "${BLUE_GREEN_BIND_IP:+${BLUE_GREEN_BIND_IP}:}8082:8080"
 
     # Add slot identifier to environment
     environment:
