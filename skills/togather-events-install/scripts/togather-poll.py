@@ -46,8 +46,8 @@ def parse_args():
     )
     p.add_argument("--server", required=True,
                    help="Base URL of the Togather instance")
-    p.add_argument("--api-key", default=os.getenv("TOGATHER_API_KEY", ""),
-                   help="Optional API key (defaults to TOGATHER_API_KEY)")
+    p.add_argument("--api-key", default="",
+                   help="Optional API key for the selected server")
     p.add_argument("--city", default="Toronto",
                    help="City name for venue filtering (default: Toronto)")
     p.add_argument("--output-dir", default=None,
@@ -176,7 +176,8 @@ def main():
         )
 
     # ── Main loop: paginate through the change feed ──
-    new_total = 0
+    pending = []
+    resume_cursor = ""
     domain_counts: dict[str, int] = {}
 
     while True:
@@ -188,7 +189,7 @@ def main():
 
         next_cursor = data.get("next_cursor", "")
         if next_cursor:
-            cursor_file.write_text(next_cursor)
+            resume_cursor = next_cursor
 
         for change in changes:
             snapshot = change.get("snapshot")
@@ -208,23 +209,8 @@ def main():
             if venue_name and not is_local(venue_name, non_local):
                 continue
 
-            # Mark as seen
             seen.add(ulid)
-            with open(seen_file, "a") as sf:
-                sf.write(f"{ulid}\n")
-
-            # Serialize snapshot
-            line = json.dumps(snapshot, ensure_ascii=False)
-
-            # Write to daily_new (this run only)
-            with open(new_file, "a") as nf:
-                nf.write(line + "\n")
-
-            # Append to weekly_draft (accumulation)
-            with open(draft_file, "a") as df:
-                df.write(line + "\n")
-
-            new_total += 1
+            pending.append((ulid, json.dumps(snapshot, ensure_ascii=False)))
             domain = snapshot.get("eventDomain", "unknown")
             domain_counts[domain] = domain_counts.get(domain, 0) + 1
 
@@ -232,6 +218,19 @@ def main():
             break
         cursor = next_cursor
 
+    # Keep previous state if a later page fails. The next run can
+    # reread all pages in the current walk.
+    if pending:
+        with open(new_file, "a") as daily, open(draft_file, "a") as weekly:
+            for _, line in pending:
+                daily.write(line + "\n")
+                weekly.write(line + "\n")
+        with open(seen_file, "a") as saved:
+            saved.writelines(ulid + "\n" for ulid, _ in pending)
+    if resume_cursor:
+        cursor_file.write_text(resume_cursor)
+
+    new_total = len(pending)
     # ── Output summary ──
     if new_total == 0:
         # Clean up empty daily file

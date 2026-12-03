@@ -12,24 +12,24 @@ metadata:
 ---
 <!-- AGENT:NAV
 purpose:~events;node;api;togather;limit;name;domain;event
-lines:276
+lines:261
 nav[16]{s,n,name,about}:
-35,242,#Togather Events Search,~events;node;api;event;limit
+35,227,#Togather Events Search,~events;node;api;event;limit
 47,9,##When to Use,~user;events;curation;find;wants
 56,12,##Quick Reference,~events;api;limit;node;domain
 68,13,##Setup,~env;hermes;node;reload;url
-81,111,##Procedure,~event;venue;node;events;api
+81,96,##Procedure,~node;event;venue;events;date
 83,14,###Phase 1: Determine the Query,~node;across;boundary;city;configured
-97,26,###Phase 2: Query the API,~curl;event;name;api;startdate
-123,45,###Phase 3: API Reference,~venue;node;events;near;coordinates
-168,14,###Phase 4: MCP,~mcp;event;hermes;instance;togather
-182,10,###Phase 5: Present Results,~present;results;abbreviated;age;appropriate
-192,66,##Filtering Patterns,~family;events;kid;name;domain
-194,9,###By Domain,~domain;events;startdate;200;2026
-203,11,###By Keywords,~keywords;search;200;api;broader
-214,44,###Kid-Friendly Filtering,~family;name;kid;signals;strong
-258,11,##Pitfalls,~results;event;node;limit;proximity
-269,8,##Verification,~base;togather;url;api;array
+97,11,###Phase 2: Query the API,~api;curl;429;base;bash
+108,45,###Phase 3: API Reference,~venue;node;events;near;coordinates
+153,14,###Phase 4: MCP,~mcp;event;hermes;instance;togather
+167,10,###Phase 5: Present Results,~present;results;abbreviated;age;appropriate
+177,66,##Filtering Patterns,~family;events;kid;name;domain
+179,9,###By Domain,~domain;events;startdate;200;2026
+188,11,###By Keywords,~keywords;search;200;api;broader
+199,44,###Kid-Friendly Filtering,~family;name;kid;signals;strong
+243,11,##Pitfalls,~results;event;node;limit;proximity
+254,8,##Verification,~base;togather;url;api;array
 -->
 
 # Togather Events Search
@@ -96,28 +96,13 @@ If the user doesn't specify, default to today, all domains, limit 50.
 
 ### Phase 2: Query the API
 
-Use `execute_code` or `terminal` with curl. For a `429` response, wait the
-number of seconds in `Retry-After` before retrying.
+Use `execute_code` or `terminal` with curl. Inspect the HTTP status and
+headers before parsing the body. On success, read the event list from
+`items`. On a `429`, wait the number of seconds in `Retry-After` before
+retrying.
 
-**Direct curl:**
 ```bash
-curl -fsS "$TOGATHER_BASE_URL/api/v1/events?startDate=$(date +%Y-%m-%d)&limit=50"
-```
-
-**Python (execute_code):**
-```python3
-from hermes_tools import terminal
-import json
-
-result = terminal(
-    command='curl -fsS "$TOGATHER_BASE_URL/api/v1/events?startDate=2026-07-02&domain=arts&limit=50"'
-)
-data = json.loads(result['output'])
-for event in data.get('items', []):
-    name = event.get('name', '?')
-    start = event.get('startDate', '?')
-    venue = (event.get('location') or {}).get('name', '?')
-    print(f"{start[:10]} | {name} @ {venue}")
+curl -sS -i "$TOGATHER_BASE_URL/api/v1/events?startDate=$(date +%Y-%m-%d)&limit=50"
 ```
 
 ### Phase 3: API Reference

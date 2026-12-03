@@ -333,9 +333,9 @@ SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
 skills/release/
 SKILL.md,344,release;version;changelog;github;data;deploy;run;changes
 skills/togather-events-install/
-SKILL.md,381,togather;hermes;events;daily;step;event;city;profile
-skills/togather-events-search/
+SKILL.md,382,togather;hermes;events;daily;step;event;city;profile
+skills/togather-events-search/SKILL.md,261,events;node;api;togather;limit;name;domain;event
 SKILL.md,276,events;node;api;togather;limit;name;domain;event
-skills/togather-server-ops/
+skills/togather-server-ops/SKILL.md,347,api;admin;togather;server;key;mcp;events;source
 SKILL.md,347,api;admin;togather;server;key;mcp;events;source
 -->

@@ -12,23 +12,23 @@ metadata:
 ---
 <!-- AGENT:NAV
 purpose:~togather;hermes;events;daily;step;event;city;profile
-lines:381
+lines:382
 nav[15]{s,n,name,about}:
-34,348,#Togather Events — Install Wizard,~togather;hermes;events;daily;step
+34,349,#Togather Events — Install Wizard,~togather;hermes;events;daily;step
 48,13,##The Big Picture,~checks;curator;morning;new;person
-61,296,##The Wizard,~togather;hermes;events;step;daily
-65,30,###Step 1: The Basics,~city;ask;node;key;api
-95,23,###Step 2: The Engine,~scripts;hermes;poll;script;togather
-118,98,###Step 3: Your Taste,~profile;event;template;hermes;question
-131,68,####Path A: The Interview,~question;venues;interest;profile;become
-199,17,####Path B: The Template,~template;event;hermes;profile;sections
-216,62,###Step 4: The Daily Magic,~daily;togather;step;event;events
-278,46,###Step 5: The Sunday Roundup,~week;digest;togather;step;daily
-324,13,###Step 6: One More Thing,~events;search;togather;hermes;install
-337,20,###Step 7: The Reveal,~run;action;daily;togather;confirm
-357,18,##Pitfalls,~cron;daily;events;prompt;script
-368,7,###Cron Prompts Are Self-Contained,~cron;agent;prompt;prompts;change
-375,7,##Verification,~city;end;hermes;server;togather
+61,297,##The Wizard,~togather;hermes;events;step;daily
+65,31,###Step 1: The Basics,~city;node;ask;key;api
+96,23,###Step 2: The Engine,~scripts;hermes;poll;script;togather
+119,98,###Step 3: Your Taste,~profile;event;template;hermes;question
+132,68,####Path A: The Interview,~question;venues;interest;profile;become
+200,17,####Path B: The Template,~template;event;hermes;profile;sections
+217,62,###Step 4: The Daily Magic,~daily;togather;step;event;events
+279,46,###Step 5: The Sunday Roundup,~week;digest;togather;step;daily
+325,13,###Step 6: One More Thing,~events;search;togather;hermes;install
+338,20,###Step 7: The Reveal,~run;action;daily;togather;confirm
+358,18,##Pitfalls,~cron;daily;events;prompt;script
+369,7,###Cron Prompts Are Self-Contained,~cron;agent;prompt;prompts;change
+376,7,##Verification,~city;end;hermes;server;togather
 -->
 
 # Togather Events — Install Wizard
@@ -89,8 +89,9 @@ natural one. If they're on Matrix, suggest a room. On Telegram, just
 
 Store the node URL, city, and delivery target as `$SERVER`, `$CITY`, and
 `$DELIVER`. The public change feed works anonymously. If the operator
-requires a key for its node, keep it in the cron environment as
-`TOGATHER_API_KEY`. The script also accepts `--api-key` for existing callers.
+requires a key for its node, store that key in the local environment.
+Add `--api-key "$TOGATHER_API_KEY"` to the setup and cron commands for that
+node and let the shell expand it at runtime.
 
 ### Step 2: The Engine (install the poll script)
 

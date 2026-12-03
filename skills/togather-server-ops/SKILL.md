@@ -154,7 +154,7 @@ relying on proximity filters, especially on older nodes.
 |-----------|-------|-------|
 | `since` | Opaque cursor or RFC 3339 timestamp | Pass the previous nonempty `next_cursor` to advance |
 | `action` | `create`, `update`, or `delete` | Filter by action type |
-| `include_snapshot` | `true` | Include available snapshots as reduced event projections |
+| `include_snapshot` | `true` | Include available reduced event projections for creates and updates, or tombstones for deletes |
 | `limit` | 200 max | Per-page limit |
 
 An empty `next_cursor` ends the current walk. Retain the latest nonempty
