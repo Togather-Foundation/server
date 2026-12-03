@@ -18,3 +18,6 @@ default_location:
   address_region: "ON"
   postal_code: "M5S 3H8"
   address_country: "CA"
+# Weekly seminar series; each occurrence is expected to flag as a companion.
+suppress_review_warnings:
+  - cross_week_series_companion

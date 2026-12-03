@@ -16,3 +16,6 @@ default_location:
   address_region: "ON"
   postal_code: "M5B 1V8"
   address_country: "CA"
+# Weekly residencies and jam nights; companion warnings are expected.
+suppress_review_warnings:
+  - cross_week_series_companion

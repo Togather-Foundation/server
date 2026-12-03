@@ -7,3 +7,6 @@ license: "CC0-1.0"
 domain: education
 timezone: "America/Toronto"
 enabled: true
+# The group meets weekly; companion warnings are expected.
+suppress_review_warnings:
+  - cross_week_series_companion

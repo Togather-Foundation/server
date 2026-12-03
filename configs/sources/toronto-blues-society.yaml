@@ -11,3 +11,7 @@ license: "CC0-1.0"
 # event_domain: music — Toronto Blues Society promotes blues music across Ontario
 domain: music
 enabled: true
+# Weekly jams and residencies arrive one event per week; companion warnings
+# are expected and would otherwise queue every recurrence.
+suppress_review_warnings:
+  - cross_week_series_companion

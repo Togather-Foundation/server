@@ -12,3 +12,7 @@ license: "CC0-1.0"
 domain: general
 timezone: "America/Toronto"
 enabled: true
+# The Tockify calendar lists each week of a recurring show as its own event;
+# cross-week companion warnings are the expected shape, not a data problem.
+suppress_review_warnings:
+  - cross_week_series_companion

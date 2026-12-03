@@ -10,3 +10,6 @@ license: "CC0-1.0"
 domain: culture
 timezone: "America/Toronto"
 enabled: true
+# Recurring community programmes; companion warnings are expected.
+suppress_review_warnings:
+  - cross_week_series_companion
