@@ -128,6 +128,18 @@ approved. A series that appeared in the queue may already be partly consolidated
 so always inspect the member list before acting. `--json` emits the same cluster
 data for scripting.
 
+**Run it per source on staging; the global scan exceeds the server's write
+timeout.** The query is a self-join over every occurrence in the window. On
+2026-12-03 a 90-day global scan took about 70 seconds and a 30-day scan about 45
+seconds, while `serve.go` sets `WriteTimeout: 30s`; the gateway turns the failed
+write into a 502 and the CLI reports "server returned status 502". A
+source-scoped scan (`--source <uuid>`) returns in well under a second. Enumerate
+sources with `./server scrape list` and run one scoped scan per source name; if a
+name is ambiguous because a feed has two source rows, resolve its UUID from
+`./server review queue --status approved --group-by source` and use that. Sources
+with no series return instantly. A 14-day global scan is about 30 seconds and
+still at the edge, so use it only as a fallback.
+
 #### Gather the evidence
 
 The detector only proposes clusters that meet these mechanical preconditions: one
@@ -136,8 +148,8 @@ start times are within 30 minutes, and similar member names. Clusters are built
 from pairwise links, so a long chain can drift more than 30 minutes end to end —
 the header prints the first member's time, not a shared one. Different branches
 cannot appear at all, and `--transfer-occurrences` keeps every occurrence. So the
-only question left is the one a machine cannot answer: **are these events the
-same programme, for the same audience, published once per week?**
+only question left is the one a machine cannot answer: **are these events
+the same programme, for the same audience, published once per week?**
 
 For each cluster, **read every member name, date, and the description evidence**:
 
