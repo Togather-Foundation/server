@@ -692,23 +692,19 @@ CREATE INDEX idx_events_search_vector ON events USING GIN (
 );
 ```
 
-**Query with Full-Text Search**
+**Event Text Search Predicate**
+
+The event list uses the indexed expression with a bound query string. Keep
+the expression aligned with the index definition when changing the predicate.
 
 ```sql
--- name: SearchEvents :many
-SELECT 
-    e.id, e.ulid, e.name,
-    ts_rank(
-        to_tsvector('english', e.name || ' ' || COALESCE(e.description, '')),
-        websearch_to_tsquery('english', $1)
-    ) AS rank
-FROM events e
-WHERE to_tsvector('english', e.name || ' ' || COALESCE(e.description, ''))
-      @@ websearch_to_tsquery('english', $1)
-  AND e.lifecycle_state = 'published'
-ORDER BY rank DESC, e.updated_at DESC
-LIMIT $2;
+to_tsvector('english', COALESCE(e.name, '') || ' ' || COALESCE(e.description, ''))
+    @@ plainto_tsquery('english', $1::text)
 ```
+
+`plainto_tsquery` requires each searchable term and uses English stemming.
+The event list orders by the earliest matching occurrence. The text search
+runs with a transaction-local PostgreSQL statement timeout.
 
 ### Fuzzy Matching (pg_trgm)
 

@@ -767,12 +767,12 @@ func TestEventsHandlerProximityInvalidInput(t *testing.T) {
 	}
 }
 
-type proximityEventsRepo struct {
+type eventListStubRepo struct {
 	events.Repository
 	listFn func(events.Filters, events.Pagination) (events.ListResult, error)
 }
 
-func (r proximityEventsRepo) List(_ context.Context, filters events.Filters, pagination events.Pagination) (events.ListResult, error) {
+func (r eventListStubRepo) List(_ context.Context, filters events.Filters, pagination events.Pagination) (events.ListResult, error) {
 	return r.listFn(filters, pagination)
 }
 
@@ -796,7 +796,7 @@ func TestEventsHandlerProximityConfiguration(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			called := false
-			repo := proximityEventsRepo{listFn: func(filters events.Filters, _ events.Pagination) (events.ListResult, error) {
+			repo := eventListStubRepo{listFn: func(filters events.Filters, _ events.Pagination) (events.ListResult, error) {
 				called = true
 				require.True(t, filters.PublicOnly)
 				require.NotNil(t, filters.Latitude)
@@ -839,4 +839,30 @@ func TestEventsHandlerIDIgnoresProximityFilters(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.False(t, result.IsError)
+}
+
+func TestEventSearchTimeoutToolErrors(t *testing.T) {
+	service := events.NewService(eventListStubRepo{
+		listFn: func(events.Filters, events.Pagination) (events.ListResult, error) {
+			return events.ListResult{}, events.ErrSearchTimeout
+		},
+	})
+
+	t.Run("events", func(t *testing.T) {
+		tool := NewEventTools(service, nil, "")
+		result, err := callTool(t.Context(), tool.EventsHandler, map[string]any{"query": "AI"})
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.True(t, result.IsError)
+		require.Contains(t, resultText(t, result), events.ErrSearchTimeout.Error())
+	})
+
+	t.Run("search", func(t *testing.T) {
+		tool := NewSearchTools(service, nil, nil, "")
+		result, err := callTool(t.Context(), tool.SearchHandler, map[string]any{"query": "AI", "types": []string{"event"}})
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		require.True(t, result.IsError)
+		require.Contains(t, resultText(t, result), events.ErrSearchTimeout.Error())
+	})
 }

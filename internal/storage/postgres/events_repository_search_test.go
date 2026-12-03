@@ -47,6 +47,8 @@ func TestEventRepositoryListSearchTerms(t *testing.T) {
 		{query: "AI chess"},
 		{query: "the and"},
 		{query: "%_"},
+		{query: "' OR 1=1 --"},
+		{query: `"chess" -- club`, want: []string{chess}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			for _, filters := range []events.Filters{

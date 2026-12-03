@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~security;admin;rate;server;api;key;data;agent
-lines:586
+lines:583
 nav[20]{s,n,name,about}:
-27,560,#SEL Security Model,~security;admin;rate;server;api
+27,557,#SEL Security Model,~security;admin;rate;server;api
 36,12,##Table of Contents,~security;audit;configuration;history;implemented
 48,17,##Security Philosophy,~security;data;fail;sel;access
 65,100,##Threat Model,~data;risk;agent;impact;medium>Assets;Threat Actors
 84,81,###Attack Vectors,~risk;impact;mitigated;mitigation;status>1. SQL Injection;2. Denial of Service;3. Weak Authentication;4. Resource Leaks;5. Cross-Site Scripting;6. Cross-Site Request Forgery;7. Information Disclosure;8. Scraper Agent Prompt Injection
-165,139,##Implemented Protections,~admin;via;api;event;key>SQL Injection Prevention;Resource Management;Rate Limiting
+165,136,##Implemented Protections,admin;api;logging;parameterized SQL;search>SQL Injection Prevention;Resource Management;Rate Limiting
 167,18,###Authentication & Authorization,~api;authentication;admin;bcrypt;key
-213,25,###HTTP Security,~inline;prevents;self;src;allow
-238,32,###Data Integrity,~validation;admin;csrf;cookie;domain
-283,21,###Privacy & Logging,~admin;resource;address;event;logging
-304,50,##Configuration Requirements,~rate;limit;secret;database;http>Required Environment Variables;Production Deployment Checklist
-316,25,###Recommended Environment Variables,~rate;http;key;limit;per
-354,89,##Operational Security,~rate;agent;security;api;database>2. Enable HTTPS;4. Monitor Rate Limits;1. Generate Strong Secrets;6. Review Audit Logs;5. Rotate API Keys;3. Database Security
-443,33,##Dependency Vulnerability Tracking,~mcp;client;release;code;crypto
-476,64,##Security Audit History,~server;admin;audit;completed;csrf
-478,33,###v0.1.3 (2026-01-26) - Admin Interface Security Hardening,~admin;completed;csrf;audit;server
-511,29,###v0.1.2 (2026-01-25) - Security Hardening Release,~server;resolved;api;key;2026
-540,32,##Reporting Security Issues,~security;acknowledgment;days;description;disclosure
-542,30,###Responsible Disclosure Policy,~security;acknowledgment;days;description;disclosure
-572,15,##Additional Resources,~security;architecture;code;foundation;review
+210,25,###HTTP Security,~inline;prevents;self;src;allow
+235,32,###Data Integrity,~validation;admin;csrf;cookie;domain
+280,21,###Privacy & Logging,~admin;resource;address;event;logging
+301,50,##Configuration Requirements,~rate;limit;secret;database;http>Required Environment Variables;Production Deployment Checklist
+313,25,###Recommended Environment Variables,~rate;http;key;limit;per
+351,89,##Operational Security,~rate;agent;security;api;database>2. Enable HTTPS;4. Monitor Rate Limits;1. Generate Strong Secrets;6. Review Audit Logs;5. Rotate API Keys;3. Database Security
+440,33,##Dependency Vulnerability Tracking,~mcp;client;release;2026;code
+473,64,##Security Audit History,~server;admin;audit;completed;csrf
+475,33,###v0.1.3 (2026-01-26) - Admin Interface Security Hardening,~admin;completed;csrf;audit;server
+508,29,###v0.1.2 (2026-01-25) - Security Hardening Release,~server;resolved;api;key;2026
+537,32,##Reporting Security Issues,~security;acknowledgment;days;description;disclosure
+539,30,###Responsible Disclosure Policy,~security;acknowledgment;days;description;disclosure
+569,15,##Additional Resources,~security;architecture;code;foundation;review
 -->
 
 # SEL Security Model
@@ -86,7 +86,7 @@ SEL is designed for **public good infrastructure** where data transparency is a 
 #### 1. SQL Injection
 **Risk**: High  
 **Impact**: Data breach, data corruption, privilege escalation  
-**Mitigation**: Pattern escaping for ILIKE queries, SQLc parameterization  
+**Mitigation**: Parameterized SQL for SQLc and dynamic queries\
 **Status**: ✅ Mitigated
 
 #### 2. Denial of Service (DoS)
@@ -200,15 +200,12 @@ in the future, additional output validation (schema checks, anomaly detection) w
 
 ### SQL Injection Prevention
 
-**ILIKE Pattern Escaping**:
-- `escapeILIKEPattern()` function escapes `%`, `_`, and `\` characters
-- Applied to all user-supplied search queries (name, keyword filters)
-- Explicit `ESCAPE '\'` clause in all ILIKE queries
+SQLc queries and dynamic queries bind user data as parameters. Dynamic SQL
+assembles fixed clauses and parameter positions in code.
 
-**Parameterized Queries**:
-- All database operations use SQLc-generated parameterized queries
-- No string concatenation for SQL construction
-- Type-safe query parameters
+Event text search passes `q` as a bound parameter to PostgreSQL's
+`plainto_tsquery`. PostgreSQL parses it as text terms. Places and organizations
+bind their search values separately for `ILIKE` pattern matching.
 
 ### HTTP Security
 

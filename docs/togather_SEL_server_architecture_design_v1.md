@@ -808,12 +808,10 @@ SEL implements defense-in-depth security measures to protect against common atta
 
 **SQL Injection Protection:**
 
-All database queries that accept user input implement proper escaping to prevent SQL injection attacks:
-
-- **Pattern Escaping for ILIKE Queries:** Custom escape function (`escapeILIKEPattern()`) neutralizes SQL wildcard characters (`%`, `_`, `\`) in user input used with PostgreSQL ILIKE queries
-- **ESCAPE Clause Required:** All ILIKE queries MUST include explicit `ESCAPE '\'` clause to ensure consistent escaping behavior
-- **Protected Fields:** City, region, and free-text search parameters are sanitized before query construction
-- **SQLc Safety:** Using SQLc for type-safe query generation provides additional protection by parameterizing queries at compile time
+Database queries bind user input as parameters. Event text search passes the
+query to PostgreSQL's `plainto_tsquery` as a bound value. See the
+[contributor security model](contributors/security.md#sql-injection-prevention)
+for current implementation details.
 
 **Rate Limiting:**
 
