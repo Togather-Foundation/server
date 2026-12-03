@@ -99,7 +99,9 @@ use staging. Check capacity with `df -h / /opt/togather`, `df -i /`, and
 cleanup; do not remove unrelated containers or volumes.
 
 There are two database connection contexts: host migrations/backups use the
-selected env file's `DATABASE_URL` (often `localhost:5433`); the app and preflight
+selected env file's `DATABASE_URL` (often `localhost:5433`). Compose publishes
+PostgreSQL on the host's IPv4 loopback address, with host port `5433` by default.
+The app and preflight
 use the active container's runtime URL (normally `togather-db:5432`). Keep each URL
 in its own network context. Do not rewrite the host env file to make preflight work.
 
