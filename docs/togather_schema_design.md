@@ -1125,10 +1125,10 @@ CREATE TABLE event_changes (
   
   -- Change details
   action TEXT NOT NULL CHECK (action IN ('create', 'update', 'delete')),
-  changed_fields JSONB, -- Array of JSON Pointers
+  changed_fields JSONB, -- Action-dependent: {} on create, ["name","description"] on update (bare snake_case column names, no paths), NULL on delete
   
   -- Snapshot
-  snapshot JSONB, -- Full event state after change (or tombstone)
+  snapshot JSONB, -- For create/update: reduced JSON-LD event projection, not the detail document. For delete: the tombstone payload (event_tombstones.payload).
   
   -- Metadata
   changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),

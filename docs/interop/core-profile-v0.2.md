@@ -247,6 +247,20 @@ Returns OpenAPI 3.1.0 specification in JSON format, enabling:
 - Request/response validation
 - API compatibility verification for federation
 
+The same document is served at `GET /api/v1/openapi.yaml`. Both are generated from one
+source per node, so a node's `servers[].url` names that node rather than a shared host.
+
+**API Catalog (RFC 9727):**
+
+Nodes SHOULD expose a machine-readable catalog at:
+
+**Endpoint:** `GET /.well-known/api-catalog`
+
+Served as `application/linkset+json`, with the anchor pointing at the node's events
+collection and `service-desc` links to both OpenAPI variants. This is the discovery
+surface a generic client should read before assuming any endpoint path; `sel-profile` says
+which profile a node claims, the catalog says where its API lives.
+
 ---
 
 ## 2. Canonical JSON-LD Output

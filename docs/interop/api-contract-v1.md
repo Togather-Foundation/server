@@ -139,7 +139,17 @@ This differs from the change feed; see [§5.5](#55-snapshot-projection).
 
 Implementations SHOULD publish an OpenAPI 3.1 document for these endpoints at:
 
-**Endpoint:** `GET /api/v1/openapi.json`
+**Endpoints:** `GET /api/v1/openapi.json` and `GET /api/v1/openapi.yaml`
+
+Both variants serve the same document. The `servers[].url` MUST name the publishing node,
+not a shared or example host, so that a generated client targets the node it fetched the
+spec from.
+
+**Discovery:** `GET /.well-known/api-catalog` (RFC 9727, `application/linkset+json`) links
+to both variants under `service-desc`. Every response under `/api/` carries
+`Link: <…/api/v1/openapi.json>; rel="service-desc"; type="application/json"` (RFC 8631), so
+the spec is discoverable from any endpoint without reading the catalog first; the catalog
+response itself advertises `rel="api-catalog"`.
 
 **Minimum Requirements:**
 - Document all public read endpoints
