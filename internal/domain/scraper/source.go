@@ -37,11 +37,13 @@ type Source struct {
 	// SuppressReviewWarnings lists review-warning codes that must not gate
 	// review for events from this source (warnings are still recorded).
 	SuppressReviewWarnings []string
-	FollowEventURLs        bool
-	Timezone               string
-	LastScrapedAt          *time.Time
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
+	// HorizonDays overrides ICS horizons. Nil uses the defaults and zero disables the horizon.
+	HorizonDays     *int32
+	FollowEventURLs bool
+	Timezone        string
+	LastScrapedAt   *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 	// Headless fields (Tier 2)
 	HeadlessWaitSelector    string
 	HeadlessWaitTimeoutMs   int
@@ -91,9 +93,11 @@ type UpsertParams struct {
 	// SuppressReviewWarnings lists review-warning codes that must not gate
 	// review for events from this source (warnings are still recorded).
 	SuppressReviewWarnings []string
-	FollowEventURLs        bool
-	Timezone               string
-	LastScrapedAt          *time.Time
+	// HorizonDays overrides ICS horizons. Nil uses the defaults and zero disables the horizon.
+	HorizonDays     *int32
+	FollowEventURLs bool
+	Timezone        string
+	LastScrapedAt   *time.Time
 	// Headless fields (Tier 2)
 	HeadlessWaitSelector    string
 	HeadlessWaitTimeoutMs   int

@@ -305,7 +305,7 @@ The `domain` field sets the default `event_domain` (`arts`, `music`, `culture`, 
 
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-files[18]{path,lines,about}:
+files[19]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 agents/agents/
 docs-reviewer.md,34,behavior;changes;check;code;documentation;guide;review;agent
@@ -328,8 +328,9 @@ agent_workflows.md,211,code;commits;test;beads;docs;lines;tests;feb
 docs/deploy/
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
+ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,93,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2296,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2297,source;url;event;events;scrape;sources;server;scraper
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/

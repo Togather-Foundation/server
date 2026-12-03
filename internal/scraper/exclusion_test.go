@@ -156,10 +156,11 @@ func TestSourceExclusionsBeforeQualityWarnings(t *testing.T) {
 
 func TestSourceExclusionsICSBeforeParseWarnings(t *testing.T) {
 	t.Parallel()
+	future := time.Now().UTC().AddDate(0, 0, 2).Format("20060102T150405Z")
 	body := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\n" +
 		"BEGIN:VEVENT\r\nUID:private-no-date\r\nSUMMARY:Private Booking\r\nURL:https://example.com/private-booking-one\r\nEND:VEVENT\r\n" +
-		"BEGIN:VEVENT\r\nUID:private-invalid-url\r\nSUMMARY:Private Booking\r\nDTSTART:20301110T190000Z\r\nURL:javascript:invalid\r\nEND:VEVENT\r\n" +
-		"BEGIN:VEVENT\r\nUID:public-sibling\r\nSUMMARY:Allowed Sibling\r\nDTSTART:20301110T190000Z\r\nURL:https://example.com/public\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+		"BEGIN:VEVENT\r\nUID:private-invalid-url\r\nSUMMARY:Private Booking\r\nDTSTART:" + future + "\r\nURL:javascript:invalid\r\nEND:VEVENT\r\n" +
+		"BEGIN:VEVENT\r\nUID:public-sibling\r\nSUMMARY:Allowed Sibling\r\nDTSTART:" + future + "\r\nURL:https://example.com/public\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
 	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/calendar")
 		_, _ = w.Write([]byte(body))

@@ -10,10 +10,8 @@ import (
 )
 
 // defaultMapperOpts returns MapperOptions for tests with sensible defaults.
-// Now is fixed to 2020-01-01 so that all hardcoded event dates in test
-// fixtures (2026+) are always treated as future, regardless of when the
-// tests run. Tests that need specific past/future behaviour set opts.Now
-// explicitly after calling this function.
+// The fixed clock keeps spring 2026 fixture dates inside the default horizon.
+// Tests that need a different reference time set opts.Now explicitly.
 func defaultMapperOpts() MapperOptions {
 	return MapperOptions{
 		SourceURL:   "https://example.com/feed.ics",
@@ -22,7 +20,7 @@ func defaultMapperOpts() MapperOptions {
 		License:     "CC0-1.0",
 		Timezone:    "America/Toronto",
 		CountryCode: "CA",
-		Now:         time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
+		Now:         time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -570,8 +568,6 @@ func TestMapToEventInputs_DurationEndDate(t *testing.T) {
 func TestMapToEventInputs_RecurrenceIDException(t *testing.T) {
 	t.Parallel()
 
-	// Fixed anchor: defaultMapperOpts sets Now=2020-01-01; use HorizonDays=3650
-	// (10 years) so these fixed future dates always land within the window.
 	masterStart := time.Date(2026, 5, 5, 10, 0, 0, 0, time.UTC) // a Tuesday
 	exceptionOriginal := masterStart.AddDate(0, 0, 7)           // second occurrence
 	exceptionNew := exceptionOriginal.Add(4 * time.Hour)        // rescheduled 4h later
@@ -596,7 +592,6 @@ func TestMapToEventInputs_RecurrenceIDException(t *testing.T) {
 	}
 
 	opts := defaultMapperOpts()
-	opts.HorizonDays = 3650 // wide window so fixed future dates always land inside
 
 	results, _, err := MapToEventInputs(context.Background(), cal, opts)
 	if err != nil {
@@ -734,9 +729,8 @@ func TestMapToEventInputs_RRuleParseFailure_PastFiltered(t *testing.T) {
 func TestMapToEventInputs_RecurringCompositeEventID(t *testing.T) {
 	t.Parallel()
 
-	// Fixed anchor: defaultMapperOpts sets Now=2020-01-01; dtstart is one day
-	// later and always within the default 90-day horizon.
-	dtstart := time.Date(2020, 1, 2, 9, 0, 0, 0, time.UTC)
+	// Start one day into the default RRULE window.
+	dtstart := time.Date(2026, 4, 2, 9, 0, 0, 0, time.UTC)
 
 	cal := &ParsedCalendar{
 		Events: []ParsedEvent{
@@ -907,9 +901,8 @@ func containsHTML(s string) bool {
 func TestMapToEventInputs_RRULECappedWarning(t *testing.T) {
 	t.Parallel()
 
-	// Fixed anchor: defaultMapperOpts sets Now=2020-01-01; dtstart is one day
-	// later and always within the default 90-day horizon.
-	dtstart := time.Date(2020, 1, 2, 9, 0, 0, 0, time.UTC)
+	// Start one day into the default RRULE window.
+	dtstart := time.Date(2026, 4, 2, 9, 0, 0, 0, time.UTC)
 	cal := &ParsedCalendar{
 		Events: []ParsedEvent{
 			{
@@ -1073,8 +1066,6 @@ func TestDeriveSeriesEnd(t *testing.T) {
 func TestMapToEventInputs_RecurrenceInput(t *testing.T) {
 	t.Parallel()
 
-	// Fixed anchor: defaultMapperOpts sets Now=2020-01-01 so the 2026 dates
-	// used in this test are within the expanded 3650-day horizon.
 	toronto, _ := time.LoadLocation("America/Toronto")
 	masterStart := time.Date(2026, 7, 6, 19, 0, 0, 0, toronto)
 
@@ -1093,7 +1084,7 @@ func TestMapToEventInputs_RecurrenceInput(t *testing.T) {
 	}
 
 	opts := defaultMapperOpts()
-	opts.HorizonDays = 3650 // wide window so 2026 dates always land inside
+	opts.HorizonDays = 180 // include the entire summer schedule
 
 	results, _, err := MapToEventInputs(context.Background(), cal, opts)
 	if err != nil {
@@ -1151,9 +1142,8 @@ func TestMapToEventInputs_RecurrenceInput(t *testing.T) {
 func TestMapToEventInputs_RecurrenceInput_CountOnly_NilEnd(t *testing.T) {
 	t.Parallel()
 
-	// Fixed anchor: defaultMapperOpts sets Now=2020-01-01; dtstart is one day
-	// later and always within the default 90-day horizon.
-	dtstart := time.Date(2020, 1, 2, 10, 0, 0, 0, time.UTC)
+	// Start one day into the default RRULE window.
+	dtstart := time.Date(2026, 4, 2, 10, 0, 0, 0, time.UTC)
 
 	cal := &ParsedCalendar{
 		Events: []ParsedEvent{

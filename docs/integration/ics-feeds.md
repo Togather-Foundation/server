@@ -1,3 +1,29 @@
+<!-- AGENT:NAV
+purpose:~ics;event;feed;series;source;url;run;events
+lines:607
+nav[20]{s,n,name,about}:
+27,581,#ICS Feed Operations Runbook,~ics;event;feed;series;source
+50,10,##Table of Contents,~checklist;checks;common;config;database
+60,80,##1. Source Config Setup,~ics;default;url;yaml;days>Toronto examples
+77,13,###Example YAML Config,~ics;yaml;america;cc0;com
+90,50,###Config Fields for ICS Sources,~ics;default;days;string;address
+140,31,##2. Syncing to the Database,~scraper;source;yaml;enabled;sources
+171,41,##3. Triggering a Scrape Run,~run;scrape;sources;server;source
+173,15,###Test before committing,~dry;run;source;verbose;bash
+212,50,##4. Diagnostics,~run;latest;admin;api;events>All-source diagnostics;Per-source diagnostics
+240,22,###Key response fields,~run;latest;events;failed;recent
+262,163,##5. Common Warning Types and Remediation,~location;event;boundary;uid;venue
+282,127,###Location Resolution Order,~location;boundary;event;fallback;address
+409,16,###Virtual Signal Keywords,~keywords;meeting;teams;virtual;zoom
+425,64,##6. Recurrence Sanity Checks,~series;event;date;time;start>Check event_series rows
+439,50,###JSON-LD eventSchedule requirements,~series;event;date;time;end
+489,50,##7. Troubleshooting Checklist,~ics;series;url;admin;api
+539,64,##8. community-calendar: Reference & Troubleshooting Aid,~feed;toronto;calendar;community;github>Known discrepancies vs. our manifest;What it provides
+554,30,###When to use it,~toronto;feed;feeds;json;meetup
+590,13,###Cautionary notes,~actions;github;calendar;community;feed
+603,5,##See Also,~scraper;api;discovery;event;ics
+-->
+
 # ICS Feed Operations Runbook
 
 **Version:** 1.2
@@ -72,7 +98,18 @@ enabled: true
 | `trust_level` | int | `5` | SEL source trust score (1–10) |
 | `license` | string | `""` | License applied to ingested events (default `"CC0-1.0"` when empty) |
 | `timezone` | string | `""` | IANA timezone for date fallback (overrides `DEFAULT_TIMEZONE` env var) |
+| `horizon_days` | int | Unset | Positive values set the future cutoff in days for discrete VEVENTs and RRULE occurrences. Set `0` to remove the cutoff. |
 | `enabled` | bool | `true` | Set `false` to disable without deleting |
+
+With `horizon_days` omitted, discrete VEVENTs and fallbacks for unparseable RRULEs
+use a 120-day window from scrape time. RRULE expansion still uses
+`ICS_HORIZON_DAYS` (default 90 days). A start exactly on the cutoff is included.
+Dropped discrete starts produce a run warning with their UID and the cutoff in
+days. See the diagnostics response’s `quality_warnings`. The dropped dates
+create no event review rows and can be picked up by a later scrape
+if the feed still lists them. `ICS_MAX_OCCURRENCES` (default 100) continues to cap
+RRULE expansion with any horizon setting. Run `server scrape sync` after changing
+the YAML so scheduled scrapes pick up the new value.
 
 ICS sources also support `default_location` for venues where every event occurs at the
 same location and the ICS feed does not include structured location data:
@@ -210,7 +247,7 @@ recent runs for a specific source. Supports `?limit=N` (default: 10, max: 100).
 | `latest_run.events_dup` | Duplicate events skipped |
 | `latest_run.events_failed` | Events that failed to ingest |
 | `latest_run.error_message` | Error detail if the run failed |
-| `latest_run.metadata` | JSONB with run-specific metadata |
+| `latest_run.quality_warnings` | Stored scrape warnings including horizon skips |
 | `last_successful_run` | Most recent completed run (for comparison when latest failed) |
 | `recent_runs` | Array of recent runs for trend analysis |
 
@@ -225,8 +262,7 @@ See [env-management.md](../deploy/env-management.md) for token refresh procedure
 ## 5. Common Warning Types and Remediation
 
 The ICS parser emits warnings during both dry-run and live runs. Warnings are logged to
-stderr and attached to the `ScrapeResult` as `QualityWarnings`. They do **not** prevent
-ingestion — they are advisory signals for debugging.
+stderr and attached to the `ScrapeResult` as `QualityWarnings`. Horizon warnings report starts excluded before ingestion.
 
 | Warning | Cause | Remediation |
 |---------|-------|-------------|
@@ -236,8 +272,9 @@ ingestion — they are advisory signals for debugging.
 | `missing DTSTART (UID: <uid>)` | VEVENT missing required `DTSTART` property | Expected for malformed entries. The event is skipped. Verify that valid events still ingest. |
 | `body exceeds N bytes limit` | Feed body exceeds the `ICS_MAX_BODY_BYTES` limit | Increase `ICS_MAX_BODY_BYTES` env var (default: 10 MB / 10485760) or split the source into smaller feeds. |
 | `duplicate UID (UID: <uid>)` | Two VEVENTs share the same UID | Check the upstream feed for duplicates. Provenance dedup handles this — the second occurrence is skipped. |
-| `RRULE capped at N occurrences (UID: <uid>)` | RRULE expansion exceeded `ICS_MAX_OCCURRENCES` limit | Increase `ICS_MAX_OCCURRENCES` env var (default: 100) if more occurrences are needed, or widen `ICS_HORIZON_DAYS` (default: 90). |
-| `RRULE expanded to zero occurrences (UID: <uid>) — all outside the <N>-day horizon or in the past` | All RRULE-expanded occurrences fall outside the `ICS_HORIZON_DAYS` window or have already ended | Increase `ICS_HORIZON_DAYS` env var (default: 90) to expand the window, or check that the feed's DTSTART is not in the distant past. The event is skipped — no occurrences are ingested. |
+| `RRULE capped at N occurrences (UID: <uid>)` | RRULE expansion exceeded `ICS_MAX_OCCURRENCES` limit | Increase `ICS_MAX_OCCURRENCES` (default: 100) if more occurrences are needed. |
+| `skipped event beyond the <N>-day horizon (UID: <uid>)` | The VEVENT starts after the effective cutoff | For a feed that advertises dates far in advance, increase `horizon_days` or set it to `0`. |
+| RRULE expanded to zero occurrences (includes UID) | No occurrence falls in the scrape window | Check the DTSTART and recurrence dates. Widen `horizon_days`, or `ICS_HORIZON_DAYS` if the source has no override. |
 | `unparseable EXDATE (UID: <uid>)` | EXDATE value has an invalid date format | The feed has malformed date exclusions. The EXDATE is skipped; the event is still ingested without the exclusion. |
 | `expected text/calendar, got text/html` | Feed URL is a landing page or challenge page | Re-check the URL. Try the feed directly with `curl -H "Accept: text/calendar" <URL>`. |
 | `invalid location: location or virtualLocation required` | VEVENT has no `LOCATION` property and the mapper cannot derive a location or virtualLocation from DESCRIPTION or DefaultLocation | (1) Add `default_location:` block to config if the source always uses the same venue. (2) If the DESCRIPTION contains a virtual signal (zoom, virtual, online, etc.), the event URL is automatically mapped to `virtualLocation` — no config changes needed. (3) If the DESCRIPTION contains a venue label (e.g. `Location: Finch Station`), the venue name is extracted and used as `PlaceInput`. (4) If none of the above apply, the event is rejected. |

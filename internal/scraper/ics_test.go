@@ -9,19 +9,44 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/rs/zerolog"
 )
 
-// serveICSFile starts an httptest server that serves the named ICS fixture
-// from tests/testdata/ics/ with Content-Type text/calendar.
-func serveICSFile(t *testing.T, filename string) *httptest.Server {
+// readICSFixture moves event dates together so scraper tests work on any day.
+func readICSFixture(t *testing.T, filename string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "tests", "testdata", "ics", filename))
 	if err != nil {
 		t.Fatalf("reading fixture %s: %v", filename, err)
 	}
+	const layout = "20060102T150405Z"
+	lines := strings.Split(string(data), "\n")
+	var firstStart time.Time
+	now := time.Now().UTC()
+	for i, line := range lines {
+		key, value, _ := strings.Cut(line, ":")
+		if key != "DTSTART" && key != "DTEND" {
+			continue
+		}
+		date, err := time.Parse(layout, strings.TrimSpace(value))
+		if err != nil {
+			t.Fatalf("parsing fixture date: %v", err)
+		}
+		if firstStart.IsZero() {
+			firstStart = date
+		}
+		lines[i] = key + ":" + now.AddDate(0, 0, 2).Add(date.Sub(firstStart)).Format(layout)
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
+// serveICSFile serves the named fixture as text/calendar.
+func serveICSFile(t *testing.T, filename string) *httptest.Server {
+	t.Helper()
+	data := readICSFixture(t, filename)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 		_, _ = w.Write(data)
@@ -179,10 +204,7 @@ func TestICSExtractor_BodyTooLarge(t *testing.T) {
 // TestICSExtractor_RedirectFollowed verifies that HTTP redirects are followed.
 func TestICSExtractor_RedirectFollowed(t *testing.T) {
 	// Target server serves the ICS data.
-	data, err := os.ReadFile(filepath.Join("..", "..", "tests", "testdata", "ics", "parse-basic-event.ics"))
-	if err != nil {
-		t.Fatalf("reading fixture: %v", err)
-	}
+	data := readICSFixture(t, "parse-basic-event.ics")
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/calendar")
 		_, _ = w.Write(data)
@@ -217,10 +239,7 @@ func TestICSExtractor_RedirectFollowed(t *testing.T) {
 // produces a warning.
 func TestICSExtractor_ContentTypeHTML(t *testing.T) {
 	// Serve valid ICS data but with text/html Content-Type.
-	data, err := os.ReadFile(filepath.Join("..", "..", "tests", "testdata", "ics", "parse-basic-event.ics"))
-	if err != nil {
-		t.Fatalf("reading fixture: %v", err)
-	}
+	data := readICSFixture(t, "parse-basic-event.ics")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(data)
@@ -305,10 +324,7 @@ func TestIsCalendarContentType(t *testing.T) {
 // needing a real ingest server.
 func TestScrapeICS_ViaDispatch(t *testing.T) {
 	// Serve multi-event fixture.
-	data, err := os.ReadFile(filepath.Join("..", "..", "tests", "testdata", "ics", "parse-multi-event.ics"))
-	if err != nil {
-		t.Fatalf("reading fixture: %v", err)
-	}
+	data := readICSFixture(t, "parse-multi-event.ics")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/calendar")
 		_, _ = w.Write(data)
@@ -356,6 +372,23 @@ schedule: manual
 	}
 	if len(result.DryRunEvents) < 3 {
 		t.Errorf("expected at least 3 dry-run events, got %d", len(result.DryRunEvents))
+	}
+
+	if err := os.WriteFile(cfgPath, []byte(cfgYAML+"horizon_days: 1\n"), 0644); err != nil {
+		t.Fatalf("writing config: %v", err)
+	}
+	filtered, err := s.ScrapeSource(t.Context(), "test-ics-dispatch", ScrapeOptions{
+		DryRun:     true,
+		SourceFile: cfgPath,
+	})
+	if err != nil || filtered.Error != nil {
+		t.Fatalf("scrape with horizon failed: %v, %v", err, filtered.Error)
+	}
+	if filtered.EventsSubmitted != 0 {
+		t.Errorf("submitted %d events beyond the configured horizon", filtered.EventsSubmitted)
+	}
+	if warnings := strings.Join(filtered.QualityWarnings, "\n"); !strings.Contains(warnings, "multi-001") {
+		t.Errorf("expected a horizon warning with the UID, got %q", warnings)
 	}
 }
 

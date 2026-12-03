@@ -34,6 +34,11 @@ func (r *ScraperSourceRepository) Upsert(ctx context.Context, params scraper.Ups
 		lastScraped = pgtype.Timestamptz{Time: *params.LastScrapedAt, Valid: true}
 	}
 
+	var horizonDays pgtype.Int4
+	if params.HorizonDays != nil {
+		horizonDays = pgtype.Int4{Int32: *params.HorizonDays, Valid: true}
+	}
+
 	urls := params.URLs
 	if urls == nil {
 		urls = []string{}
@@ -90,6 +95,7 @@ func (r *ScraperSourceRepository) Upsert(ctx context.Context, params scraper.Ups
 		InsecureSkipVerify:      params.InsecureSkipVerify,
 		RequestTimeoutSeconds:   int32(params.RequestTimeoutSeconds),
 		MaxBodyBytes:            params.MaxBodyBytes,
+		HorizonDays:             horizonDays,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("upsert scraper source %q: %w", params.Name, err)
@@ -279,6 +285,10 @@ func (s *ScraperSource) toDomain() *scraper.Source {
 		InsecureSkipVerify:            s.InsecureSkipVerify,
 		RequestTimeoutSeconds:         int(s.RequestTimeoutSeconds),
 		MaxBodyBytes:                  s.MaxBodyBytes,
+	}
+	if s.HorizonDays.Valid {
+		days := s.HorizonDays.Int32
+		src.HorizonDays = &days
 	}
 	if s.Notes.Valid {
 		src.Notes = s.Notes.String

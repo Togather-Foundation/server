@@ -18,6 +18,7 @@ INSERT INTO scraper_sources (
   insecure_skip_verify,
   request_timeout_seconds,
   max_body_bytes,
+  horizon_days,
   updated_at
 ) VALUES (
   sqlc.arg('name'),
@@ -59,6 +60,7 @@ INSERT INTO scraper_sources (
   sqlc.arg('insecure_skip_verify'),
   sqlc.arg('request_timeout_seconds'),
   sqlc.arg('max_body_bytes'),
+  sqlc.narg('horizon_days'),
   NOW()
 )
 ON CONFLICT (name) DO UPDATE SET
@@ -99,6 +101,7 @@ ON CONFLICT (name) DO UPDATE SET
   insecure_skip_verify     = EXCLUDED.insecure_skip_verify,
   request_timeout_seconds          = EXCLUDED.request_timeout_seconds,
   max_body_bytes           = EXCLUDED.max_body_bytes,
+  horizon_days             = EXCLUDED.horizon_days,
   updated_at               = NOW()
 RETURNING sqlc.embed(scraper_sources);
 

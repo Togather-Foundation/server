@@ -3480,3 +3480,36 @@ suppress_review_warnings:
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "definately_not_a_code")
 }
+
+func TestSourceConfig_HorizonDaysRoundTrip(t *testing.T) {
+	override, disabled := int32(180), int32(0)
+	tests := []struct {
+		name string
+		yaml string
+		want *int32
+	}{
+		{name: "omitted"},
+		{name: "configured", yaml: "horizon_days: 180\n", want: &override},
+		{name: "disabled", yaml: "horizon_days: 0\n", want: &disabled},
+		{name: "negative", yaml: "horizon_days: -1\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "feed.yaml")
+			data := "name: horizon-feed\nurl: https://example.org/events.ics\nextraction_method: ics\n" + tc.yaml
+			require.NoError(t, os.WriteFile(path, []byte(data), 0600))
+			cfg, err := LoadSourceConfig(path, zerolog.Nop())
+			if tc.name == "negative" {
+				require.ErrorContains(t, err, "horizon_days")
+				return
+			}
+			require.NoError(t, err)
+			params, err := SourceConfigToUpsertParams(cfg)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, params.HorizonDays)
+			restored, err := SourceConfigFromDomain(domainScraper.Source{HorizonDays: params.HorizonDays}, zerolog.Nop())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, restored.HorizonDays)
+		})
+	}
+}

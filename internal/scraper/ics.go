@@ -95,6 +95,7 @@ func (e *ICSExtractor) Extract(ctx context.Context, cfg SourceConfig, icsConfig 
 		Timezone:               cfg.Timezone,
 		CountryCode:            "CA",
 		SuppressReviewWarnings: cfg.SuppressReviewWarnings,
+		SourceHorizonDays:      cfg.HorizonDays,
 		Logger:                 e.logger,
 	}
 

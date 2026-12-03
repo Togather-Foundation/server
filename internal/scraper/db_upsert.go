@@ -104,6 +104,7 @@ func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, e
 		Notes:                         cfg.Notes,
 		ExcludeURLPattern:             cfg.ExcludeURLPattern,
 		ExcludeTitlePattern:           cfg.ExcludeTitlePattern,
+		HorizonDays:                   cfg.HorizonDays,
 		EventURLPattern:               cfg.EventURLPattern,
 		SkipMultiSessionCheck:         cfg.SkipMultiSessionCheck,
 		MultiSessionDurationThreshold: cfg.MultiSessionDurationThreshold,

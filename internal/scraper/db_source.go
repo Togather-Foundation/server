@@ -44,6 +44,7 @@ func SourceConfigFromDomain(src domainScraper.Source, logger zerolog.Logger) (So
 		Enabled:        src.Enabled,
 		MaxPages:       src.MaxPages,
 		Notes:          src.Notes,
+		HorizonDays:    src.HorizonDays,
 	}
 
 	if len(src.Selectors) > 0 {

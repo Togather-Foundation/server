@@ -52,17 +52,21 @@ func deriveSeriesEnd(rruleStr string) *time.Time {
 	return nil
 }
 
+// DefaultDiscreteHorizonDays is the ingest window for discrete VEVENTs.
+const DefaultDiscreteHorizonDays = 120
+
 // MapperOptions controls how parsed ICS events are converted to EventInputs.
 type MapperOptions struct {
-	SourceURL       string             // Feed URL for provenance (→ Source.URL)
-	SourceName      string             // Source config name (→ Source.Name)
-	TrustLevel      int                // Assigned trust level
-	License         string             // Default "CC0-1.0"
-	Timezone        string             // Fallback TZ for floating times (IANA name)
-	CountryCode     string             // Default country code for address decomposition (default: "CA")
-	DefaultLocation *events.PlaceInput // Fallback location when VEVENT LOCATION is empty
-	HorizonDays     int                // RRULE expansion window (default: 90)
-	MaxOccurrences  int                // Safety cap on expanded occurrences (default: 100)
+	SourceURL         string             // Feed URL for provenance (→ Source.URL)
+	SourceName        string             // Source config name (→ Source.Name)
+	TrustLevel        int                // Assigned trust level
+	License           string             // Default "CC0-1.0"
+	Timezone          string             // Fallback TZ for floating times (IANA name)
+	CountryCode       string             // Default country code for address decomposition (default: "CA")
+	DefaultLocation   *events.PlaceInput // Fallback location when VEVENT LOCATION is empty
+	HorizonDays       int                // Global RRULE expansion window (default: 90)
+	SourceHorizonDays *int32             // Overrides both windows; zero disables the cutoff
+	MaxOccurrences    int                // Safety cap on expanded occurrences (default: 100)
 	// SuppressReviewWarnings carries the source's suppress_review_warnings list
 	// through to each EventInput so the ingest API does not gate review on
 	// those warning codes.
@@ -75,7 +79,7 @@ type MapperOptions struct {
 
 // MapToEventInputs converts parsed ICS events to SEL EventInputs.
 //
-// Non-recurring events produce a single EventInput.
+// Non-recurring events within the ingest horizon produce a single EventInput.
 // Recurring events (RRULE present) are expanded via ExpandRRule into
 // multiple EventInputs, one per occurrence within the horizon window.
 // Each expanded occurrence has its own startDate/endDate (preserving
@@ -88,9 +92,14 @@ func MapToEventInputs(ctx context.Context, cal *ParsedCalendar, opts MapperOptio
 	if opts.License == "" {
 		opts.License = "CC0-1.0"
 	}
-	horizonDays := opts.HorizonDays
-	if horizonDays <= 0 {
-		horizonDays = DefaultHorizonDays
+	rruleHorizonDays := opts.HorizonDays
+	if rruleHorizonDays <= 0 {
+		rruleHorizonDays = DefaultHorizonDays
+	}
+	discreteHorizonDays := DefaultDiscreteHorizonDays
+	if opts.SourceHorizonDays != nil {
+		discreteHorizonDays = int(*opts.SourceHorizonDays)
+		rruleHorizonDays = discreteHorizonDays
 	}
 	maxOcc := opts.MaxOccurrences
 	if maxOcc <= 0 {
@@ -126,6 +135,29 @@ func MapToEventInputs(ctx context.Context, cal *ParsedCalendar, opts MapperOptio
 		now = time.Now()
 	}
 
+	outsideHorizon := func(uid string, start time.Time, days int) bool {
+		if days == 0 || !resolveFloatingTime(start, fallbackLoc).After(now.AddDate(0, 0, days)) {
+			return false
+		}
+		warnings = append(warnings, fmt.Sprintf("skipped event beyond the %d-day horizon (UID: %s)", days, uid))
+		return true
+	}
+
+	appendDiscrete := func(ev ParsedEvent) {
+		if isOccurrencePast(ev.Start, ev.End, now) {
+			opts.Logger.Debug().Str("uid", ev.UID).Time("start", ev.Start).Msg("skipping past event")
+			return
+		}
+		if outsideHorizon(ev.UID, ev.Start, discreteHorizonDays) {
+			return
+		}
+		input, ws := mapSingleEvent(ev, ev.Start, ev.End, fallbackLoc, opts)
+		warnings = append(warnings, ws...)
+		if input != nil {
+			results = append(results, *input)
+		}
+	}
+
 	for _, ev := range masterEvents {
 		select {
 		case <-ctx.Done():
@@ -142,27 +174,28 @@ func MapToEventInputs(ctx context.Context, cal *ParsedCalendar, opts MapperOptio
 		if ev.RRULE != "" {
 			// Recurring event: expand RRULE.
 			rrOpts := RRuleOptions{
-				HorizonDays:    horizonDays,
+				HorizonDays:    rruleHorizonDays,
+				DisableHorizon: rruleHorizonDays == 0,
 				MaxOccurrences: maxOcc,
 				Now:            now,
 			}
-			occurrences, capped, err := ExpandRRule(ev.RRULE, ev.Start, ev.ExDates, ev.RDates, rrOpts)
+			occurrences, capped, err := expandRRule(ctx, ev.RRULE, ev.Start, ev.ExDates, ev.RDates, rrOpts)
 			if err != nil {
-				// Failed to parse RRULE — treat as single non-recurring event.
-				// Still apply past-event filter before adding.
-				warnings = append(warnings, fmt.Sprintf("RRULE expansion failed (UID: %s): %v", ev.UID, err))
-				if !isOccurrencePast(ev.Start, ev.End, now) {
-					input, ws := mapSingleEvent(ev, ev.Start, ev.End, fallbackLoc, opts)
-					warnings = append(warnings, ws...)
-					if input != nil {
-						results = append(results, *input)
-					}
+				if ctx.Err() != nil {
+					return results, warnings, ctx.Err()
 				}
+				// Failed to parse RRULE — use the non-recurring event filters.
+				warnings = append(warnings, fmt.Sprintf("RRULE expansion failed (UID: %s): %v", ev.UID, err))
+				appendDiscrete(ev)
 				continue
 			}
 
 			if len(occurrences) == 0 {
-				warnings = append(warnings, fmt.Sprintf("RRULE expanded to zero occurrences (UID: %s) — all outside the %d-day horizon or in the past", ev.UID, horizonDays))
+				if rrOpts.DisableHorizon {
+					warnings = append(warnings, fmt.Sprintf("RRULE expanded to zero occurrences (UID: %s)", ev.UID))
+				} else {
+					warnings = append(warnings, fmt.Sprintf("RRULE expanded to zero occurrences (UID: %s) — all outside the %d-day horizon or in the past", ev.UID, rruleHorizonDays))
+				}
 				continue
 			}
 
@@ -218,10 +251,8 @@ func MapToEventInputs(ctx context.Context, cal *ParsedCalendar, opts MapperOptio
 
 				// Check if this occurrence has a RECURRENCE-ID exception.
 				if exc, ok := exceptions[occStart.Unix()]; ok {
-					// The exception may reschedule to a different (potentially
-					// past) time — apply the filter against the exception's
-					// actual start/end, not the original occurrence slot.
-					if isOccurrencePast(exc.Start, exc.End, now) {
+					// Apply the filters to the exception's actual start and end.
+					if isOccurrencePast(exc.Start, exc.End, now) || outsideHorizon(exc.UID, exc.Start, rruleHorizonDays) {
 						continue
 					}
 					// Use the exception's data instead.
@@ -236,6 +267,9 @@ func MapToEventInputs(ctx context.Context, cal *ParsedCalendar, opts MapperOptio
 					continue
 				}
 
+				if outsideHorizon(ev.UID, occStart, rruleHorizonDays) {
+					continue
+				}
 				input, ws := mapSingleEvent(ev, occStart, occEnd, fallbackLoc, opts)
 				warnings = append(warnings, ws...)
 				if input != nil {
@@ -246,16 +280,7 @@ func MapToEventInputs(ctx context.Context, cal *ParsedCalendar, opts MapperOptio
 				}
 			}
 		} else {
-			// Non-recurring event: skip if it has already ended.
-			if isOccurrencePast(ev.Start, ev.End, now) {
-				opts.Logger.Debug().Str("uid", ev.UID).Time("start", ev.Start).Msg("skipping past event")
-				continue
-			}
-			input, ws := mapSingleEvent(ev, ev.Start, ev.End, fallbackLoc, opts)
-			warnings = append(warnings, ws...)
-			if input != nil {
-				results = append(results, *input)
-			}
+			appendDiscrete(ev)
 		}
 	}
 

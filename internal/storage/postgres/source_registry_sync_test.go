@@ -192,3 +192,24 @@ func TestScraperSourceSync_ClaimsInitiallyUnknownLabel(t *testing.T) {
 	require.Equal(t, id, got)
 	require.Equal(t, "configured label", label)
 }
+
+func TestScraperSourceSync_HorizonDays(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewScraperSourceRepository(pool)
+	params := scraper.UpsertParams{
+		Name: "horizon-feed", URL: "https://horizon.example.org/feed.ics",
+		ExtractionMethod: "ics", Schedule: "manual", TrustLevel: 5,
+		License: "CC0-1.0", Enabled: true, MaxPages: 5,
+	}
+
+	disabled, override := int32(0), int32(180)
+	for _, days := range []*int32{nil, &override, &disabled, nil} {
+		params.HorizonDays = days
+		_, err := repo.SyncConfig(ctx, params)
+		require.NoError(t, err)
+		stored, err := repo.GetByName(ctx, params.Name)
+		require.NoError(t, err)
+		require.Equal(t, days, stored.HorizonDays)
+	}
+}

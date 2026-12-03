@@ -91,6 +91,9 @@ type SourceConfig struct {
 	// docs/integration/scraper.md ("Per-source review-warning suppression");
 	// unknown codes fail config validation.
 	SuppressReviewWarnings []string `yaml:"suppress_review_warnings,omitempty" json:"suppress_review_warnings,omitempty"`
+
+	// HorizonDays overrides ICS horizons. Nil uses the defaults and zero disables the horizon.
+	HorizonDays *int32 `yaml:"horizon_days,omitempty" json:"horizon_days,omitempty"`
 	// Headless holds Tier 2 headless-browser options. Ignored for tier 0/1.
 	Headless HeadlessConfig `yaml:"headless,omitempty" json:"headless,omitempty"`
 	// GraphQL holds Tier 3 GraphQL API options. Ignored for tier 0/1/2.
@@ -783,6 +786,10 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 
 	// Validate against the same payload-suppressible allowlist the ingest API
 	// enforces, so YAML cannot request something the server silently ignores.
+	if cfg.HorizonDays != nil && *cfg.HorizonDays < 0 {
+		errs = append(errs, "horizon_days: must be non-negative")
+	}
+
 	if err := events.ValidateSuppressReviewWarnings(cfg.SuppressReviewWarnings); err != nil {
 		errs = append(errs, "suppress_review_warnings: "+err.Error())
 	}

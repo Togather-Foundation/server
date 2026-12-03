@@ -1,6 +1,7 @@
 package ical
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -16,6 +17,7 @@ const DefaultMaxOccurrences = 100
 // RRuleOptions controls RRULE expansion behavior.
 type RRuleOptions struct {
 	HorizonDays    int       // How far forward to expand (default: 90)
+	DisableHorizon bool      // Rely on MaxOccurrences for the future limit
 	MaxOccurrences int       // Safety cap (default: 100)
 	Now            time.Time // Reference time for window calculation; zero → time.Now()
 }
@@ -37,6 +39,10 @@ type RRuleOptions struct {
 //
 // Uses teambition/rrule-go for RFC 5545 RRULE evaluation.
 func ExpandRRule(rruleStr string, dtstart time.Time, exdates, rdates []time.Time, opts RRuleOptions) ([]time.Time, bool, error) {
+	return expandRRule(context.Background(), rruleStr, dtstart, exdates, rdates, opts)
+}
+
+func expandRRule(ctx context.Context, rruleStr string, dtstart time.Time, exdates, rdates []time.Time, opts RRuleOptions) ([]time.Time, bool, error) {
 	horizonDays := opts.HorizonDays
 	if horizonDays <= 0 {
 		horizonDays = DefaultHorizonDays
@@ -80,10 +86,9 @@ func ExpandRRule(rruleStr string, dtstart time.Time, exdates, rdates []time.Time
 		set.RDate(rd)
 	}
 
-	// Use Between() to avoid materializing unbounded series.
-	// Window: from dtstart to now + HorizonDays.
-	// Past occurrences (before now) are excluded — a series that has ended
-	// returns an empty slice.
+	// Past occurrences (before now) are excluded. Iterate instead of
+	// collecting every occurrence in the window so a large or disabled
+	// horizon cannot materialize an unbounded series before the cap applies.
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -94,14 +99,22 @@ func ExpandRRule(rruleStr string, dtstart time.Time, exdates, rdates []time.Time
 	}
 	windowEnd := now.AddDate(0, 0, horizonDays)
 
-	occurrences := set.Between(windowStart, windowEnd, true)
-
-	// Apply MaxOccurrences cap.
-	capped := false
-	if len(occurrences) > maxOcc {
-		occurrences = occurrences[:maxOcc]
-		capped = true
+	next := set.Iterator()
+	occurrences := []time.Time{}
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		occurrence, ok := next()
+		if !ok || (!opts.DisableHorizon && occurrence.After(windowEnd)) {
+			return occurrences, false, nil
+		}
+		if occurrence.Before(windowStart) {
+			continue
+		}
+		if len(occurrences) == maxOcc {
+			return occurrences, true, nil
+		}
+		occurrences = append(occurrences, occurrence)
 	}
-
-	return occurrences, capped, nil
 }

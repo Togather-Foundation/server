@@ -572,6 +572,7 @@ type ScraperSource struct {
 	SuppressReviewWarnings        []string           `json:"suppress_review_warnings"`
 	ExcludeUrlPattern             string             `json:"exclude_url_pattern"`
 	ExcludeTitlePattern           string             `json:"exclude_title_pattern"`
+	HorizonDays                   pgtype.Int4        `json:"horizon_days"`
 }
 
 type ScraperSubmission struct {
