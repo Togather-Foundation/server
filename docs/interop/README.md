@@ -14,14 +14,14 @@ You're building a **SEL-compatible node** or system that participates in the fed
 
 ### New to SEL?
 
-1. **[Core Profile v0.1](core-profile-v0.1.md)** - Start here for URI scheme, JSON-LD structure, validation
+1. **[Core Profile v0.2](core-profile-v0.2.md)** - Start here for URI scheme, JSON-LD structure, validation
 2. **[API Contract v1](api-contract-v1.md)** - HTTP endpoints, pagination, error formats
 3. **[Glossary](../glossary.md)** - Understand SEL terminology
 
 ### Building Federation?
 
 1. **[Federation Protocol v1](federation-v1.md)** - Change feeds, sync protocol, cursor semantics
-2. **[Core Profile v0.1](core-profile-v0.1.md)** - URI preservation rules, provenance model
+2. **[Core Profile v0.2](core-profile-v0.2.md)** - URI preservation rules, provenance model
 
 ### Integrating Knowledge Graphs?
 
@@ -51,17 +51,23 @@ You're building a **SEL-compatible node** or system that participates in the fed
 
 ## Core Specifications
 
-### 1. Core Profile v0.1
+### 1. Core Profile v0.2
 **Status:** Proposed for Community Review
 
 Defines the foundational interoperability requirements:
 - URI scheme and identifier rules
 - JSON-LD structure and context
 - SHACL validation shapes
+- Export formats and change feed semantics
+- Reconciliation requirements
 - Provenance model
 - License policy
 
-**Read:** [core-profile-v0.1.md](core-profile-v0.1.md)
+**Read:** [core-profile-v0.2.md](core-profile-v0.2.md)
+
+**Canonical document.** `docs/togather_SEL_Interoperability_Profile_v0.1.md` is a
+deprecated alias pointing here. If you have a citation to "SEL §4.3" or "SEL §5" from
+before 2026-12, check which file it meant — see the alias's mapping table.
 
 ### 2. API Contract v1
 **Status:** Proposed for Community Review

@@ -4,14 +4,14 @@
 **Date:** 2026-01-21  
 **Status:** Living Document  
 **Related Documents:**
-- [SEL Interoperability Profile v0.1](./togather_SEL_Interoperability_Profile_v0.1.md)
+- [SEL Core Interoperability Profile v0.2](./interop/core-profile-v0.2.md)
 - [SEL Architecture Design v1](./togather_SEL_server_architecture_design_v1.md)
 
 ---
 
 ## Executive Summary
 
-This document provides the **comprehensive database schema design** for the Shared Events Library (SEL), ensuring full compliance with the [SEL Interoperability Profile](./togather_SEL_Interoperability_Profile_v0.1.md).
+This document provides the **comprehensive database schema design** for the Shared Events Library (SEL), ensuring full compliance with the [SEL Core Interoperability Profile](./interop/core-profile-v0.2.md).
 
 The schema implements a **three-layer hybrid architecture**:
 
@@ -1125,10 +1125,10 @@ CREATE TABLE event_changes (
   
   -- Change details
   action TEXT NOT NULL CHECK (action IN ('create', 'update', 'delete')),
-  changed_fields JSONB, -- Array of JSON Pointers
+  changed_fields JSONB, -- Action-dependent: {} on create, ["name","description"] on update (bare snake_case column names, no paths), NULL on delete
   
   -- Snapshot
-  snapshot JSONB, -- Full event state after change (or tombstone)
+  snapshot JSONB, -- For create/update: reduced JSON-LD event projection, not the detail document. For delete: the tombstone payload (event_tombstones.payload).
   
   -- Metadata
   changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),

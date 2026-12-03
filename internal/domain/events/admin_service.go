@@ -2601,7 +2601,7 @@ func equalKeywords(a, b []string) bool {
 
 // buildTombstonePayload generates a JSON-LD tombstone payload according to SEL spec.
 // eventURI must be the canonical URI for the deleted event (e.g. from AdminService.eventURI).
-// See: docs/togather_SEL_Interoperability_Profile_v0.1.md section 1.6
+// See: docs/interop/core-profile-v0.2.md section 1.6
 func buildTombstonePayload(eventURI, name string, supersededBy *string, reason string) ([]byte, error) {
 	tombstone := map[string]interface{}{
 		"@context":           "https://schema.org",

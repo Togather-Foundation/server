@@ -1,13 +1,16 @@
 package integration
 
 import (
+	"bytes"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"testing"
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/api/pagination"
 	"github.com/Togather-Foundation/server/tests/testhelpers"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
 )
 
@@ -68,6 +71,32 @@ func TestChangeFeedPagination(t *testing.T) {
 		firstLastSeq := first.Changes[len(first.Changes)-1].SequenceNumber
 		secondFirstSeq := second.Changes[0].SequenceNumber
 		require.Greater(t, secondFirstSeq, firstLastSeq, "pages should not overlap")
+	})
+
+	t.Run("pages match the published OpenAPI schema", func(t *testing.T) {
+		const specPath = "/api/v1/openapi.json"
+		specURL := env.Server.URL + specPath
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, specURL, nil)
+		require.NoError(t, err)
+		resp, err := env.Server.Client().Do(req)
+		require.NoError(t, err)
+		defer func() { _ = resp.Body.Close() }()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+
+		spec, err := jsonschema.UnmarshalJSON(resp.Body)
+		require.NoError(t, err)
+		compiler := jsonschema.NewCompiler()
+		compiler.DefaultDraft(jsonschema.Draft2020)
+		require.NoError(t, compiler.AddResource(specURL, spec))
+		schema, err := compiler.Compile(specURL + "#/components/schemas/ChangeFeedResponse")
+		require.NoError(t, err)
+
+		for _, limit := range []string{"1", "100"} {
+			raw := fetchChangeFeedBody(t, env, url.Values{"limit": {limit}, "include_snapshot": {"true"}})
+			body, err := jsonschema.UnmarshalJSON(bytes.NewBufferString(raw))
+			require.NoError(t, err)
+			require.NoError(t, schema.Validate(body), "limit=%s", limit)
+		}
 	})
 
 	t.Run("filter by action type", func(t *testing.T) {

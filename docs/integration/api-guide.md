@@ -812,8 +812,8 @@ events that have been added or updated since a previous check.
 
 The events list is sorted by `startDate`, so new events can appear anywhere in the
 list. Polling the events list requires maintaining a seen-set of ULIDs and paging
-through the full result set on every check. The change feed is ordered by ingestion
-time, so you only ever need to store one cursor value.
+through the full result set on every check. The change feed is ordered by ingestion sequence, so a cursor can resume the
+walk without rescanning the event list.
 
 ### Daily-sync pattern
 
@@ -829,7 +829,9 @@ curl 'https://<node>/api/v1/feeds/changes?since=2026-06-01T00:00:00Z&include_sna
 curl 'https://<node>/api/v1/feeds/changes?since=<next_cursor>&include_snapshot=true&limit=200'
 ```
 
-When `next_cursor` is empty, you are caught up. Persist the last non-empty cursor for the next run.
+When `has_more` is false, the current walk is complete and `next_cursor` is
+empty. Persist the last nonempty cursor for the next run and deduplicate
+replayed changes by their `id`.
 
 ### Query parameters
 
@@ -837,7 +839,7 @@ When `next_cursor` is empty, you are caught up. Persist the last non-empty curso
 |-----------|-------------|
 | `since` | ISO 8601 timestamp (bootstrap) **or** opaque cursor from `next_cursor` (subsequent polls). Cursors are sequence-based and never expire. |
 | `action` | Filter by `create`, `update`, or `delete`. Omit to receive all change types. |
-| `include_snapshot` | `true` embeds the full JSON-LD event in each change entry — no second request needed. Snapshots are only attached to create/update rows recorded while the event was publicly visible and whose event is still public (rows with no recorded lifecycle fall back to the current event state); delete rows carry a tombstone payload only for previously-public events. Safe for anonymous consumers. |
+| `include_snapshot` | `true` requests a JSON-LD event projection or a tombstone. Snapshots are only attached to create/update rows recorded while the event was publicly visible and whose event is still public (rows with no recorded lifecycle fall back to the current event state); delete rows carry a tombstone payload only for previously-public events. Safe for anonymous consumers. |
 | `limit` | 1–200, default 50. |
 
 ### Public visibility
@@ -849,7 +851,7 @@ must not be later than the delete row's `changed_at`. Tombstones for submissions
 that never left `draft`/`pending_review` are not published, and an earlier
 never-public delete row stays hidden if the event is republished later. A deleted
 event's `create`/`update` rows are omitted, but its `delete` row is retained so
-consumers observe tombstones (Interop Profile §4.3). Snapshots are only attached
+consumers observe tombstones (Core Profile v0.2 §4.3). Snapshots are only attached
 to create/update rows that were recorded while the event was publicly visible and
 whose event is still public (rows with no recorded lifecycle fall back to the
 current event state); delete rows carry a tombstone payload only for
@@ -858,8 +860,8 @@ previously-public events.
 An event first recorded while `draft`/`pending_review` may therefore first appear
 as an `update` (or `delete`) rather than `create`; consumers that need a canonical
 creation record should fetch `GET /api/v1/events/{ulid}`, or use
-`include_snapshot=true`, which carries the full published snapshot on the approval
-`update`. A submission rejected before it was ever public has no public feed rows
+`include_snapshot=true`, which carries the published snapshot projection on the
+approval `update`. A submission rejected before it was ever public has no public feed rows
 at all, and its detail/ICS/HTML/MCP reads return `404` rather than `410`.
 
 **Unpublishing is not a deletion.** Unpublishing (transitioning to `draft`)
@@ -872,22 +874,10 @@ Filtering happens before `ORDER BY sequence_number`, so cursor ordering and
 
 ### Response shape
 
-```json
-{
-  "changes": [
-    {
-      "action": "create",
-      "changed_at": "2026-06-01T20:03:10Z",
-      "sequence_number": 4247,
-      "event_ulid": "01KQABCDEF1234567890ABCDEF",
-      "snapshot": { "@type": "Event", "name": "...", ... }
-    }
-  ],
-  "next_cursor": "c2VxXzQyNDc"
-}
-```
-
-When `include_snapshot=false` (default), fetch the full record with `GET /api/v1/events/{ulid}`.
+The feed envelope includes `cursor`, `changes`, `next_cursor`, and `has_more`.
+The response fields and snapshot projection are documented in
+[API Contract v1 §5](../interop/api-contract-v1.md#5-change-feed).
+Fetch the event detail endpoint for the full resource.
 
 ---
 
@@ -1295,7 +1285,7 @@ def scrape_and_submit(events):
 
 ## See Also
 
-- [SEL Core Profile](../interop/core-profile-v0.1.md) - Detailed JSON-LD specifications
+- [SEL Core Profile](../interop/core-profile-v0.2.md) - Detailed JSON-LD specifications
 - [Security Model](../contributors/security.md) - Authentication and security practices
 - [Development Guide](../contributors/development.md) - For contributors
 - [Schema Design](../contributors/database.md) - Database schema and provenance model

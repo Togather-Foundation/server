@@ -274,7 +274,7 @@ The SEL database schema implements a **three-layer hybrid architecture** designe
 2. **Relational Core Layer (Postgres):** Enables fast queries, time-range filtering, and geospatial operations
 3. **Semantic Export Layer (JSON-LD):** Generated on-demand, cached, serves federation and Artsdata
 
-The schema is based on **schema.org/Event** vocabulary with extensions for provenance, federation, and lifecycle management. All design decisions ensure compliance with the [SEL Interoperability Profile v0.1](./togather_SEL_Interoperability_Profile_v0.1.md).
+The schema is based on **schema.org/Event** vocabulary with extensions for provenance, federation, and lifecycle management. All design decisions ensure compliance with the [SEL Core Interoperability Profile v0.2](./interop/core-profile-v0.2.md).
 
 **For comprehensive schema details, see:** [SEL Schema Design Documentation](./togather_schema_design.md)
 
@@ -538,7 +538,7 @@ The schema will be implemented in phases (see [Schema Design §10](./togather_sc
 ### Links to Detailed Documentation
 
 - **Full Schema DDL:** [togather_schema_design.md](./togather_schema_design.md)
-- **Interoperability Profile:** [togather_SEL_Interoperability_Profile_v0.1.md](./togather_SEL_Interoperability_Profile_v0.1.md)
+- **Interoperability Profile:** [SEL Core Interoperability Profile v0.2](./interop/core-profile-v0.2.md)
 
 The schema design ensures SEL is not just "an event database with JSON output" but **a node in the linked open data web** with stable URIs, explicit provenance, and federation-ready contracts.
 
@@ -804,7 +804,7 @@ In conclusion, SEL’s authentication and RBAC design provides a **secure gate**
 
  7.1 Security Hardening
 
-SEL implements defense-in-depth security measures to protect against common attack vectors while maintaining operational simplicity. Security hardening was informed by a comprehensive code review (see `CODE_REVIEW.md`) that identified and prioritized vulnerabilities across the codebase.
+SEL implements defense-in-depth security measures to protect against common attack vectors while maintaining operational simplicity. A security review identified and prioritized vulnerabilities across the codebase.
 
 **SQL Injection Protection:**
 
@@ -890,9 +890,9 @@ HTTP_MAX_HEADER_BYTES=1048576  # 1 MB header limit
 
 **Security Review and Testing:**
 
-- **Code Review:** Comprehensive security review documented in `CODE_REVIEW.md` (20 issues categorized P0-P2)
+- **Code Review:** A security review prioritized 20 issues from P0 through P2.
 - **P0 Vulnerabilities:** All critical (P0) issues resolved in v0.1.2
-- **Integration Tests:** Security fixes include regression tests (e.g., SQL injection attempt tests in `events_repository_escape_test.go`)
+- **Integration Tests:** [Event search regression tests](../internal/storage/postgres/events_repository_search_test.go) exercise quotes and SQL punctuation in query terms.
 - **Ongoing Monitoring:** Security is tracked through the kanban board for transparency and prioritization
 
 **Threat Model Summary:**
@@ -901,7 +901,7 @@ SEL's security design addresses these primary threat vectors:
 
 | Threat | Mitigation | Status |
 |--------|-----------|--------|
-| SQL Injection | Pattern escaping + SQLc parameterization | ✅ Implemented |
+| SQL Injection | Bound parameters in SQLc and dynamic queries. Event search passes the bound value to `plainto_tsquery`. | ✅ Implemented |
 | DoS (Rate-based) | Role-based rate limiting | ✅ Implemented |
 | DoS (Slowloris) | HTTP timeouts + header size limits | ✅ Implemented |
 | Weak JWT Secrets | Startup validation (32+ chars) | ✅ Implemented |
@@ -925,7 +925,7 @@ SEL's security design addresses these primary threat vectors:
 - `server-brb` (P2): Implement idempotency key expiration to limit cache growth
 - Security audit: Third-party penetration testing before public production deployment
 
-For complete security findings and prioritization, see `CODE_REVIEW.md` in the repository root.
+See the [contributor security model](contributors/security.md) for current controls and audit history.
 
 ## 8. Deployment Strategy (Docker, Configuration, Healthchecks)
 

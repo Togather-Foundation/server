@@ -35,10 +35,9 @@ func (h *FeedsHandler) ListChanges(w http.ResponseWriter, r *http.Request) {
 	// Parse query parameters
 	query := r.URL.Query()
 
-	// Support both 'since' (per Interop Profile) and 'after' (legacy) for cursor/timestamp parameter.
+	// Support both 'since' (per API Contract v1 §5.6) and 'after' (legacy) for cursor/timestamp parameter.
 	// 'since' can be either an opaque cursor (e.g. "c2VxXzIwMA") or an ISO 8601 timestamp
-	// (e.g. "2026-06-01T20:00:00Z"). Cursors take precedence; if the value parses as a
-	// timestamp it is used as a time filter instead.
+	// (e.g. "2026-06-01T20:00:00Z"). A valid timestamp is used as a time filter.
 	sinceRaw := query.Get("since")
 	if sinceRaw == "" {
 		sinceRaw = query.Get("after") // Fallback to 'after' for backward compatibility
@@ -90,11 +89,12 @@ func (h *FeedsHandler) ListChanges(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Format response per Interop Profile §4.3
+	// Format response per API Contract v1 §5.1.
 	response := map[string]any{
 		"cursor":      result.Cursor,
 		"changes":     result.Changes,
 		"next_cursor": result.NextCursor,
+		"has_more":    result.HasMore,
 	}
 
 	writeJSON(w, http.StatusOK, response, contentTypeFromRequest(r))

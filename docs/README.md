@@ -97,7 +97,7 @@ fetch('https://sel.togather.events/api/v1/events', {
 **Start here:** [interop/README.md](interop/README.md)
 
 **Quick links:**
-- [Core Profile v0.1](interop/core-profile-v0.1.md) - URI scheme, JSON-LD, validation
+- [Core Profile v0.2](interop/core-profile-v0.2.md) - URI scheme, JSON-LD, validation
 - [API Contract v1](interop/api-contract-v1.md) - HTTP API specification
 - [Federation Protocol v1](interop/federation-v1.md) - Change feeds, sync protocol
 - [Knowledge Graphs](interop/knowledge-graphs.md) - Multi-graph reconciliation
@@ -127,7 +127,7 @@ These resources are useful for everyone:
 5. Or use the built-in scraper: [Scraper Guide](integration/scraper.md) with `/configure-source` for AI-assisted config generation
 
 ### SEL Node Implementer
-1. Read [Core Profile](interop/core-profile-v0.1.md) for requirements
+1. Read [Core Profile](interop/core-profile-v0.2.md) for requirements
 2. Validate against [SHACL shapes](interop/schemas/)
 3. Implement [API Contract](interop/api-contract-v1.md)
 4. Enable [Federation](interop/federation-v1.md) for network participation
@@ -162,7 +162,7 @@ These resources are useful for everyone:
 | **Contributors** | Testing | Living | 2026-01-27 |
 | **Design** | Design Directory README | Living | 2026-02-19 |
 | **Operations** | Operations Directory README | Living | 2026-02-19 |
-| **Interop** | Core Profile v0.1 | Draft | 2026-01-27 |
+| **Interop** | Core Profile v0.2 | Draft | 2026-12-02 |
 | **Interop** | API Contract v1 | Draft | 2026-01-27 |
 | **Interop** | Federation v1 | Implemented | 2026-01-26 |
 | **Interop** | Knowledge Graphs | Draft | 2026-01-23 |

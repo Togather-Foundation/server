@@ -314,7 +314,7 @@ func TestMyFeature(t *testing.T) {
 
 ## SHACL Validation and Turtle Serialization
 
-The SEL backend validates JSON-LD data against SHACL shapes to ensure conformance with the [SEL Core Profile](../interop/core-profile-v0.1.md).
+The SEL backend validates JSON-LD data against SHACL shapes to ensure conformance with the [SEL Core Profile](../interop/core-profile-v0.2.md).
 
 **⚠️ WARNING: SHACL validation spawns Python processes (~150-200ms overhead per event). Use ONLY in development/CI, NOT in production.**
 

@@ -461,7 +461,7 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Populate subEvent array for all occurrences so the admin UI can display
-	// and edit each one (Interop Profile §5.2 — EventSeries serialisation).
+	// and edit each one (Core Profile §2.2.3 — EventSeries serialisation).
 	// Populated even for single-occurrence events so the admin detail page has
 	// a consistent source of truth (it reads subEvent, not startDate).
 	if len(item.Occurrences) > 0 {

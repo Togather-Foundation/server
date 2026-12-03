@@ -1526,8 +1526,8 @@ paths:
       operationId: getChangeFeed
       summary: Get change feed
       description: |
-        Ordered stream of changes for federation sync. Returns events in 
-        sequence order with action type and snapshot.
+        Ordered stream of changes for federation sync. Changes include an action
+        and can carry a snapshot when requested.
 
         This is the unconditional public feed. `draft` and `pending_review`
         changes are omitted entirely. A delete row is exposed only if
@@ -1538,7 +1538,7 @@ paths:
         the event is republished later. Legacy / imported rows whose
         first_published_at is NULL fail closed, so no delete row is exposed.
         A deleted event's `create`/`update` rows are omitted, but its `delete` row
-        is retained so consumers observe tombstones (Interop Profile §4.3).
+        is retained so consumers observe tombstones (Core Profile v0.2 §4.3).
         Snapshots are only attached to create/update rows that were recorded while
         the event was publicly visible and whose event is still public (rows with
         no recorded lifecycle fall back to the current event state); delete rows
@@ -1550,20 +1550,19 @@ paths:
         withdrawal.
 
         Cursor/sequence ordering is preserved:
-        filtering happens in SQL before `ORDER BY sequence_number`, and
-        `next_cursor` walks only the rows that were returned.
+        filtering happens in SQL before `ORDER BY sequence_number`.
+        Continue with `next_cursor` while `has_more` is true. The final page
+        returns `has_more: false` and an empty `next_cursor`.
       tags: [Feeds]
       security: []
       parameters:
         - name: since
           in: query
           description: |
-            Pagination cursor from a previous response (e.g. `c2VxXzIwMA`), **or** an ISO 8601
-            timestamp (e.g. `2026-06-01T20:00:00Z`) to return only changes ingested after that
-            time. Cursor takes precedence when both interpretations are valid. Curator agents
-            should store `next_cursor` from each response and pass it here on the next poll for
-            efficient sequence-based pagination; on the first call an ISO timestamp can be used
-            to bootstrap from a known point in time.
+            Supply an opaque cursor from a previous response or an RFC 3339
+            timestamp to return changes at or after that time. A valid timestamp
+            is interpreted as a time filter. Pass a nonempty `next_cursor` to
+            continue a paginated walk.
           schema:
             type: string
         - name: after
@@ -1581,7 +1580,7 @@ paths:
         - name: include_snapshot
           in: query
           description: |
-            When `true`, each change embeds the full JSON-LD event snapshot.
+            When `true`, each change may include a JSON-LD event projection or a tombstone.
             Snapshots preserve `sel:synthetic: true` for generated events and
             omit the marker for ordinary events.
             Snapshots are only attached to create/update rows that were recorded
@@ -1603,6 +1602,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChangeFeedResponse'
+            application/ld+json:
+              schema:
+                $ref: '#/components/schemas/ChangeFeedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
 
   /api/v1/admin/review-queue:
     get:
@@ -6618,41 +6622,93 @@ components:
           description: Parameter alias warnings. See EventListResponse.warnings for details.
 
     ChangeFeedResponse:
-      description: Federation change feed containing sequential updates for event synchronization
+      description: Federation change feed containing sequential updates for event synchronization.
       type: object
-      required: [cursor, changes]
+      required: [cursor, changes, next_cursor, has_more]
       properties:
         cursor:
           type: string
-          description: Current cursor position
+          description: Opaque cursor for the starting sequence position of this page.
         changes:
           type: array
           items:
             $ref: '#/components/schemas/ChangeEntry'
         next_cursor:
           type: string
-          description: Cursor for next page
+          description: Opaque cursor for the next page. Empty on the final page.
+        has_more:
+          type: boolean
+          description: Whether another page is available for the same filters.
 
     ChangeEntry:
-      description: Single change record in the federation feed with action type and snapshot
+      description: A change to an event in the federation feed.
       type: object
-      required: [action, uri, changed_at]
+      required:
+        - id
+        - event_id
+        - event_ulid
+        - action
+        - changed_at
+        - sequence_number
+        - license_url
+        - license_status
+        - source_timestamp
+        - received_timestamp
       properties:
+        id:
+          type: string
+          format: uuid
+          description: Stable identifier of the change row.
+        event_id:
+          type: string
+          format: uuid
+          description: Internal identifier of the event.
+        event_ulid:
+          type: string
+          description: Event ULID used to construct the event URI on this node.
         action:
           type: string
           enum: [create, update, delete]
-        uri:
-          type: string
-          format: uri
         changed_at:
           type: string
           format: date-time
+          description: When the change was recorded.
+        sequence_number:
+          type: integer
+          format: int64
+          description: Increasing per-node sequence number used to order changes.
         changed_fields:
-          type: array
-          items:
-            type: string
+          description: |
+            Advisory change metadata. Creates carry an empty object, updates
+            carry an array of field names, and deletes carry tombstone metadata.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: array
+              items:
+                type: string
         snapshot:
-          $ref: '#/components/schemas/Event'
+          type: object
+          additionalProperties: true
+          description: JSON-LD event projection or tombstone, when requested and available.
+        federation_uri:
+          type: string
+          format: uri
+          description: Origin URI for an event minted on another node.
+        license_url:
+          type: string
+          description: Event license URL. May be empty.
+        license_status:
+          type: string
+          description: Event license status. May be empty.
+        source_timestamp:
+          type: string
+          format: date-time
+          description: Latest source retrieval timestamp, or the zero time when unknown.
+        received_timestamp:
+          type: string
+          format: date-time
+          description: Creation timestamp of the event row on this node.
 
     ApiKeyInfo:
       description: API key metadata (without secret), as returned by GET /api/v1/admin/api-keys.
