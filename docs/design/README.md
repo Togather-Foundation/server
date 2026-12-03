@@ -8,6 +8,7 @@ Feature design docs and UI specifications for the Togather SEL server.
 - **[duplicate-detection.md](duplicate-detection.md)** - Unified duplicate detection and review workflow design
 - **[duplicate-review-scenarios.md](duplicate-review-scenarios.md)** - Comprehensive scenario coverage for the duplicate detection and review workflow
 - **[review-queue-ui.md](review-queue-ui.md)** - UI design for the duplicate review queue interface
+- **[source-ingest-policy.md](source-ingest-policy.md)** - Per-source ingest horizon, scrape-run gate and series-preserving ingest (Status: Draft, not yet implemented)
 
 ## Related Documentation
 

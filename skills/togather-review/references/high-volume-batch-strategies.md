@@ -19,12 +19,19 @@ Combine with `--warning` for narrower targeting on mixed sources:
   --action approve --server ... --key ...
 ```
 
-Use `--limit` to cap a batch:
+Use `--limit` only to deliberately process an early subset, and know what it caps:
 
 ```bash
 ./server review batch --source "14a37f6d-..." --action approve --limit 50 \
   --server ... --key ...
 ```
+
+`--limit` caps the **fetch**, not just the action: the CLI fetches that many
+queue rows and filters client-side. On a queue larger than the limit, a source
+whose items sort past the fetch window silently matches nothing ("No matching
+items found"). The default fetch is `REVIEW_BATCH_MAX_FETCH` (1000). For a
+backlog, omit `--limit` or raise that env var; repeating a small `--limit`
+command cannot reach items beyond page one.
 
 **Recurring floods:** if a confirmed-legitimate source produces the same benign
 warning on nearly every event every run (libraries, universities, comedy clubs),
