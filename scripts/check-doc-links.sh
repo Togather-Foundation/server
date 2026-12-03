@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# check-doc-links.sh — Verify Markdown file links in docs, skills, roles, and README.
+# check-doc-links.sh — Verify Markdown file links in docs, skills, and agent instructions.
 #
 # Checks relative links and this repository’s GitHub main blob/tree links.
-# External URLs and anchor fragments are skipped.
+# External URLs, site-relative URLs, and anchor fragments are skipped.
 # Skips content inside fenced code blocks (``` or ~~~).
 # Run from the repo root:
 #   scripts/check-doc-links.sh
@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [[ $# -gt 0 ]]; then
     SEARCH_PATHS=("$1")
 else
-    SEARCH_PATHS=("$ROOT/docs" "$ROOT/skills" "$ROOT/agents" "$ROOT/README.md")
+    SEARCH_PATHS=("$ROOT/docs" "$ROOT/skills" "$ROOT/agents" "$ROOT/README.md" "$ROOT/AGENTS.md")
 fi
 ERRORS=0
 FILES_CHECKED=0

@@ -9,6 +9,8 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{scripts,docs,skills/example,agents,web/api-docs}
 cp "$root"/scripts/check-doc-{links,params}.sh "$fixture/scripts/"
 touch "$fixture/README.md"
+printf '%s\n' '# Reviewer' > "$fixture/agents/reviewer.md"
+printf '%s\n' '[Reviewer](agents/reviewer.md)' > "$fixture/AGENTS.md"
 printf '%s\n' '# Runbook' > "$fixture/docs/runbook.md"
 cat > "$fixture/skills/example/SKILL.md" <<'DOC'
 [Runbook](../../docs/runbook.md)
@@ -38,6 +40,8 @@ printf '%s\n' '[Missing local](missing.md)' \
     >> "$fixture/skills/example/SKILL.md"
 expect_failure check-doc-links.sh 'BROKEN  missing.md'
 expect_failure check-doc-links.sh 'BROKEN  https://github.com/Togather-Foundation/server/blob/main/docs/deleted.md'
+printf '%s\n' '[Missing reviewer](agents/missing-reviewer.md)' >> "$fixture/AGENTS.md"
+expect_failure check-doc-links.sh 'BROKEN  agents/missing-reviewer.md'
 
 printf '%s\n' '/api/v1/events?badMarkdownParam=1' > "$fixture/web/api-docs/quickstart.md"
 printf '%s\n' '/api/v1/events?badHTMLParam=1' > "$fixture/web/api-docs/quickstart.html"
