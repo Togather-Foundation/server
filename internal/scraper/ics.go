@@ -117,11 +117,31 @@ func (e *ICSExtractor) Extract(ctx context.Context, cfg SourceConfig, icsConfig 
 	}
 
 	// 4. Map parsed events to EventInputs.
+	for i := range cal.Events {
+		event := &cal.Events[i]
+		event.Summary = protectUnknownEntities(event.Summary)
+		event.Description = protectUnknownEntities(event.Description)
+	}
 	results, mapWarnings, err := ical.MapToEventInputs(ctx, cal, opts)
 	if err != nil {
 		return nil, append(allWarnings, mapWarnings...), fmt.Errorf("ics map: %w", err)
 	}
 	allWarnings = append(allWarnings, mapWarnings...)
+
+	// The mapper strips tags and escapes the surviving text for HTML.
+	// Restore plain text without interpreting any entity literals it escaped.
+	for i := range results {
+		event := &results[i]
+		event.Name = decodeEventText(event.Name)
+		event.Description = decodeEventText(event.Description)
+		if event.Recurrence != nil {
+			// Expanded occurrences share their mapper recurrence. Copy before
+			// decoding so a literal entity never gets decoded by a second row.
+			recurrence := *event.Recurrence
+			recurrence.SeriesName = decodeEventText(recurrence.SeriesName)
+			event.Recurrence = &recurrence
+		}
+	}
 
 	return results, allWarnings, nil
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -543,7 +544,7 @@ func normalizeRawEvents(rawEvents []RawEvent, source SourceConfig, limit int, lo
 		var key string
 		if raw.URL != "" {
 			// URL present — group by URL+Name (multi-occurrence detection).
-			key = fmt.Sprintf("%s|||%s", raw.URL, raw.Name)
+			key = fmt.Sprintf("%s|||%s", raw.URL, raw.sourceIdentityName())
 		} else {
 			// No URL — cannot reliably group; treat each as its own event
 			// to avoid merging unrelated events that happen to share a name.
@@ -1265,7 +1266,9 @@ func (s *Scraper) runWithTracking(
 		return *result
 	}
 
-	ingestResult, err := s.submitEvents(ctx, validEvents, result.DryRun)
+	preserveEventText := source.ExtractionMethod == "ics" ||
+		(result.Tier < 3 && source.ExtractionMethod != ExtractionMethodBiblioCommonsRSS)
+	ingestResult, err := s.submitEvents(ctx, validEvents, result.DryRun, preserveEventText)
 	if err != nil {
 		result.Error = err
 		s.updateRunFailed(ctx, runID, err)
@@ -1529,9 +1532,16 @@ func groupJSONLDEvents(rawEvents []json.RawMessage, source SourceConfig, limit i
 
 // submitEvents calls either SubmitBatch or SubmitBatchDryRun depending on
 // the dryRun flag.
-func (s *Scraper) submitEvents(ctx context.Context, evts []events.EventInput, dryRun bool) (IngestResult, error) {
+func (s *Scraper) submitEvents(ctx context.Context, evts []events.EventInput, dryRun, preserveEventText bool) (IngestResult, error) {
 	if dryRun {
 		return s.ingest.SubmitBatchDryRun(ctx, evts)
+	}
+	if preserveEventText {
+		evts = slices.Clone(evts)
+		for i := range evts {
+			evts[i].Name = escapeLiteralEntitiesForIngest(evts[i].Name)
+			evts[i].Description = escapeLiteralEntitiesForIngest(evts[i].Description)
+		}
 	}
 	return s.ingest.SubmitBatch(ctx, evts)
 }

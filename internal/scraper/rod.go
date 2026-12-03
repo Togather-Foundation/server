@@ -610,6 +610,11 @@ func (e *RodExtractor) parseInterceptedBody(body string, ic *InterceptConfig, so
 		// Reuse the REST field-mapping helper (same package); pass nil urlTmpl
 		// since intercept does not support URL templates.
 		ev := mapRESTItemToRawEvent(m, resolver, nil, e.logger)
+		if name := decodeEventText(ev.Name); name != ev.Name {
+			ev.originalName = ev.Name
+			ev.Name = name
+		}
+		ev.Description = decodeEventText(ev.Description)
 		events = append(events, ev)
 	}
 

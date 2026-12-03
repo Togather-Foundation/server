@@ -40,7 +40,7 @@ func NormalizeJSONLDEvent(raw json.RawMessage, source SourceConfig) (events.Even
 		return events.EventInput{}, fmt.Errorf("unmarshal raw event: %w", err)
 	}
 
-	name := extractStringValue(re.Name)
+	name := decodeEventText(extractStringValue(re.Name))
 	if name == "" {
 		return events.EventInput{}, fmt.Errorf("event has no name")
 	}
@@ -80,7 +80,7 @@ func NormalizeJSONLDEvent(raw json.RawMessage, source SourceConfig) (events.Even
 	evt := events.EventInput{
 		Type:                          eventType,
 		Name:                          name,
-		Description:                   extractStringValue(re.Description),
+		Description:                   decodeEventText(extractStringValue(re.Description)),
 		StartDate:                     startDate,
 		EndDate:                       endDate,
 		DoorTime:                      parseDate(re.DoorTime),
@@ -208,7 +208,7 @@ func occurrencesFromRawMessages(raws []json.RawMessage) []events.OccurrenceInput
 	return occs
 }
 
-// RawEvent holds extracted text fields from Tier 1 CSS selector scraping.
+// RawEvent holds extracted fields, including plain text from HTML selectors.
 type RawEvent struct {
 	Name        string
 	StartDate   string
@@ -224,6 +224,16 @@ type RawEvent struct {
 	// YearWasInferred is set by the date normalizer when the source date
 	// lacks an explicit year and inferYear() was used.
 	YearWasInferred bool
+	// originalName preserves grouping and fallback source identity for
+	// names decoded from a headless JSON response.
+	originalName string
+}
+
+func (raw RawEvent) sourceIdentityName() string {
+	if raw.originalName != "" {
+		return raw.originalName
+	}
+	return raw.Name
 }
 
 // NormalizeRawEvent converts a CSS-extracted RawEvent to EventInput.
@@ -430,7 +440,7 @@ func eventIDFromRaw(raw RawEvent, source SourceConfig) string {
 		return raw.URL
 	}
 	// Generate deterministic ID from available fields when URL is missing.
-	h := fmt.Sprintf("%s|%s|%s", raw.Name, raw.StartDate, source.Name)
+	h := fmt.Sprintf("%s|%s|%s", raw.sourceIdentityName(), raw.StartDate, source.Name)
 	sum := 0
 	for _, c := range h {
 		sum = sum*31 + int(c)
