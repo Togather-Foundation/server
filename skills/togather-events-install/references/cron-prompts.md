@@ -1,23 +1,27 @@
 <!-- AGENT:NAV
 purpose:~togather;daily;hermes;json;digest;event;events;jsonl
 lines:54
+nav[3]{s,n,name,about}:
+10,49,#Curation cron prompts,
+19,23,##Daily curation,
+42,17,##Weekly digest,
 -->
 
 # Curation cron prompts
 
 Create two Hermes cron jobs with the chosen delivery target. Use the
 terminal and file toolsets, adding web and `togather-events-search` if
-available for event details. Substitute the node URL and city when saving
+available for event details. Substitute the node URL when saving
 the daily prompt. For an authenticated node, include the explicitly
 configured key variable in the poll command and leave its expansion to
 the runtime shell.
 
 ## Daily curation
 
-**Job:** Togather Daily Curation  
-**Default schedule:** `0 8 * * *`
+- Job name is Togather Daily Curation.
+- Default schedule is `0 8 * * *`
 
-> Run `python3 ~/.hermes/scripts/togather-poll.py --server "$SERVER" --city "$CITY"`.
+> Run `python3 ~/.hermes/scripts/togather-poll.py --server "$SERVER"`.
 > If it fails, report the polling error and stop. If `new_events` is zero,
 > return `[SILENT]`.
 >
@@ -37,8 +41,8 @@ the runtime shell.
 
 ## Weekly digest
 
-**Job:** Togather Weekly Digest  
-**Default schedule:** `30 9 * * 1`
+- Job name is Togather Weekly Digest.
+- Default schedule is `30 9 * * 1`
 
 > Read `~/.hermes/togather/daily_curated.jsonl` and the event profile. Return
 > `[SILENT]` if there are no picks. Skip ULIDs in

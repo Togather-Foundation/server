@@ -19,8 +19,8 @@ lines:49
 
 Requires Hermes cron, terminal and file tools, Python 3.9+, and a Togather node.
 
-1. Confirm the node URL, configured city, and delivery destination. Use the
-   operator's node URL. Poll the public change feed anonymously. If the
+1. Confirm the node URL, configured city, and delivery destination. Record the
+   city in the curation profile. Poll the public change feed anonymously. If the
    operator requires a key, add `--api-key "$TOGATHER_API_KEY"` to the
    commands for that node, with the key supplied at runtime.
 2. Copy the poller from this skill and test it. A zero event count is valid.
@@ -30,7 +30,7 @@ Requires Hermes cron, terminal and file tools, Python 3.9+, and a Togather node.
    ```bash
    mkdir -p ~/.hermes/scripts ~/.hermes/togather
    cp "$SKILL_DIR/scripts/togather-poll.py" ~/.hermes/scripts/
-   python3 ~/.hermes/scripts/togather-poll.py --server "$SERVER" --city "$CITY"
+   python3 ~/.hermes/scripts/togather-poll.py --server "$SERVER"
    ```
 
 3. Create `~/.hermes/togather/event-profile.md` from the bundled
