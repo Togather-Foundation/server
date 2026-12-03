@@ -4,7 +4,9 @@
 **Version:** 1.0-DRAFT  
 **Authors:** SEL Architecture Working Group (Ryan Kelln, Gemini 3 Pro, Claude Opus 4.5, OpenAI ChatGPT 5.2)
 
-**Note:** Split from togather_SEL_Interoperability_Profile_v0.1.md for clarity
+**Note:** Split from the SEL interoperability profile for clarity. The profile is now
+[core-profile-v0.2.md](./core-profile-v0.2.md); this document owns the wire format and
+the profile owns the normative semantics.
 
 ---
 
@@ -13,10 +15,10 @@
 This document defines the **HTTP API contract** for Shared Events Library (SEL) nodes. It specifies:
 - Public read API endpoints and response formats
 - Export formats and bulk data access
-- Change feed semantics for synchronization
+- Change feed wire format for synchronization
 - Reconciliation API contracts for knowledge graph integration
 
-For core data models, URI schemes, and provenance rules, see [core-profile-v0.1.md](./core-profile-v0.1.md).
+For core data models, URI schemes, and provenance rules, see [core-profile-v0.2.md](./core-profile-v0.2.md).
 
 For federation sync protocols, see [federation-v1.md](./federation-v1.md).
 
@@ -50,10 +52,14 @@ Write/ingestion endpoints are **implementation-specific** and out of scope for t
 {
   "items": [
     {
+      "@context": "https://togather.foundation/contexts/sel/v0.1.jsonld",
       "@id": "https://toronto.togather.foundation/events/01J...",
       "@type": "Event",
       "name": "Jazz Night",
-      "startDate": "2025-07-15T19:00:00-04:00",
+      "description": "An evening of standards and originals.",
+      "url": "https://example.org/jazz-night",
+      "startDate": "2026-12-02T19:00:00-05:00",
+      "endDate": "2026-12-02T22:00:00-05:00",
       "location": {
         "@type": "Place",
         "@id": "https://toronto.togather.foundation/places/01J9...",
@@ -61,12 +67,38 @@ Write/ingestion endpoints are **implementation-specific** and out of scope for t
       }
     }
   ],
-  "next_cursor": "seq_1048602"
+  "next_cursor": "c2VxXzEwNDg2MDI",
+  "timeZone": "America/Toronto"
 }
 ```
 
 List responses use `items` (not `itemListElement`) as the JSON key for backward compatibility.
-Each item is a typed schema.org object (Event, Place, or Organization) with `@type` and `@id`.
+`next_cursor` is always present as a string and is empty on the final page.
+`timeZone`, when present, is the node's IANA zone, stated **once per result set** rather
+than repeated per item. `total` appears only for filtered queries that compute it, and
+`warnings` only when query-parameter parsing produced aliases or corrections.
+
+Each item is an `EventSummary` — a **summary projection**, not the detail document.
+Populated properties, each omitted when empty:
+
+| Property | Notes |
+|----------|-------|
+| `@context` | Per item by default. Pass `?context=document` to hoist it to the envelope and shrink the payload for fixed-budget clients. |
+| `@id`, `@type`, `name` | Always present. |
+| `description` | Present when the event has one. |
+| `url` | The event's public URL, when distinct from its `@id`. |
+| `keywords` | Present when the event has keywords. |
+| `startDate`, `endDate`, `allDay` | From the **first** occurrence. `allDay` appears only when true. |
+| `eventSchedule` | Series events only; carries the recurrence window. |
+| `location` | Embedded Place or VirtualLocation, when resolvable. |
+| `sel:synthetic` | Present only on synthetic events. |
+
+**Not present in a list item:** `subEvent`, `organizer`, `offers`, `sameAs`,
+`license`, occurrence-level `doorTime`. A consumer that needs any of those must fetch
+`GET /api/v1/events/{ulid}`.
+
+**Dates in a list are rendered in the node's local offset** (`...-05:00`), not UTC.
+This differs from the change feed; see [§5.5](#55-snapshot-projection).
 
 **Pagination Defaults:**
 - Default `limit`: 50
@@ -251,98 +283,210 @@ curl https://toronto.togather.foundation/datasets/events-2025-07-15.jsonld.gz | 
 
 ## 5. Change Feed
 
-**Endpoint:** `GET /api/v1/feeds/changes?since={cursor}&limit={n}`
+**Endpoint:** `GET /api/v1/feeds/changes?since={cursor|timestamp}&limit={n}&action={action}&include_snapshot={bool}`
 
-Returns ordered list of change envelopes for synchronization and incremental updates.
+Returns an ordered list of change entries for synchronization and incremental updates.
+This section is the authoritative description of the **wire format**. The behavioural
+requirements that make the feed usable — total ordering, opaque cursors, deletes
+represented — are stated in
+[Core Profile §4.3](./core-profile-v0.2.md#43-change-feed-semantics).
 
-### 5.1 Response Structure
+### 5.1 Response Envelope
 
 ```json
 {
   "cursor": "c2VxXzEwNDg1NzY",
-  "changes": [
-    {
-      "action": "create",
-      "uri": "https://toronto.togather.foundation/events/01HYX3...",
-      "changed_at": "2025-07-10T12:00:00Z",
-      "snapshot": { "@id": "...", "@type": "Event", ... }
-    },
-    {
-      "action": "update",
-      "uri": "https://toronto.togather.foundation/events/01HYX4...",
-      "changed_at": "2025-07-10T12:05:00Z",
-      "changed_fields": ["/name", "/startDate"],
-      "snapshot": { ... }
-    },
-    {
-      "action": "delete",
-      "uri": "https://toronto.togather.foundation/events/01HYX5...",
-      "changed_at": "2025-07-10T12:10:00Z",
-      "tombstone": { "@id": "...", "sel:deletedAt": "..." }
-    }
-  ],
-  "next_cursor": "c2VxXzEwNDg2MDI"
+  "changes": [],
+  "next_cursor": "c2VxXzEwNDg2MDI",
+  "has_more": true
 }
 ```
 
-### 5.2 Cursor Rules
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `cursor` | String | MUST | The position this page **started from**. Echoes the request cursor; `""`-derived cursor when `since` was a timestamp or absent. |
+| `changes` | Array | MUST | Change entries, ordered by `sequence_number` ascending. May be empty. |
+| `next_cursor` | String | OPTIONAL | The position to resume from, computed from the last returned entry. **Omitted on the final page.** |
+| `has_more` | Boolean | MUST | `true` iff another page exists. Equals the presence of `next_cursor`; carried so a client does not have to infer it from a missing field. |
 
-- Cursor MUST be opaque (implementations SHOULD use base64url encoding per RFC 4648 §5)
-- Cursor MUST be stable (same logical position = same cursor value)
-- Ordering MUST be deterministic using a **per-node monotonic sequence** (append-only bigint)
-- Delete MUST be represented even if tombstone-only
-- Clients MUST treat cursors as opaque strings (never parse or construct manually)
+A client should persist `next_cursor` when present and re-request with it. Absence of
+`next_cursor` means the client is caught up.
 
-### 5.3 Change Entry Contract (MVP)
+### 5.2 Change Entry
 
-| Field | Required | Description |
-|-------|----------|-------------|
-| `action` | MUST | One of: `create`, `update`, `delete` |
-| `uri` | MUST | Entity URI |
-| `changed_at` | MUST | RFC3339 timestamp |
-| `snapshot` | MUST (for create/update) | Full entity representation |
-| `tombstone` | MUST (for delete) | Minimal tombstone with `sel:deletedAt` |
-| `changed_fields` | OPTIONAL | Array of JSON Pointers for updated fields |
+Every entry carries these fields. There is no `uri` field and no `tombstone` field;
+both appeared in earlier drafts of this contract and were never implemented.
 
-### 5.4 Optional Enrichment Fields
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | String (UUID) | MUST | Identifier of the **change row**, not of the entity. Stable per change; use it to de-duplicate within a page. |
+| `event_id` | String (UUID) | MUST | The event's internal UUID. Unique per event, never reused. |
+| `event_ulid` | String (ULID) | MUST | The event's ULID. Combined with the node base URL, this is the entity URI: `{base}/events/{event_ulid}`. |
+| `action` | String | MUST | `create`, `update`, or `delete`. |
+| `changed_at` | String (RFC 3339) | MUST | When the change was recorded. For `create` this is the event row's creation time; for `update` the modification time; for `delete` the tombstone time. |
+| `sequence_number` | Integer | MUST | Per-node monotonic sequence. Sole valid ordering key. |
+| `changed_fields` | Object or Array | OPTIONAL | See §5.3. Advisory; type varies by action. |
+| `snapshot` | Object | OPTIONAL | See §5.4 and §5.5. Only present when requested **and** available. |
+| `federation_uri` | String (URI) | OPTIONAL | Origin URI for a federated event. Omitted when the event was minted locally. |
+| `license_url` | String (URI) | MUST | Always present. May be an empty string when the event has no recorded licence. |
+| `license_status` | String | MUST | Always present. One of `cc0`, `cc-by`, `proprietary`, `unknown`, or empty. |
+| `source_timestamp` | String (RFC 3339) | OPTIONAL | Latest `retrieved_at` across the event's sources. Emitted as `0001-01-01T00:00:00Z` when the event has no source rows — treat any year < 1900 as "unknown". |
+| `received_timestamp` | String (RFC 3339) | MUST | The **event row's** `created_at`, not the time this change was received. See §5.7. |
 
-Implementations MAY include additional metadata fields:
+Consumers MUST ignore unknown fields per JSON-LD extensibility.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `license_url` | URI | License for this entity |
-| `license_status` | String | One of: `cc0`, `cc-by`, `proprietary`, `unknown` |
-| `source_timestamp` | RFC3339 | When source published the data |
-| `received_timestamp` | RFC3339 | When node received the data |
-| `federation_uri` | URI | Originating node for multi-hop federation |
-| `sequence_number` | Integer | Explicit sequence (if not in cursor) |
+### 5.3 `changed_fields` by action
 
-Consumers MUST gracefully ignore unknown fields per JSON-LD extensibility.
+The field is advisory and its representation is not uniform. Do not feed it to a JSON
+Patch implementation.
 
-### 5.5 Usage Example
+| Action | Value | Example |
+|--------|-------|---------|
+| `create` | Empty JSON **object** | `{}` |
+| `update` | JSON **array** of bare field names, snake_case, no leading slash | `["name","description"]` |
+| `delete` | Absent | — |
 
-**Initial Fetch:**
-```bash
-curl https://toronto.togather.foundation/api/v1/feeds/changes?limit=100
-```
+Only `name`, `description`, `lifecycle_state`, and `event_status` are tracked. A
+change to any other column produces an empty array on update. Nested changes are not
+addressable: there are no path segments.
 
-**Response:**
+To compute an exact diff, compare the two snapshots (`@id` plus the fields you care
+about). To detect "anything changed", use `changed_at` or `sequence_number`.
+
+### 5.4 `snapshot` by action
+
+`snapshot` is **opt-in**. It is returned only when the request sets
+`include_snapshot=true` (see §5.6) and the node has a snapshot recorded for that entry.
+
+| Action | `snapshot` contents when present |
+|--------|----------------------------------|
+| `create`, `update` | A JSON-LD `Event` object. See §5.5 for which properties are populated. |
+| `delete` | A JSON-LD **tombstone** object — not the final event state. |
+
+The delete tombstone has this shape:
+
 ```json
 {
-  "cursor": "c2VxXzEwMDA",
-  "changes": [...],
-  "next_cursor": "c2VxXzEwMTA"
+  "@context": "https://schema.org",
+  "@type": "Event",
+  "@id": "https://toronto.togather.foundation/events/01HYX5...",
+  "name": "Jazz Night",
+  "eventStatus": "https://schema.org/EventCancelled",
+  "sel:tombstone": true,
+  "sel:deletedAt": "2026-12-02T12:10:00-05:00",
+  "sel:deletionReason": "duplicate_merged",
+  "sel:supersededBy": "https://toronto.togather.foundation/events/01HYX4..."
 }
 ```
 
-**Continue from last cursor:**
+`sel:supersededBy` is present only when the deletion was a merge into another event.
+`sel:synthetic` is added as `true` when the deleted event was synthetic.
+
+A consumer that wants to handle deletes **does not need** the snapshot: `action` plus
+`event_ulid` is sufficient to identify and retire the entity. A consumer that wants the
+reason must request snapshots.
+
+### 5.5 Snapshot projection
+
+A snapshot is a **reduced projection** of the event, not the document returned by
+`GET /api/v1/events/{ulid}`. The following properties are populated when data exists:
+
+`@context`, `@type`, `@id`, `name`, `description`, `license`, `image`, `url`,
+`eventStatus`, `eventAttendanceMode`, `keywords`, `inLanguage`, `isAccessibleForFree`,
+`lifecycleState`, `eventDomain`, `sel:synthetic`, `startDate`, `endDate`, `location`.
+
+Notably **absent**:
+
+- `subEvent` — occurrence-level detail exists only on the detail endpoint.
+- `organizer`, `offers`, `sameAs`, `eventSchedule` — never populated in a snapshot.
+- Occurrence-level `doorTime`, `allDay`, per-occurrence `location` overrides.
+
+**Dates in a snapshot are UTC** (`...Z`). Dates on the detail endpoint are rendered in
+the node's local offset (`...-05:00`). Both are valid RFC 3339; a client that compares
+or orders them MUST parse them, not compare strings.
+
+### 5.6 Query parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `since` | String | none | Opaque cursor **or** RFC 3339 timestamp. A value that parses as a timestamp is applied as a `changed_at >= since` filter; anything else is decoded as a cursor. Cursors win when both are possible. |
+| `after` | String | none | Legacy alias for `since`, read only when `since` is absent. Prefer `since`. |
+| `limit` | Integer | 50 | Page size, 1–200. A value above 200 is a `400`. |
+| `action` | String | none | Filter to `create`, `update`, or `delete`. Any other value is a `400`. |
+| `include_snapshot` | Boolean | **false** | Attach `snapshot` to entries where one is available. The string `true` enables it; every other value disables it. |
+
+The default of `include_snapshot` is `false`. A client that needs entity bodies MUST
+send `include_snapshot=true` explicitly. This is the single most common cause of a
+"synchronization succeeded but nothing arrived" report.
+
+### 5.7 Cursor rules
+
+- Cursor MUST be opaque (implementations SHOULD use base64url per RFC 4648 §5).
+- Cursor MUST be stable: the same logical position yields the same cursor value.
+- Ordering MUST be deterministic on a per-node monotonic sequence (append-only bigint).
+- Delete MUST be represented even when tombstone-only.
+- Clients MUST treat cursors as opaque strings and MUST NOT parse or construct them.
+- An unparseable cursor is a `400`, not an empty page. Do not silently restart from zero.
+
+### 5.8 Known deviations, tracked
+
+Two properties are known to misbehave and are tracked as defects rather than
+documented as acceptable:
+
+- `received_timestamp` reports the event row's creation time, so for an `update` it can
+  precede `changed_at` substantially. Do not sort a feed by it.
+- `source_timestamp` is emitted as the zero time `0001-01-01T00:00:00Z` when an event has
+  no source rows, because `omitempty` does not suppress a zero `time.Time`.
+
+### 5.9 Usage example
+
+**Initial fetch, bodies requested:**
+
 ```bash
-curl "https://toronto.togather.foundation/api/v1/feeds/changes?since=c2VxXzEwMTA&limit=100"
+curl "https://toronto.togather.foundation/api/v1/feeds/changes?limit=100&include_snapshot=true"
 ```
 
-### 5.6 Federation Sync
+```json
+{
+  "cursor": "",
+  "changes": [
+    {
+      "id": "6f1c2b0e-...",
+      "event_id": "0b7f4a52-...",
+      "event_ulid": "01HYX3KQW7...",
+      "action": "create",
+      "changed_fields": {},
+      "snapshot": {
+        "@context": "https://togather.foundation/contexts/sel/v0.1.jsonld",
+        "@type": "Event",
+        "@id": "https://toronto.togather.foundation/events/01HYX3KQW7...",
+        "name": "Jazz Night",
+        "startDate": "2026-12-02T00:00:00Z",
+        "location": { "@type": "Place", "name": "The Drake Hotel" }
+      },
+      "changed_at": "2026-12-02T09:14:03Z",
+      "sequence_number": 1048576,
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_status": "cc0",
+      "source_timestamp": "2026-12-01T18:02:11Z",
+      "received_timestamp": "2026-12-02T09:14:03Z"
+    }
+  ],
+  "next_cursor": "c2VxXzEwNDg1NzY",
+  "has_more": true
+}
+```
 
-For federation-specific protocols, see [federation-v1.md](./federation-v1.md).
+**Continue from the last cursor:**
+
+```bash
+curl "https://toronto.togather.foundation/api/v1/feeds/changes?since=c2VxXzEwNDg1NzY&limit=100"
+```
+
+### 5.10 Federation sync
+
+For the sync algorithm that consumes this feed, see
+[federation-v1.md](./federation-v1.md).
 
 ---
 
@@ -480,7 +624,7 @@ curl -X POST https://toronto.togather.foundation/api/v1/reconcile/places \
 
 ## 8. Related Documents
 
-- **Core Profile:** [core-profile-v0.1.md](./core-profile-v0.1.md) - URI schemes, data models, validation
+- **Core Profile:** [core-profile-v0.2.md](./core-profile-v0.2.md) - URI schemes, data models, validation
 - **Federation Protocol:** [federation-v1.md](./federation-v1.md) - Sync protocols (§ 4.3-4.4)
 - **Knowledge Graph Integration:** [knowledge-graphs.md](./knowledge-graphs.md)
 

@@ -90,11 +90,12 @@ func (h *FeedsHandler) ListChanges(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Format response per Interop Profile §4.3
+	// Format response per API Contract v1 §5.1.
 	response := map[string]any{
 		"cursor":      result.Cursor,
 		"changes":     result.Changes,
 		"next_cursor": result.NextCursor,
+		"has_more":    result.HasMore,
 	}
 
 	writeJSON(w, http.StatusOK, response, contentTypeFromRequest(r))

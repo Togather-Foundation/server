@@ -750,7 +750,7 @@ for completed work details.
 
 ## Related Documentation
 
-- `docs/interop/core-profile-v0.1.md` - SEL Core Interoperability Profile
+- `docs/interop/core-profile-v0.2.md` - SEL Core Interoperability Profile
 - `docs/api/API_CONTRACT_v1.md` - API contract specifications
 - `internal/domain/events/admin_service.go` - All state machine logic
 - `internal/domain/events/repository.go` - Repository interface + ReviewQueueEntry struct

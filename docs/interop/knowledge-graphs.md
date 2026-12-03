@@ -5,7 +5,7 @@
 **Status:** Living Document  
 **Related Documents:**
 - [SEL Schema Design](../contributors/database.md)
-- [SEL Core Profile](./core-profile-v0.1.md)
+- [SEL Core Profile](./core-profile-v0.2.md)
 - [Artsdata Integration Guide](./artsdata.md)
 
 ---

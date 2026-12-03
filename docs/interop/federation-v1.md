@@ -49,13 +49,17 @@ Example tombstone in change feed:
 
 ```json
 {
+  "id": "6f1c2b0e-...",
+  "event_id": "0b7f4a52-...",
+  "event_ulid": "01HYX3KQW7...",
   "action": "delete",
-  "uri": "https://toronto.togather.foundation/events/01HYX3KQW7...",
   "changed_at": "2025-01-20T15:00:00Z",
+  "sequence_number": 1048577,
   "snapshot": {
     "@context": "https://schema.org",
     "@type": "Event",
     "@id": "https://toronto.togather.foundation/events/01HYX3KQW7...",
+    "name": "Jazz Night",
     "eventStatus": "https://schema.org/EventCancelled",
     "sel:tombstone": true,
     "sel:deletedAt": "2025-01-20T15:00:00Z",
@@ -65,9 +69,21 @@ Example tombstone in change feed:
 }
 ```
 
+There is no top-level `tombstone` field: the tombstone payload occupies `snapshot`, and
+only when `include_snapshot=true` was requested. A client can act on a delete without
+it, using `action` + `event_ulid`.
+
 ### Snapshot Inclusion
 
-Each change includes the full event snapshot at that point in time, avoiding N+1 queries for consumers processing the feed. The snapshot uses standard JSON-LD serialization with `@context`.
+Snapshots are **opt-in**: send `include_snapshot=true`. They exist so a consumer can
+process a page without N+1 detail fetches.
+
+A snapshot is a reduced JSON-LD projection, not the detail document: it carries the
+identity and display fields (`@id`, `@type`, `name`, `description`, `startDate` from the
+first occurrence, `location`, `license`, and similar) but **no `subEvent`**, no
+`organizer`, no `offers`, and no occurrence-level detail. Snapshot dates are UTC;
+detail-endpoint dates use the node's local offset. The exact property list is in
+[API Contract v1 §5.5](./api-contract-v1.md#55-snapshot-projection).
 
 Snapshots of synthetic events include `"sel:synthetic": true` for create,
 update, and delete actions. Ordinary event snapshots omit the property.
@@ -275,7 +291,10 @@ GET /api/v1/feeds/changes?after=<cursor>&limit=<n>&action=<create|update|delete>
 ```
 
 **Query Parameters:**
-- `since` (optional): Resume from cursor (base64url-encoded, e.g., `c2VxXzEwNDg1NzY`) - per Interop Profile §4.3
+- `since` (optional): Resume from cursor (base64url-encoded, e.g., `c2VxXzEwNDg1NzY`) **or**
+  an RFC 3339 timestamp, which is applied as a `changed_at >= since` filter. A value
+  that parses as a timestamp is used as a filter; anything else is decoded as a cursor.
+  See [API Contract v1 §5.6](./api-contract-v1.md#56-query-parameters).
 - `after` (optional): Legacy alias for `since` cursor parameter (deprecated, use `since`)
 - `limit` (optional): Max changes to return (default: 50, max: 200)
 - `action` (optional): Filter by action type (`create`, `update`, `delete`)
@@ -307,7 +326,7 @@ Consumers holding a copy must re-fetch `GET /api/v1/events/{ulid}` and treat `40
 as withdrawal. Filtering happens before `ORDER BY sequence_number`, so cursor
 ordering is preserved.
 
-**Note**: Timestamp-based filtering (e.g., `since=2025-01-20T00:00:00Z`) is not supported in MVP. Use cursor-based pagination only. Cursors are opaque base64url-encoded strings.
+**Note**: Both cursor and timestamp forms of `since` are supported. Cursors are opaque base64url-encoded strings; do not construct one.
 
 **Response (200 OK):**
 
@@ -316,20 +335,23 @@ ordering is preserved.
   "cursor": "c2VxXzEwNDg1NzY",
   "changes": [
     {
+      "id": "6f1c2b0e-...",
+      "event_id": "0b7f4a52-...",
+      "event_ulid": "01HYX3KQW7...",
       "action": "update",
-      "uri": "https://toronto.togather.foundation/events/01J...",
+      "changed_fields": ["name", "description"],
       "changed_at": "2025-07-10T12:05:00Z",
       "sequence_number": 1048577,
-      "changed_fields": ["/name", "/description"],
-      "snapshot": {
-        "@id": "https://toronto.togather.foundation/events/01J...",
-        "@type": "Event",
-        "name": "Updated Event Name",
-        ...
-      }
+      "federation_uri": "https://nodeA.example.org/events/01ABC",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_status": "cc0",
+      "source_timestamp": "2025-07-10T12:00:00Z",
+      "received_timestamp": "2025-07-10T12:04:30Z",
+      "snapshot": { "@id": "...", "@type": "Event", "name": "Updated Event Name" }
     }
   ],
-  "next_cursor": "c2VxXzEwNDg2MDI"
+  "next_cursor": "c2VxXzEwNDg2MDI",
+  "has_more": true
 }
 ```
 
@@ -337,35 +359,24 @@ ordering is preserved.
 
 **Change Entry Fields:**
 
-Each change entry includes:
-- `action` (string): Type of change - `create`, `update`, or `delete`
-- `uri` (string): Canonical URI of the changed event
-- `changed_at` (timestamp): When the change occurred
-- `sequence_number` (integer): Monotonically increasing sequence for ordering
-- `changed_fields` (array, optional): JSON Pointer paths to changed fields (updates only)
-- `snapshot` (object, optional): Full JSON-LD snapshot of the event (if requested)
-- `license_url` (string): License URL (typically CC0)
-- `license_status` (string): License acceptance status
-- `source_timestamp` (timestamp, optional): Original event timestamp from source system
-- `received_timestamp` (timestamp): When this node received/created the event
-- `federation_uri` (string, optional): URI of the originating federation node
+The authoritative field table is
+[API Contract v1 §5.2](./api-contract-v1.md#52-change-entry). In summary:
 
-**Example with all fields:**
-```json
-{
-  "action": "update",
-  "uri": "https://toronto.togather.foundation/events/01J...",
-  "changed_at": "2025-07-10T12:05:00Z",
-  "sequence_number": 1048577,
-  "changed_fields": ["/name", "/description"],
-  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-  "license_status": "accepted",
-  "source_timestamp": "2025-07-10T12:00:00Z",
-  "received_timestamp": "2025-07-10T12:04:30Z",
-  "federation_uri": "https://nodeA.example.org",
-  "snapshot": { ... }
-}
-```
+- `id` (string): Identifier of the change row, not of the entity
+- `event_id` (string, UUID): The event's internal UUID
+- `event_ulid` (string, ULID): The event's ULID; `{node}/events/{event_ulid}` is the entity URI
+- `action` (string): `create`, `update`, or `delete`
+- `changed_at` (timestamp): When the change was recorded
+- `sequence_number` (integer): Monotonically increasing sequence, the only valid ordering key
+- `changed_fields` (object or array, optional): `{}` on create; bare field names on update; absent on delete
+- `snapshot` (object, optional): JSON-LD projection, or tombstone payload on delete — only when requested
+- `license_url` (string): License URL (typically CC0), possibly empty
+- `license_status` (string): One of `cc0`, `cc-by`, `proprietary`, `unknown`, or empty
+- `source_timestamp` (timestamp, optional): Latest `retrieved_at` across the event's sources; `0001-01-01T00:00:00Z` means unknown
+- `received_timestamp` (timestamp): The event row's `created_at`, not the time this change was received
+- `federation_uri` (string, optional): Origin URI, omitted for locally minted events
+
+There is no `uri` field. Build the entity URI from `event_ulid` and the node base URL.
 
 ### Federation Sync
 
@@ -560,7 +571,7 @@ Advertise capabilities via `/.well-known/sel-profile`.
 ## Related Documentation
 
 - [SEL Server Architecture](../contributors/architecture.md) - Overall system design
-- [SEL Core Profile](./core-profile-v0.1.md) - Federation standards
+- [SEL Core Profile](./core-profile-v0.2.md) - Federation standards
 - [Schema Design](../contributors/database.md) - Database schema and migrations
 - [Security Architecture](../contributors/security.md) - Authentication and authorization
 

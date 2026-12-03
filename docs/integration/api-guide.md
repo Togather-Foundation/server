@@ -1287,7 +1287,7 @@ def scrape_and_submit(events):
 
 ## See Also
 
-- [SEL Core Profile](../interop/core-profile-v0.1.md) - Detailed JSON-LD specifications
+- [SEL Core Profile](../interop/core-profile-v0.2.md) - Detailed JSON-LD specifications
 - [Security Model](../contributors/security.md) - Authentication and security practices
 - [Development Guide](../contributors/development.md) - For contributors
 - [Schema Design](../contributors/database.md) - Database schema and provenance model

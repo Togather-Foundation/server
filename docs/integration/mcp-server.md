@@ -12,7 +12,7 @@ The MCP server exposes the Togather SEL API via tools, resources, and prompts. I
 
 The MCP server is available as:
 
-- **Embedded endpoint**: `/mcp` on the main API server (this is the recommended and deployed path — see [Authentication](../interop/core-profile-v0.1.md) for node URLs)
+- **Embedded endpoint**: `/mcp` on the main API server (this is the recommended and deployed path — see [Authentication](../interop/core-profile-v0.2.md) for node URLs)
 - Standalone binary: `cmd/mcp-server` (for local/stdio setups)
 
 > **Authentication model (read this first):** the server has **no OAuth**. Auth is a

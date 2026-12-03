@@ -1,11 +1,27 @@
-# SEL Core Interoperability Profile v0.1.0-DRAFT
+# SEL Core Interoperability Profile v0.2.0-DRAFT
 
 **Status:** Proposed for Community Review  
-**Version:** 0.1.0-DRAFT  
+**Version:** 0.2.0-DRAFT  
 **Conformance Level:** MUST for Federation, SHOULD for Ingestion  
+**Supersedes:** v0.1.0-DRAFT (`core-profile-v0.1.md`, and the root-level
+`togather_SEL_Interoperability_Profile_v0.1.md` it was split from)  
 **Authors:** SEL Architecture Working Group (Ryan Kelln, Gemini 3 Pro, Claude Opus 4.5, OpenAI ChatGPT 5.2)
 
-> **Document Role:** This is the implementation profile derived from the [SEL Interoperability Profile v0.1](../togather_SEL_Interoperability_Profile_v0.1.md). It is the working reference for Togather contributors and includes implementation notes, multi-graph integration details, and updated guidance. The root-level spec is the formal community document; this profile is authoritative for the Togather implementation.
+> **Document Role:** This is the canonical SEL interoperability profile. It is the
+> normative document for both external implementers and Togather contributors.
+> The root-level `docs/togather_SEL_Interoperability_Profile_v0.1.md` is a
+> deprecated alias retained for link stability; it carries no distinct content and
+> MUST NOT be edited. Wire-level detail lives in three companion documents, and this
+> profile delegates to them rather than restating them:
+>
+> - [API Contract v1](./api-contract-v1.md) — endpoint shapes, field names, types
+> - [Federation Protocol v1](./federation-v1.md) — sync algorithm, authentication
+> - [Knowledge Graph Integration](./knowledge-graphs.md) — multi-graph reconciliation
+>
+> v0.2 restores §4 (export and change feed) and §5 (reconciliation), which v0.1 of
+> this file omitted entirely, and fixes the §3 heading order. Section numbering is
+> therefore not interchangeable with v0.1: a citation to "core profile §4" means the
+> change feed in v0.2 and did not resolve in v0.1.
 
 ---
 
@@ -28,6 +44,8 @@ This document defines the **binding contract** between Shared Events Library (SE
 1. [URI Scheme and Identifier Rules](#1-uri-scheme-and-identifier-rules)
 2. [Canonical JSON-LD Output](#2-canonical-json-ld-output)
 3. [Minimal Required Fields & SHACL Validation](#3-minimal-required-fields--shacl-validation)
+4. [Export Formats & Change Feed Semantics](#4-export-formats--change-feed-semantics)
+5. [Reconciliation Requirements](#5-reconciliation-requirements)
 6. [Provenance Model](#6-provenance-model)
 7. [License Policy](#7-license-policy)
 8. [Test Suite & Conformance](#8-test-suite--conformance)
@@ -417,15 +435,29 @@ The SEL context defines `sel:*` terms for provenance and lifecycle metadata not 
 **Serialization Rules (Series ↔ Occurrences):**
 - `event_series` maps to a single `EventSeries` object.
 - Each `event_occurrence` maps to a child `Event` with:
-  - `@id` = occurrence URI (or series URI + suffix)
+  - `@id` = an occurrence identifier. **Caution:** this is currently built as
+    `{node}/api/v1/admin/events/{ulid}/occurrences/{uuid}` — an admin API path, not a
+    canonical public entity URI. It is stable enough for an admin UI to extract the
+    occurrence UUID for `PUT`/`DELETE`, but it is **not** a URI a third party should
+    mint, store, or dereference. Treat it as internal and expect it to move to a public
+    path in a future version.
   - `superEvent` = series `@id`
   - `startDate`, `endDate`, `doorTime`
   - `location` = occurrence override (`venue_id` or `virtual_url`), otherwise series default
+- **Key casing differs by level, deliberately but inconsistently.** The event (and the
+  list envelope) uses `timeZone`; each `subEvent` entry uses `timezone`. Both carry an
+  IANA zone name. A parser that lowercases keys will conflate them; a parser that does
+  not must handle both. Consumers should read `timeZone` at the top level and
+  `timezone` inside `subEvent`.
 - Child/subEvent (occurrence) dates are rendered in the occurrence's own IANA
   zone and labelled with a matching `timezone`, while the top-level event
   `startDate` and the list envelope use the node zone; all-day values are
   date-only.
-- The `EventSeries` MAY include `subEvent` with a bounded list of upcoming occurrences (configurable window), and MUST expose `eventSchedule` for recurrence rules.
+- The `EventSeries` MAY include `subEvent` with a bounded list of upcoming occurrences
+  (configurable window), and MUST expose `eventSchedule` for recurrence rules.
+- `subEvent` appears **only** on the event detail endpoint. Neither the list endpoint
+  nor the change feed carries it, so a consumer that only reads those cannot see
+  occurrence-level dates. See [§4.3](./core-profile-v0.2.md#43-change-feed-semantics).
 
 ### 2.3 Place Output
 
@@ -587,24 +619,6 @@ Schema.org event subtypes are mapped to SEL domain categories:
 | `startDate` | DateTime | MUST | ISO 8601 with timezone |
 | `location` | Place/VirtualLocation/URI | MUST | Valid Place or VirtualLocation object or SEL URI |
 | `eventStatus` | URI | SHOULD | schema.org EventStatusType (defaults to EventScheduled) |
-
-### 3.4 Deduplication Identity Rules (MVP)
-
-An event identity is defined by **name + startDate + location** (or virtual URL), with tolerance windows.
-
-**Rules:**
-- Primary identity key: normalized `name` + normalized `startDate` (±15 minutes) + `location` (venue or virtual URL).
-- If `series_id` is present, include `occurrence_index` in the identity key.
-- If `eventAttendanceMode` is online, use `virtual_url` in place of venue.
-
-**Normalization:**
-- `name`: lowercased, trimmed, collapse whitespace
-- `startDate`: round to nearest 5 minutes for identity comparisons
-- `location`: resolve to canonical Place `@id` where available
-
-**Virtual / Hybrid Events:**
-- If `eventAttendanceMode` is `OnlineEventAttendanceMode`, `location` MUST be `VirtualLocation` with a `url`.
-- If `MixedEventAttendanceMode`, `location` SHOULD include both a `Place` and a `VirtualLocation`.
 
 #### Place (Minimum Viable)
 
@@ -784,6 +798,122 @@ func TestEventValidation(t *testing.T) {
 
 **CI Expectation:** Validate exported JSON-LD against these shapes on every release build.
 
+### 3.4 Deduplication Identity Rules (MVP)
+
+An event identity is defined by **name + startDate + location** (or virtual URL), with tolerance windows.
+
+**Rules:**
+- Primary identity key: normalized `name` + normalized `startDate` (±15 minutes) + `location` (venue or virtual URL).
+- If `series_id` is present, include `occurrence_index` in the identity key.
+- If `eventAttendanceMode` is online, use `virtual_url` in place of venue.
+
+**Normalization:**
+- `name`: lowercased, trimmed, collapse whitespace
+- `startDate`: round to nearest 5 minutes for identity comparisons
+- `location`: resolve to canonical Place `@id` where available
+
+**Virtual / Hybrid Events:**
+- If `eventAttendanceMode` is `OnlineEventAttendanceMode`, `location` MUST be `VirtualLocation` with a `url`.
+- If `MixedEventAttendanceMode`, `location` SHOULD include both a `Place` and a `VirtualLocation`.
+
+---
+
+## 4. Export Formats & Change Feed Semantics
+
+This section states what a SEL node MUST do to export data and to advertise changes.
+The **wire shape** of each endpoint — field names, JSON types, query parameters — is
+specified in [API Contract v1](./api-contract-v1.md) and is not restated here.
+
+### 4.1 Export Formats
+
+The reference implementation serves these formats. Requirements are stated against
+them so that an implementer knows what a consumer can actually expect to receive.
+
+| Format | Content-Type | Required | Notes |
+|--------|--------------|----------|-------|
+| JSON-LD | `application/ld+json` | MUST | Canonical representation; served on every public entity endpoint |
+| JSON | `application/json` | MUST | Same representation under a non-LD type, for clients without an LD parser |
+| HTML | `text/html` | SHOULD | Human-readable rendering of the same entity |
+| Turtle | `text/turtle` | SHOULD | RDF serialization derived from the JSON-LD |
+| N-Triples | `application/n-triples` | MAY | Not implemented by the reference node |
+| NDJSON | `application/x-ndjson` | MAY | Tied to bulk export (§4.2); planned |
+
+A node that serves a format it cannot derive faithfully MAY omit it; it MUST NOT
+serve a format whose content does not semantically match the JSON-LD.
+
+Content-negotiation rules: [API Contract v1 §3](./api-contract-v1.md#3-export-formats).
+
+### 4.2 Bulk Dataset Export
+
+Bulk export is **planned, not implemented**. When a node offers it, the dump MUST be
+a whole-dataset snapshot rather than a paged traversal of the read API, so that a
+consumer can obtain a complete corpus without holding a cursor across hours.
+
+Until it ships, the only supported bulk path is a full cursor walk of
+`GET /api/v1/feeds/changes`. The planned parameter set and NDJSON line structure are
+described in [API Contract v1 §4](./api-contract-v1.md#4-bulk-dataset-export).
+
+### 4.3 Change Feed Semantics
+
+A SEL node MUST expose a change feed that satisfies the following. These are
+requirements on behaviour, not on the JSON body.
+
+- **Ordering is total and gapless.** Every change carries a per-node monotonic
+  sequence number. Re-reading from a cursor MUST return every later change, in order,
+  with no skips.
+- **Cursors are opaque and stable.** A client MUST NOT parse or construct a cursor,
+  and the same logical position MUST always produce the same cursor value.
+- **Deletes are represented.** A delete MUST appear in the feed even when the entity
+  has no remaining public representation. A consumer that ignores delete actions will
+  observe stale entities indefinitely.
+- **Snapshots are optional at the transport level.** Whether a snapshot is attached is
+  controlled by a request parameter, and a consumer MUST NOT assume `snapshot` is
+  present. A consumer that requires entity bodies MUST request them explicitly.
+- **A snapshot that is present is a projection, not a full document.** It MUST be a
+  valid SEL JSON-LD entity of the type named by `@type` and internally consistent, but
+  MAY omit optional properties and MAY omit occurrence-level detail for a series.
+  A consumer MUST NOT assume the snapshot is byte-identical to the detail endpoint.
+- **`changed_fields` is advisory.** A consumer that needs an exact diff MUST compare
+  snapshots. The change feed is not a JSON Patch stream, and the field does not carry
+  paths into nested objects.
+
+The field set, types, the `include_snapshot` parameter, the delete representation, and
+the date convention are specified in
+[API Contract v1 §5](./api-contract-v1.md#5-change-feed).
+
+### 4.4 Federation Sync
+
+Sync is pull-only in this version. A node resolves a peer's profile, walks the peer's change
+feed from a stored cursor, and applies changes in sequence order. A node MUST preserve
+the origin URI rather than re-minting it, and MUST store a peer's cursor only after
+that batch has applied successfully.
+
+Discovery, authentication, retry, and conflict resolution are specified in
+[Federation Protocol v1](./federation-v1.md).
+
+---
+
+## 5. Reconciliation Requirements
+
+SEL nodes MAY provide reconciliation against external knowledge graphs. A node that
+does MUST satisfy four constraints.
+
+- **Thresholds are configurable per entity type.** The MVP defaults are `auto_high`
+  at score >= 95 with `match=true`, `auto_low` at 80–94, and `reject` below 80. A node
+  MAY choose different numbers; it MUST NOT hardcode them.
+- **Minting is gated.** A node MUST NOT mint an external identifier when
+  reconciliation returned any candidate above `auto_low`, unless an admin explicitly
+  overrides it and the override is recorded with an audit trail.
+- **Caching is keyed on normalized input.** The key MUST be derived from lowercased
+  `type`, whitespace-collapsed lowercased `name`, canonicalized `url`, and normalized
+  `addressLocality`/`postalCode`. Lookups MUST be deterministic for the same key.
+- **Negative results expire.** A cached non-match MUST expire (MVP default 7 days);
+  a cached match MAY live longer (MVP default 30 days).
+
+The request and response envelope, the candidate scoring fields, and the endpoint
+location are specified in
+[API Contract v1 §6](./api-contract-v1.md#6-reconciliation-contracts).
+
 ---
 
 ## 6. Provenance Model
@@ -949,10 +1079,11 @@ Reference the shapes in `docs/interop/schemas/` for validation requirements.
 
 | Version | Date | Notes |
 |---------|------|-------|
+| 0.2.0-DRAFT | 2026-12-02 | Restored §4 (export formats, change feed semantics) and §5 (reconciliation requirements), which v0.1 of this file omitted. Fixed §3 heading order (was 3.1, 3.4, 3.2, 3.3). Became the canonical profile; the root-level `togather_SEL_Interoperability_Profile_v0.1.md` is now a deprecated alias. Export-format requirements restated against what the reference node serves (HTML and Turtle, not N-Triples/NDJSON). |
 | 0.1.0-DRAFT | 2026-02-11 | Added § 2.5 Input Acceptance (flexible ingestion formats, event subtype mapping) |
 | 0.1.0-DRAFT | 2026-01-27 | Drafted core profile |
 | 0.1.0-DRAFT | 2025-01-20 | Initial draft |
 
 ---
 
-**Last Updated:** 2026-01-27
+**Last Updated:** 2026-12-02
