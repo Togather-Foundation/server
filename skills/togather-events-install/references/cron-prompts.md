@@ -1,6 +1,6 @@
 <!-- AGENT:NAV
 purpose:~togather;daily;hermes;json;digest;event;events;jsonl
-lines:54
+lines:58
 nav[3]{s,n,name,about}:
 10,49,#Curation cron prompts,
 19,23,##Daily curation,

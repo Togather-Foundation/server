@@ -335,7 +335,7 @@ SKILL.md,51,deploy;release;version;docs;run;staging;rollout;deployment
 skills/togather-events-install/
 SKILL.md,49,togather;hermes;event;city;events;cron;key;node
 skills/togather-events-install/references/
-cron-prompts.md,54,togather;daily;hermes;json;digest;event;events;jsonl
+cron-prompts.md,58,togather;daily;hermes;json;digest;event;events;jsonl
 skills/togather-events-search/
 SKILL.md,63,events;togather;node;api;date;event;filters;radius
 skills/togather-server-ops/
