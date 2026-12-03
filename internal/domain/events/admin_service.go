@@ -1167,6 +1167,21 @@ func (s *AdminService) executeMerge(ctx context.Context, txRepo Repository, para
 	return nil
 }
 
+// lockLiveReviewedEvent serializes a review decision with direct event changes.
+func lockLiveReviewedEvent(ctx context.Context, repo Repository, review *ReviewQueueEntry, eventULID string) (*Event, error) {
+	if err := repo.LockEventForUpdate(ctx, review.EventID); err != nil {
+		return nil, fmt.Errorf("lock reviewed event: %w", err)
+	}
+	event, err := repo.GetByULID(ctx, eventULID)
+	if err != nil {
+		return nil, fmt.Errorf("get reviewed event: %w", err)
+	}
+	if event.LifecycleState == "deleted" {
+		return nil, fmt.Errorf("reviewed event %s: %w", eventULID, ErrEventDeleted)
+	}
+	return event, nil
+}
+
 // ApproveEventWithReview atomically publishes an event AND marks its review queue entry
 // as approved in a single database transaction. This prevents inconsistency where the
 // event is published but the review stays pending.
@@ -1232,9 +1247,9 @@ func (s *AdminService) ApproveEventWithReview(ctx context.Context, eventULID str
 	}
 
 	// Publish the event within the transaction
-	existing, err := txRepo.GetByULID(ctx, eventULID)
+	existing, err := lockLiveReviewedEvent(ctx, txRepo, review, eventULID)
 	if err != nil {
-		return nil, fmt.Errorf("get event: %w", err)
+		return nil, err
 	}
 
 	if existing.LifecycleState != "published" {
@@ -1352,10 +1367,10 @@ func (s *AdminService) RejectEventWithReview(ctx context.Context, eventULID stri
 		return nil, fmt.Errorf("review entry %d has already been %s: %w", reviewID, review.Status, ErrConflict)
 	}
 
-	// Get the event for tombstone generation
-	event, err := txRepo.GetByULID(ctx, eventULID)
+	// Lock the event and get its data for tombstone generation.
+	event, err := lockLiveReviewedEvent(ctx, txRepo, review, eventULID)
 	if err != nil {
-		return nil, fmt.Errorf("get event: %w", err)
+		return nil, err
 	}
 
 	// Soft delete the event

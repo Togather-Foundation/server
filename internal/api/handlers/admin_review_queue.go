@@ -288,9 +288,6 @@ func (h *AdminReviewQueueHandler) ApproveReview(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// Get reviewer identity from context (set by auth middleware)
-	reviewedBy := getUserFromContext(r)
-
 	// Fetch the review entry to get event ID
 	review, err := h.Repository.GetReviewQueueEntry(r.Context(), id)
 	if err != nil {
@@ -311,23 +308,8 @@ func (h *AdminReviewQueueHandler) ApproveReview(w http.ResponseWriter, r *http.R
 	// Update event lifecycle state to published
 	eventULID := review.EventULID
 
-	// Mark review as approved
-	notes := &req.Notes
-	if req.Notes == "" {
-		notes = nil
-	}
-
-	// Atomically publish event AND approve review in a single transaction
-	updatedReview, err := h.AdminService.ApproveEventWithReview(r.Context(), eventULID, id, reviewedBy, notes)
+	updatedReview, err := h.applyReviewApproval(r, review, req.Notes, req.RecordNotDuplicates)
 	if err != nil {
-		// Log failure
-		if h.AuditLogger != nil {
-			h.AuditLogger.LogFromRequest(r, "admin.review.approve", "review", strconv.Itoa(id), "failure", map[string]string{
-				"error":    err.Error(),
-				"event_id": eventULID,
-			})
-		}
-
 		if errors.Is(err, events.ErrNotFound) {
 			problem.Write(w, r, http.StatusNotFound, "https://sel.events/problems/not-found", "Event not found", fmt.Errorf("approve review id=%d: %w", id, err), h.Env)
 			return
@@ -347,22 +329,6 @@ func (h *AdminReviewQueueHandler) ApproveReview(w http.ResponseWriter, r *http.R
 		}
 		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Failed to approve review", fmt.Errorf("approve review id=%d event=%s: %w", id, eventULID, err), h.Env)
 		return
-	}
-
-	// If requested, record duplicate warning pairs as not-duplicates so future
-	// ingestion won't re-flag them. This is used by the "Not a Duplicate" action
-	// which approves/publishes the event while acknowledging the duplicate warning.
-	if req.RecordNotDuplicates {
-		h.recordNotDuplicatesFromWarnings(r.Context(), review, reviewedBy)
-	}
-
-	// Log success
-	if h.AuditLogger != nil {
-		h.AuditLogger.LogFromRequest(r, "admin.review.approve", "review", strconv.Itoa(id), "success", map[string]string{
-			"event_id":                eventULID,
-			"reviewed_by":             reviewedBy,
-			"not_duplicates_recorded": strconv.FormatBool(req.RecordNotDuplicates),
-		})
 	}
 
 	// Build response
@@ -411,9 +377,6 @@ func (h *AdminReviewQueueHandler) RejectReview(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Get reviewer identity from context
-	reviewedBy := getUserFromContext(r)
-
 	// Fetch the review entry to get event ID
 	review, err := h.Repository.GetReviewQueueEntry(r.Context(), id)
 	if err != nil {
@@ -434,18 +397,8 @@ func (h *AdminReviewQueueHandler) RejectReview(w http.ResponseWriter, r *http.Re
 	// Update event lifecycle state to deleted
 	eventULID := review.EventULID
 
-	// Atomically delete event AND reject review in a single transaction
-	updatedReview, err := h.AdminService.RejectEventWithReview(r.Context(), eventULID, id, reviewedBy, req.Reason)
+	updatedReview, err := h.applyReviewRejection(r, review, req.Reason)
 	if err != nil {
-		// Log failure
-		if h.AuditLogger != nil {
-			h.AuditLogger.LogFromRequest(r, "admin.review.reject", "review", strconv.Itoa(id), "failure", map[string]string{
-				"error":    err.Error(),
-				"event_id": eventULID,
-				"reason":   req.Reason,
-			})
-		}
-
 		if errors.Is(err, events.ErrNotFound) {
 			problem.Write(w, r, http.StatusNotFound, "https://sel.events/problems/not-found", "Event not found", fmt.Errorf("reject review id=%d: %w", id, err), h.Env)
 			return
@@ -467,19 +420,6 @@ func (h *AdminReviewQueueHandler) RejectReview(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// Log success
-	if h.AuditLogger != nil {
-		h.AuditLogger.LogFromRequest(r, "admin.review.reject", "review", strconv.Itoa(id), "success", map[string]string{
-			"event_id":    eventULID,
-			"reviewed_by": reviewedBy,
-			"reason":      req.Reason,
-		})
-	}
-
-	// Record not-duplicate decisions: if the review had potential_duplicate warnings,
-	// extract the matched event ULIDs and record them so future ingestion won't re-flag.
-	h.recordNotDuplicatesFromWarnings(r.Context(), review, reviewedBy)
-
 	// Build response
 	detail, err := buildReviewQueueDetail(r.Context(), h.Repository, h.PlaceRepository, h.OrganizationRepository, *updatedReview, h.Logger)
 	if err != nil {
@@ -488,6 +428,65 @@ func (h *AdminReviewQueueHandler) RejectReview(w http.ResponseWriter, r *http.Re
 	}
 
 	writeJSON(w, http.StatusOK, detail, "application/json")
+}
+
+// applyReviewApproval is shared by single and bulk review. The service locks
+// the review and verifies it is still pending inside the event transaction.
+func (h *AdminReviewQueueHandler) applyReviewApproval(r *http.Request, review *events.ReviewQueueEntry, notes string, recordNotDuplicates bool) (*events.ReviewQueueEntry, error) {
+	reviewedBy := getUserFromContext(r)
+	var reviewNotes *string
+	if notes != "" {
+		reviewNotes = &notes
+	}
+
+	updated, err := h.AdminService.ApproveEventWithReview(r.Context(), review.EventULID, review.ID, reviewedBy, reviewNotes)
+	if err != nil {
+		if h.AuditLogger != nil {
+			h.AuditLogger.LogFromRequest(r, "admin.review.approve", "review", strconv.Itoa(review.ID), "failure", map[string]string{
+				"error":    err.Error(),
+				"event_id": review.EventULID,
+			})
+		}
+		return nil, err
+	}
+
+	// The single-review "Not a Duplicate" action opts into recording these pairs.
+	if recordNotDuplicates {
+		h.recordNotDuplicatesFromWarnings(r.Context(), review, reviewedBy)
+	}
+	if h.AuditLogger != nil {
+		h.AuditLogger.LogFromRequest(r, "admin.review.approve", "review", strconv.Itoa(review.ID), "success", map[string]string{
+			"event_id":                review.EventULID,
+			"reviewed_by":             reviewedBy,
+			"not_duplicates_recorded": strconv.FormatBool(recordNotDuplicates),
+		})
+	}
+	return updated, nil
+}
+
+func (h *AdminReviewQueueHandler) applyReviewRejection(r *http.Request, review *events.ReviewQueueEntry, reason string) (*events.ReviewQueueEntry, error) {
+	reviewedBy := getUserFromContext(r)
+	updated, err := h.AdminService.RejectEventWithReview(r.Context(), review.EventULID, review.ID, reviewedBy, reason)
+	if err != nil {
+		if h.AuditLogger != nil {
+			h.AuditLogger.LogFromRequest(r, "admin.review.reject", "review", strconv.Itoa(review.ID), "failure", map[string]string{
+				"error":    err.Error(),
+				"event_id": review.EventULID,
+				"reason":   reason,
+			})
+		}
+		return nil, err
+	}
+
+	if h.AuditLogger != nil {
+		h.AuditLogger.LogFromRequest(r, "admin.review.reject", "review", strconv.Itoa(review.ID), "success", map[string]string{
+			"event_id":    review.EventULID,
+			"reviewed_by": reviewedBy,
+			"reason":      reason,
+		})
+	}
+	h.recordNotDuplicatesFromWarnings(r.Context(), review, reviewedBy)
+	return updated, nil
 }
 
 // FixReview applies manual corrections to a review entry and publishes the event.

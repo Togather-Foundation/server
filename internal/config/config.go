@@ -19,6 +19,7 @@ type Config struct {
 	RateLimit          RateLimitConfig
 	CORS               CORSConfig
 	AdminBootstrap     AdminBootstrapConfig
+	ReviewQueue        ReviewQueueConfig
 	Jobs               JobsConfig
 	Logging            LoggingConfig
 	Email              EmailConfig
@@ -36,6 +37,22 @@ type Config struct {
 	Identity           IdentityConfig
 	DefaultTimezone    string
 	Environment        string
+}
+
+// ReviewQueueConfig controls admin event review operations.
+type ReviewQueueConfig struct {
+	// BulkMaxItems limits how many reviews one batch request can process.
+	// Environment variable: REVIEW_BULK_MAX_ITEMS (default: 250).
+	BulkMaxItems int
+}
+
+const defaultReviewBulkMaxItems = 250
+
+func (c ReviewQueueConfig) WithDefaults() ReviewQueueConfig {
+	if c.BulkMaxItems <= 0 {
+		c.BulkMaxItems = defaultReviewBulkMaxItems
+	}
+	return c
 }
 
 // EventSearchConfig controls event proximity radii and text search time limits.
@@ -637,6 +654,9 @@ func Load() (Config, error) {
 			Password: getEnv("ADMIN_PASSWORD", ""),
 			Email:    getEnv("ADMIN_EMAIL", ""),
 		},
+		ReviewQueue: (ReviewQueueConfig{
+			BulkMaxItems: getEnvInt("REVIEW_BULK_MAX_ITEMS", defaultReviewBulkMaxItems),
+		}).WithDefaults(),
 		Jobs: JobsConfig{
 			RetryDeduplication:  getEnvInt("JOB_RETRY_DEDUPLICATION", 1),
 			RetryReconciliation: getEnvInt("JOB_RETRY_RECONCILIATION", 5),

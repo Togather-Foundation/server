@@ -29,6 +29,7 @@ func TestAdminAPIRoutesRequireBearerToken(t *testing.T) {
 		path   string
 	}{
 		{http.MethodGet, "/api/v1/admin/events/pending"},
+		{http.MethodPost, "/api/v1/admin/review-queue/batch"},
 		{http.MethodGet, "/api/v1/admin/events"},
 		{http.MethodPut, "/api/v1/admin/events/01234567890123456789012345"},
 		{http.MethodDelete, "/api/v1/admin/events/01234567890123456789012345"},
