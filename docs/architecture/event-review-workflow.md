@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:768
+lines:794
 nav[20]{s,n,name,about}:
-27,742,#Event Review Workflow,~review;event;pending;admin;events
+27,768,#Event Review Workflow,~review;event;pending;admin;events
 29,4,##Overview,~review;admin;queue;approval;auditable
 33,14,##Problem Statement,~event;events;dates;errors;reversed
-47,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Compare Original vs Normalized in Validation?;Why Hybrid Status (pending_review + queue)?;Why Always Auto-Fix Reversed Dates?;Why Store in Both `events` and `event_review_queue`?;Why Track Rejection History?
+47,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
 135,18,##Architecture,~validation;domain;events;internal;normalization
 153,92,##1. State Machine Diagram,~admin;service;event;delete;approved
-245,18,##2. Decision Table,~event;via;review;companion;deleted
-263,76,##3. Consolidation Decision Table,~event;review;row;pending;companion>Dispatch Paths;Retire Processing;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Series Companion Cross-Linking;Review-row atomicity and lock order
-339,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
-373,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
-443,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G7: Approve Companion Strip is Now Atomic;G6: All Warning Types Now Handled by Atomic SQL;G2: Recompute Logic Centralised;G8: Reject Leaves Companion Reviews Orphaned;G4: Consolidate Now Recomputes;G5: OpenAPI Spec Now Includes `dismissed`;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
-506,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
-542,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
-600,16,##Warning Codes,~event;duplicate;review;year;date
-616,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
-629,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-653,75,##Admin Review API,~review;events;admin;event;api>POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;POST /api/v1/admin/review-queue/:id/fix;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/events/series-candidates
-728,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-744,7,##Implementation Tasks,~implementation;work;change;completed;configured
-751,18,##Related Documentation,~review;internal;events;queue;api
+245,44,##2. Decision Table,~review;event;via;companion;deleted
+289,76,##3. Consolidation Decision Table,~event;review;row;pending;companion>Dispatch Paths;Retire Processing;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Series Companion Cross-Linking;Review-row atomicity and lock order
+365,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
+399,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
+469,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
+532,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
+568,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
+626,16,##Warning Codes,~event;duplicate;review;year;date
+642,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
+655,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
+679,75,##Admin Review API,~review;events;admin;event;api>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+754,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+770,7,##Implementation Tasks,~implementation;work;change;completed;configured
+777,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -259,6 +259,32 @@ Submission → Normalization → Validation → Deduplication → Storage → Re
 | **cleanup (job)** | Events with expired pending reviews: `lifecycle_state` → `deleted` (`cleanup_review_queue.go:142-148`) then review row deleted (`:162-164`) | N/A | N/A (rows are physically deleted) | Row deleted | No | Runs daily via River (`:17`; `JobKindReviewQueueCleanup`). Three phases: rejected (event end +7d → delete; `:119-135`), pending past start (event deleted + row deleted; `:140-168`), archived (`approved`/`superseded` → delete after 90d; `:171-184`). |
 
 ---
+
+### Review several pending items in one request
+
+List the pending review entries and collect their review IDs. Send the selected IDs
+to `POST /api/v1/admin/review-queue/batch` with an admin JWT. To preview what is
+currently eligible, send the request with `dry_run` enabled.
+
+```json
+{
+  "ids": [41, 42],
+  "action": "approve",
+  "dry_run": true
+}
+```
+
+Use the same IDs and action with `dry_run` set to `false` to apply the decision.
+Approval accepts optional `notes`. Rejection requires a nonblank `reason` shared by
+the selected entries. The request limit defaults to 250 IDs and can be changed
+with `REVIEW_BULK_MAX_ITEMS`.
+
+Check each outcome in the response. The endpoint returns outcomes in request
+order and processes each decision with the same transaction and audit rules as
+the single-item action. An eligible preview can become stale, including when an
+earlier approval in the batch dismisses a companion review. Retrying the same
+selection skips finalized items. Fixing dates, recording a non-duplicate pair,
+and merging still use their existing review actions.
 
 ## 3. Consolidation Decision Table
 

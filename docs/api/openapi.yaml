@@ -1654,6 +1654,129 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/v1/admin/review-queue/batch:
+    post:
+      operationId: bulkReviewQueueEntries
+      summary: Preview or apply one decision to selected review entries
+      description: |
+        Uses the existing per-event approve or reject rules for explicitly selected
+        review queue IDs. With `dry_run: true`, reports which entries are currently
+        eligible without applying a decision. An eligible preview can become stale
+        before apply. Each decision uses its own transaction. A failed or skipped
+        item does not roll back successful decisions for other IDs. Ordinary
+        companion-review resolutions can make a later item in the same batch
+        ineligible.
+      tags: [Admin]
+      x-internal: true
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids, action]
+              properties:
+                ids:
+                  description: Ordered, distinct review queue IDs. The item limit is configurable via REVIEW_BULK_MAX_ITEMS, default 250.
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: integer
+                    format: int32
+                    minimum: 1
+                    maximum: 2147483647
+                action:
+                  type: string
+                  enum: [approve, reject]
+                dry_run:
+                  type: boolean
+                  default: false
+                notes:
+                  type: string
+                  description: Optional notes for approval.
+                reason:
+                  type: string
+                  description: Nonblank reason required for rejection, including previews.
+              if:
+                properties:
+                  action:
+                    const: reject
+              then:
+                required: [reason]
+                properties:
+                  reason:
+                    type: string
+                    pattern: '\S'
+                  notes:
+                    type: string
+                    maxLength: 0
+              else:
+                properties:
+                  reason:
+                    type: string
+                    maxLength: 0
+            example:
+              ids: [41, 42]
+              action: approve
+              dry_run: true
+      responses:
+        '200':
+          description: Ordered per-item outcomes. Check each status before retrying.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dry_run, results]
+                properties:
+                  dry_run:
+                    type: boolean
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, status]
+                      properties:
+                        id:
+                          type: integer
+                          format: int32
+                        status:
+                          type: string
+                          enum: [eligible, approved, rejected, skipped, not_found, conflict, error]
+                        detail:
+                          type: string
+              example:
+                dry_run: true
+                results:
+                  - id: 41
+                    status: eligible
+                  - id: 42
+                    status: skipped
+                    detail: Review entry has already been approved
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: Request body exceeds the admin size limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          description: Admin review service is unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
   /api/v1/admin/review-queue/{id}:
     get:
       operationId: getReviewQueueEntry

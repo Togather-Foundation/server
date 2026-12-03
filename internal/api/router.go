@@ -780,7 +780,10 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	adminRejectReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminReviewQueueHandler.RejectReview))))
 	adminFixReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminReviewQueueHandler.FixReview))))
 
+	adminBulkReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(adminReviewQueueHandler.BulkReview(cfg.ReviewQueue.WithDefaults().BulkMaxItems))))
+
 	mux.Handle("GET /api/v1/admin/review-queue", adminListReviews)
+	mux.Handle("POST /api/v1/admin/review-queue/batch", adminBulkReview)
 	mux.Handle("GET /api/v1/admin/review-queue/{id}", adminGetReview)
 	mux.Handle("POST /api/v1/admin/review-queue/{id}/approve", adminApproveReview)
 	mux.Handle("POST /api/v1/admin/review-queue/{id}/reject", adminRejectReview)

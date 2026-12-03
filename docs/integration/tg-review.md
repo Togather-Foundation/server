@@ -1,3 +1,29 @@
+<!-- AGENT:NAV
+purpose:~review;server;batch;evt;name;queue;date;event
+lines:545
+nav[20]{s,n,name,about}:
+27,519,#tg-review CLI — Admin Review Queue,~review;server;batch;evt;name
+43,12,##Table of Contents,~reference;auth;cli;environment;examples
+55,37,##Quick Start,~review;server;approve;evt;batch
+92,42,##Auth Flow,~key;api;admin;server;togather
+106,18,###STS token exchange,~api;key;server;staging;togather
+134,15,##CLI Reference,~key;server;admin;api;base
+149,252,##Subcommand Reference,~review;server;name;string;event
+151,52,###`server review queue`,~queue;review;server;source;name
+203,31,###`server review check <review-id>`,~review;astro;coffee;event;evt
+234,18,###`server review approve <id>`,~review;approve;duplicates;record;server
+252,17,###`server review reject <id>`,~review;reason;reject;server;notes
+269,21,###`server review fix <id>`,~date;2026;review;00z;15t19
+290,52,###`server review batch`,~review;batch;action;name;server
+342,37,###`server review stats`,~days;review;stats;age;server
+379,10,###`server review merge <primary-id> <duplicate-id>`,~duplicate;evt;canonical;event;merge
+389,12,###`server review consolidate <canonical-id> <id2> [id3...]`,~evt;canonical;consolidate;review;server
+401,55,##Safety Features,~batch;dry;run;review;astro>Chunked processing with rate limiting;Stop on auth errors;Required flags for destructive actions;Default dry-run when no action;Dry-run preview on batch
+456,11,##Environment Variables,~batch;admin;api;base;delay
+467,79,##Examples,~review;server;evt;name;batch>Direct merge without queue lookup;Consolidating Comedy Bar duplicates;Dry-run batch with date correction;Triaging a new warning spike;Grouped view for pattern spotting
+482,19,###Resolving an Astro Coffee duplicate group,~astro;coffee;name;primary;review
+-->
+
 # tg-review CLI — Admin Review Queue
 
 **Version:** 1.0.0
@@ -262,6 +288,9 @@ Dates must be valid RFC 3339 timestamps (e.g. `2026-03-15T19:00:00Z` or
 `2026-03-15T19:00:00-04:00`).
 
 ### `server review batch`
+
+The CLI selects items by filters. API clients with explicit review IDs can use
+the [server-side bulk review endpoint](../architecture/event-review-workflow.md#review-several-pending-items-in-one-request).
 
 Batch approve, reject, fix, or merge multiple review items matching filter
 criteria. At least one of `--name`, `--source`, or `--warning` is required.
