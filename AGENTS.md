@@ -301,7 +301,7 @@ The `domain` field sets the default `event_domain` (`arts`, `music`, `culture`, 
 
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-files[21]{path,lines,about}:
+files[22]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
@@ -331,11 +331,13 @@ README.md,98,togather;skills;install;server;hermes;events;source;event
 skills/agentmap-maintain/
 SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
 skills/release/
-SKILL.md,344,release;version;changelog;github;data;deploy;run;changes
+SKILL.md,51,deploy;release;version;docs;run;staging;rollout;deployment
 skills/togather-events-install/
-SKILL.md,382,togather;hermes;events;daily;step;event;city;profile
-skills/togather-events-search/SKILL.md,261,events;node;api;togather;limit;name;domain;event
-SKILL.md,276,events;node;api;togather;limit;name;domain;event
-skills/togather-server-ops/SKILL.md,347,api;admin;togather;server;key;mcp;events;source
-SKILL.md,347,api;admin;togather;server;key;mcp;events;source
+SKILL.md,49,togather;hermes;event;city;events;cron;key;node
+skills/togather-events-install/references/
+cron-prompts.md,54,togather;daily;hermes;json;digest;event;events;jsonl
+skills/togather-events-search/
+SKILL.md,63,events;togather;node;api;date;event;filters;radius
+skills/togather-server-ops/
+SKILL.md,85,togather;api;server;docs;foundation;https;com;github
 -->
