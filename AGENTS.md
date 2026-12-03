@@ -329,7 +329,7 @@ docs/deploy/
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 kanban-review.md,93,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2296,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2308,source;url;event;events;scrape;sources;server;scraper
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/
