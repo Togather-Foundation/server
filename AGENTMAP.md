@@ -13,7 +13,7 @@ docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/
 README.md,122,test;agents;development;tests;agent;guide;race;architecture
-agent-tooling.md,110,codex;agents;repository;mcp;configuration;skills;configure;files
+agent-tooling.md,115,codex;agents;repository;mcp;configuration;skills;configure;files
 architecture.md,1480,event;events;api;json;data;sel;artsdata;https
 development.md,552,validation;logger;server;pyshacl;ttl;log;shacl;event
 security.md,583,security;admin;rate;server;api;key;data;agent

@@ -1,13 +1,13 @@
 <!-- AGENT:NAV
 purpose:codex;agents;repository;mcp;configuration;skills;configure;files
-lines:110
+lines:115
 nav[6]{s,n,name,about}:
-13,98,#Agent Tooling,~codex;agents;repository;skills;mcp
-20,18,##Codex setup,~codex;togather;hermes;mcp;optional
-38,15,##Shared instructions,~skill;skills;agents;configure;files
-53,22,##Custom agents,~agents;docs;reviewer;change;codex
-75,19,##MCP configuration boundary,~codex;configuration;mcp;hermes;repository
-94,17,##Verification,~codex;configuration;mcp;pathlib;toml
+13,103,#Agent Tooling,~codex;agents;mcp;skills;configuration
+20,15,##Codex setup,~codex;mcp;togather;hermes;api
+35,15,##Shared instructions,~skill;skills;agents;configure;files
+50,22,##Custom agents,~agents;docs;reviewer;change;codex
+72,27,##MCP configuration boundary,~codex;mcp;configuration;hermes;user
+99,17,##Verification,~codex;configuration;mcp;pathlib;toml
 -->
 
 # Agent Tooling
@@ -24,16 +24,13 @@ to each client.
 2. Use the shared instructions, skills and role adapters below. Configure only the
    optional services your workflow needs; contributing does not require Hermes,
    a personal board or access to a hosted Togather instance.
-3. If using the repository's optional MCP transports, export the corresponding
-   credentials (`KANBAN_MCP_API_KEY` for Hermes, `TOGATHER_MCP_API_KEY` for the
-   configured Togather endpoint) before starting the client. Keep them in your
-   environment or secret manager, never in committed configuration. Configure your
-   own board and review routing outside repository instructions.
+3. Export credentials for the optional MCP connections you use before starting
+   the client. Hermes uses `KANBAN_MCP_API_KEY` and Togather uses
+   `TOGATHER_MCP_API_KEY`. Keep credentials in the environment or secret manager.
+   Configure your own board and review routing in your local setup.
 4. Inspect available connections with `codex mcp list`. The checked-in configuration
-   declares `context7`, `hermes-kanban` and `togather`; their availability depends on
-   your setup. `context7` supplies external-library docs; Hermes is an optional
-   tracker; the Togather connection targets a configured SEL instance. These are
-   client integrations, not backend runtime dependencies.
+   declares `context7` for external library docs and `togather` for the configured
+   SEL instance. Add Hermes separately if you use it for task tracking.
 
 ## Shared instructions
 
@@ -74,15 +71,23 @@ authentication, response fields, and rollout order.
 
 ## MCP configuration boundary
 
-Repository MCP transports are declared in `.codex/config.toml`. Selected kanban tools
-have explicit approval policies there. Credentials remain environment-backed; do not
-add static authorization headers.
+Register your Hermes endpoint in the Codex user configuration
+(`~/.codex/config.toml` by default). Set `HERMES_MCP_URL` to your endpoint before
+running this command:
 
-The checked-in Hermes entry targets one operator's private tailnet host. It is not
-usable from an arbitrary clone: replace its endpoint with your own service in your
-local checkout, or disable/remove that entry if you do not use Hermes. Keep personal
-endpoints and credentials out of shared changes. The other MCP entries and per-tool
-approval settings need not change when replacing or disabling Hermes.
+```bash
+codex mcp add hermes-kanban --url "$HERMES_MCP_URL" \
+  --bearer-token-env-var KANBAN_MCP_API_KEY
+```
+
+If you previously customized the tracked Hermes block, move its endpoint and any
+`mcp_servers.hermes-kanban.tools.<tool>` approval overrides into your user
+configuration. The server-level `approval_mode` key is unsupported. The explicit
+tool overrides can stay as they are. The old project entry takes precedence
+until the cleanup is active. After saving the user settings, restore only the
+migrated local change in the tracked file, then update the checkout and reopen
+Codex. Verify the intended connection with `codex mcp list`. Keep personal
+endpoints and credentials out of shared commits.
 
 The repository no longer supplies `opencode.json`. OpenCode users configure MCP
 transports in their own client configuration; shared instructions, skills, and role
