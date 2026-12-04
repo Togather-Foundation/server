@@ -333,7 +333,7 @@ README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
 admin-ui-overview.md,273,class;div;admin;page;api;nav;tabler;html
 docs/architecture/
-event-review-workflow.md,794,review;event;pending;admin;events;companion;duplicate;queue
+event-review-workflow.md,799,review;event;pending;admin;events;companion;duplicate;queue
 docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/

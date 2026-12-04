@@ -285,8 +285,14 @@ func TestListSeriesCandidatePairsVenueFilter(t *testing.T) {
 
 	for i := 0; i < 3; i++ {
 		insertSeriesTestEvent(t, ctx, pool, "Family Storytime", venueA, clock.FutureTimeAt(2+i*7, 18, 0))
-		insertSeriesTestEvent(t, ctx, pool, "Toddler Art", venueB, clock.FutureTimeAt(2+i*7, 10, 0))
+		insertSeriesTestEvent(t, ctx, pool, "Family Storytime", venueB, clock.FutureTimeAt(2+i*7, 18, 0))
 	}
+
+	// A synthetic event that otherwise matches must not join a real cluster.
+	synthetic := insertSeriesTestEventOnly(t, ctx, pool, "Family Storytime", venueB)
+	_, err := pool.Exec(ctx, "UPDATE events SET synthetic = true WHERE id = $1", synthetic.eventID)
+	require.NoError(t, err)
+	insertSeriesTestOccurrence(t, ctx, pool, synthetic.eventID, clock.FutureTimeAt(23, 18, 0), venueB, nil)
 
 	now := time.Now().UTC()
 	query := events.SeriesCandidatesQuery{
@@ -306,12 +312,18 @@ func TestListSeriesCandidatePairsVenueFilter(t *testing.T) {
 		require.Equal(t, venueB.ULID, member.VenueULID)
 	}
 
-	// No filter returns both venues.
+	// Identical names and times still form separate clusters by primary venue.
 	query.VenueULID = ""
 	pairs, err = repo.ListSeriesCandidatePairs(ctx, query)
 	require.NoError(t, err)
 	all := events.BuildSeriesCandidates(pairs, events.SeriesCandidatesParams{MinEvents: 2, Limit: 50})
 	require.Len(t, all.Items, 2)
+	for _, cluster := range all.Items {
+		require.Len(t, cluster.Members, 3)
+		for _, member := range cluster.Members {
+			require.Equal(t, cluster.VenueID, member.VenueULID)
+		}
+	}
 }
 
 // TestListSeriesCandidatePairsTransitive documents the known behaviour: edges

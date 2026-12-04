@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:794
+lines:799
 nav[20]{s,n,name,about}:
-27,768,#Event Review Workflow,~review;event;pending;admin;events
+27,773,#Event Review Workflow,~review;event;pending;admin;events
 29,4,##Overview,~review;admin;queue;approval;auditable
 33,14,##Problem Statement,~event;events;dates;errors;reversed
 47,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
@@ -18,10 +18,10 @@ nav[20]{s,n,name,about}:
 626,16,##Warning Codes,~event;duplicate;review;year;date
 642,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
 655,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-679,75,##Admin Review API,~review;events;admin;event;api>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-754,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-770,7,##Implementation Tasks,~implementation;work;change;completed;configured
-777,18,##Related Documentation,~review;internal;events;queue;api
+679,80,##Admin Review API,~review;events;admin;event;api>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+759,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+775,7,##Implementation Tasks,~implementation;work;change;completed;configured
+782,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -705,6 +705,11 @@ rather than one event with N occurrences. Suppressed sources
 (`suppress_review_warnings: [cross_week_series_companion]`, e.g. the TPL feeds)
 never create review rows, so agent review has no queue item to act on. This
 endpoint closes that gap.
+
+The admin HTTP write timeout is 30 seconds. The scan first matches occurrences
+at the same primary venue and with the same synthetic flag, seven local calendar
+days apart. If a global request reaches the write deadline, use
+`server review series --source <uuid>` to scan one provenance source at a time.
 
 Detection is deliberately conservative. Candidates are published, non-deleted
 events with a non-null `events.primary_venue_id` and at least one occurrence in

@@ -1835,6 +1835,8 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 func (r *EventRepository) ListSeriesCandidatePairs(ctx context.Context, params events.SeriesCandidatesQuery) ([]events.SeriesCandidatePair, error) {
 	queryer := r.queryer()
 
+	// Carry the venue and synthetic flag into occ so the weekly join can
+	// partition by both before testing individual occurrence pairs.
 	// Notes on the edge predicate:
 	//   - b.local_day_of_week = a.local_day_of_week is implied by the +7-day
 	//     date rule, but kept explicit so an index-only change cannot silently
@@ -1856,7 +1858,9 @@ WITH occ AS (
            o.local_date,
            o.local_start_time,
            o.local_day_of_week,
-           o.start_time
+           o.start_time,
+           e.primary_venue_id,
+           e.synthetic
       FROM event_occurrences o
       JOIN events e ON e.id = o.event_id
      WHERE e.deleted_at IS NULL
@@ -1881,13 +1885,12 @@ paired AS (
     SELECT DISTINCT a.event_id AS a_event_id, b.event_id AS b_event_id
       FROM occ a
       JOIN occ b
-        ON a.event_id <> b.event_id
+        ON b.primary_venue_id = a.primary_venue_id
+       AND b.synthetic = a.synthetic
+       AND a.event_id <> b.event_id
        AND b.local_date = a.local_date + 7
        AND b.local_day_of_week = a.local_day_of_week
        AND abs(extract(epoch FROM (a.local_start_time - b.local_start_time))) <= 1800
-      JOIN events ea ON ea.id = a.event_id
-      JOIN events eb ON eb.id = b.event_id AND eb.synthetic = ea.synthetic
-     WHERE ea.primary_venue_id = eb.primary_venue_id
 ),
 agg AS (
     SELECT event_id,
