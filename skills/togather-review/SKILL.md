@@ -10,6 +10,23 @@ metadata:
     tags: [togather, review, data-quality, scraping, operations]
     category: devops
 ---
+<!-- AGENT:NAV
+purpose:~source;server;review;togather;key;batch;queue;api
+lines:283
+nav[12]{s,n,name,about}:
+31,253,#Togather Review Queue Guidebook,~source;server;review;togather;key
+44,181,##Workflow,~source;server;togather;key;review
+54,7,###Step 1: Survey,~key;server;togather;source;admin
+61,31,###Step 2: Batch approve by source,~source;review;server;batch;approve
+92,12,###Step 3: Batch approve remaining patterns by name,~name;approve;batch;key;recurring
+104,110,###Step 4: Consolidate weekly series,~source;event;events;key;member
+144,70,####Gather the evidence,~member;storytime;2026;cluster;family
+214,11,###Step 5: Verify and report,~key;server;source;togather;report
+225,15,##Hard Constraints,~approve;batch;events;never;reject
+240,16,##Guard allowlist,~guard;binary;file;gateway;path
+256,22,##Reference Files,~source;batch;references;directory;file
+278,6,##Verification,~items;review;decision;names;near
+-->
 
 # Togather Review Queue Guidebook
 
@@ -91,29 +108,25 @@ occurrences.** The public API renders the occurrences as `subEvent`s. Whether a
 cluster should become one event is a judgement call, and you have the evidence
 to make it. Sources that set `suppress_review_warnings: [cross_week_series_companion]`
 publish these events directly, so they never enter the queue and Steps 2–3 will
-not see them. Find them explicitly:
+not see them. Enumerate provenance sources, including feeds that only auto-publish,
+and scan each source by UUID:
 
 ```bash
-source .env && ./server review series --days 90 --key "$TOGATHER_ADMIN_API_KEY" --server "$TOGATHER_BASE_URL"
-```
-
-Work one source at a time when the list is long. `--source` accepts a provenance
-source name (`tpl-events`) or UUID, and a scoped run **only sees that
-source's events** — a cluster that spans sources is narrowed to the requested
-source's members, so never retire members that a scoped run did not show. Historical
-events may live on a differently-named provenance row after a feed rename, so if a
-source looks empty, try its previous name as well. An event attributed to two
-sources appears in **both** scopes, so a scoped consolidate can retire an event
-that also carries another source's provenance — verify the member list.
-
-To resolve a source UUID, fetch one event with `?include_provenance=true` to see
-its source name, then run `./server review queue --group-by source` (or `--json`,
-`sourceId`) to get the matching UUID.
-
-```bash
-source .env && ./server review series --source tpl-events --limit 20 \
+source .env && ./server review sources --days 90 --limit 50 --key "$TOGATHER_ADMIN_API_KEY" --server "$TOGATHER_BASE_URL"
+source .env && ./server review series --source "<source-uuid>" --days 90 --limit 20 \
   --key "$TOGATHER_ADMIN_API_KEY" --server "$TOGATHER_BASE_URL"
 ```
+
+Page the source listing with `--offset 50`, `--offset 100`, and so on until a
+page contains fewer than 50 rows. The listing is ordered by name then UUID.
+Use the UUID and feed URL to distinguish rows with the same name. Historical
+events may still be attributed to a separate source row, so scan each relevant
+UUID. `review sources --json` provides the same fields for scripting.
+
+A scoped scan only returns members attributed to the requested source. An event
+attributed to two sources appears in both scopes, so a scoped consolidation can
+retire an event that also carries another source's provenance. Verify the member
+list and consolidate only members shown by the scoped scan.
 
 Page with `--offset`. When there are more clusters than fit in one page the header
 prints `showing X-Y of N; next: --offset <N>`, for example:

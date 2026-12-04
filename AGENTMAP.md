@@ -1,6 +1,6 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:37
+lines:39
 files[21]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 docs/
@@ -25,13 +25,15 @@ docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,93,review;reviewer;branch;ticket;default;detail;handoff;revision
 scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
-scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
-scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
-tg-review.md,545,review;server;batch;evt;name;queue;date;event
+tg-review.md,577,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/
 SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
 skills/release/
 SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
+skills/togather-review/
+SKILL.md,283,source;server;review;togather;key;batch;queue;api
+skills/togather-review/references/
+cli-reference.md,37,review;server;series;batch;queue;source;group;sources
 -->

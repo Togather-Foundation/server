@@ -82,27 +82,27 @@ func (h *AdminHandler) GetSeriesCandidates(w http.ResponseWriter, r *http.Reques
 
 	query := r.URL.Query()
 
-	days, err := parseSeriesCandidateInt(query, "days", events.DefaultSeriesCandidateDays, seriesCandidatesMinDays, seriesCandidatesMaxDays)
+	days, err := parseBoundedQueryInt(query, "days", events.DefaultSeriesCandidateDays, seriesCandidatesMinDays, seriesCandidatesMaxDays)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
 	}
-	lookbackDays, err := parseSeriesCandidateInt(query, "lookback_days", seriesCandidatesDefaultLook, seriesCandidatesMinLookback, seriesCandidatesMaxLookback)
+	lookbackDays, err := parseBoundedQueryInt(query, "lookback_days", seriesCandidatesDefaultLook, seriesCandidatesMinLookback, seriesCandidatesMaxLookback)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
 	}
-	minEvents, err := parseSeriesCandidateInt(query, "min_events", seriesCandidatesDefaultMinEv, seriesCandidatesMinEvents, seriesCandidatesMaxEvents)
+	minEvents, err := parseBoundedQueryInt(query, "min_events", seriesCandidatesDefaultMinEv, seriesCandidatesMinEvents, seriesCandidatesMaxEvents)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
 	}
-	limit, err := parseSeriesCandidateInt(query, "limit", seriesCandidatesDefaultLimit, seriesCandidatesMinLimit, seriesCandidatesMaxLimit)
+	limit, err := parseBoundedQueryInt(query, "limit", seriesCandidatesDefaultLimit, seriesCandidatesMinLimit, seriesCandidatesMaxLimit)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
 	}
-	offset, err := parseSeriesCandidateInt(query, "offset", seriesCandidatesDefaultOffset, seriesCandidatesMinOffset, seriesCandidatesMaxOffset)
+	offset, err := parseBoundedQueryInt(query, "offset", seriesCandidatesDefaultOffset, seriesCandidatesMinOffset, seriesCandidatesMaxOffset)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
@@ -185,7 +185,7 @@ func (h *AdminHandler) GetSeriesCandidates(w http.ResponseWriter, r *http.Reques
 	}, "application/json")
 }
 
-func parseSeriesCandidateInt(query url.Values, name string, defaultValue, minValue, maxValue int) (int, error) {
+func parseBoundedQueryInt(query url.Values, name string, defaultValue, minValue, maxValue int) (int, error) {
 	raw := strings.TrimSpace(query.Get(name))
 	if raw == "" {
 		return defaultValue, nil
