@@ -296,6 +296,7 @@ func init() {
 	reviewCmd.AddCommand(reviewBatchCmd)
 	reviewCmd.AddCommand(reviewStatsCmd)
 	reviewCmd.AddCommand(reviewSeriesCmd)
+	reviewCmd.AddCommand(newReviewSourcesCommand())
 	reviewCmd.AddCommand(reviewMergeCmd)
 	reviewCmd.AddCommand(reviewConsolidateCmd)
 }

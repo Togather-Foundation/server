@@ -1,3 +1,8 @@
+<!-- AGENT:NAV
+purpose:~review;server;series;batch;queue;source;group;sources
+lines:37
+-->
+
 # CLI Reference
 
 Complete command table for the `server review` subcommand.
@@ -19,7 +24,10 @@ Complete command table for the `server review` subcommand.
 | Batch by warning | `./server review batch --warning missing_description --action approve` |
 | Merge into primary | `./server review merge <primary-ulid> <new-ulid> --transfer-occurrences` |
 | Find suppressed weekly series | `./server review series --days 90` |
-| Scope series to one source | `./server review series --source tpl-events --limit 20` |
+| List provenance sources and UUIDs | `./server review sources --days 90 --limit 50` |
+| Page sources in name and UUID order | `./server review sources --offset 50 --limit 50 --json` |
+| Include sources with zero events in the window | `./server review sources --include-empty` |
+| Scope series to one source | `./server review series --source <source-uuid> --limit 20` |
 | Page series candidates | `./server review series --offset 20 --limit 20` |
 | Include recent past | `./server review series --days 90 --lookback-days 30` |
 | Series JSON output | `./server review series --days 90 --json` |

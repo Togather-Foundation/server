@@ -340,6 +340,7 @@ type Querier interface {
 	ListRecentScraperRunsFiltered(ctx context.Context, arg ListRecentScraperRunsFilteredParams) ([]ScraperRun, error)
 	// List reviews with pagination and status filter
 	ListReviewQueue(ctx context.Context, arg ListReviewQueueParams) ([]ListReviewQueueRow, error)
+	ListReviewSources(ctx context.Context, arg ListReviewSourcesParams) ([]ListReviewSourcesRow, error)
 	// List recent scraper runs for a specific source, ordered newest first.
 	ListScraperRunsBySource(ctx context.Context, arg ListScraperRunsBySourceParams) ([]ScraperRun, error)
 	// List all scraper sources, optionally filtered by enabled flag.

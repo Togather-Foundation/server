@@ -441,6 +441,13 @@ func TestResolveSourceIdentifier(t *testing.T) {
 		require.Equal(t, namedID, got)
 	})
 
+	t.Run("existing UUID takes precedence over a UUID-shaped name", func(t *testing.T) {
+		insertSeriesTestSource(t, ctx, pool, namedID, nil)
+		got, err := repo.ResolveSourceIdentifier(ctx, namedID)
+		require.NoError(t, err)
+		require.Equal(t, namedID, got)
+	})
+
 	t.Run("uuid is case-insensitive", func(t *testing.T) {
 		got, err := repo.ResolveSourceIdentifier(ctx, strings.ToUpper(namedID))
 		require.NoError(t, err)
@@ -448,7 +455,7 @@ func TestResolveSourceIdentifier(t *testing.T) {
 	})
 
 	t.Run("uuid-shaped source name resolves by name", func(t *testing.T) {
-		// Safe behaviour: UUID parsing must not shadow an exact name match.
+		// Safe behaviour: An unassigned UUID can still match an exact name.
 		got, err := repo.ResolveSourceIdentifier(ctx, uuidShapedName)
 		require.NoError(t, err)
 		require.Equal(t, uuidShapedID, got)

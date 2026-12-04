@@ -715,6 +715,9 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	adminSeriesCandidates := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminHandler.GetSeriesCandidates))))
 	mux.Handle("GET /api/v1/admin/events/series-candidates", adminSeriesCandidates)
 
+	adminReviewSources := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminHandler.ListReviewSources))))
+	mux.Handle("GET /api/v1/admin/events/provenance-sources", adminReviewSources)
+
 	// Admin occurrence management (srv-156gm)
 	adminCreateOccurrence := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminHandler.CreateOccurrence))))
 	adminUpdateOccurrence := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminHandler.UpdateOccurrence))))

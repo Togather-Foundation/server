@@ -1,34 +1,34 @@
 <!-- AGENT:NAV
 purpose:~review;server;batch;evt;name;queue;date;event
-lines:547
+lines:577
 nav[20]{s,n,name,about}:
-27,521,#tg-review CLI — Admin Review Queue,~review;server;batch;evt;name
+27,551,#tg-review CLI — Admin Review Queue,~review;server;batch;name;evt
 43,12,##Table of Contents,~reference;auth;cli;environment;examples
 55,37,##Quick Start,~review;server;approve;evt;batch
 92,42,##Auth Flow,~key;api;admin;server;togather
-106,18,###STS token exchange,~api;key;server;staging;togather
 134,15,##CLI Reference,~key;server;admin;api;base
-149,253,##Subcommand Reference,~review;server;batch;queue;limit
-151,52,###`server review queue`,~queue;review;server;source;name
-203,31,###`server review check <review-id>`,~review;astro;coffee;event;evt
-234,18,###`server review approve <id>`,~review;approve;duplicates;record;server
-252,17,###`server review reject <id>`,~review;reason;reject;server;notes
-269,21,###`server review fix <id>`,~date;2026;review;00z;15t19
-290,53,###`server review batch`,~review;batch;action;name;server
-343,37,###`server review stats`,~days;review;stats;age;server
-380,10,###`server review merge <primary-id> <duplicate-id>`,~duplicate;evt;canonical;event;merge
-390,12,###`server review consolidate <canonical-id> <id2> [id3...]`,~evt;canonical;consolidate;review;server
-402,55,##Safety Features,~batch;dry;run;review;astro>Chunked processing with rate limiting;Stop on auth errors;Required flags for destructive actions;Default dry-run when no action;Dry-run preview on batch
-457,12,##Environment Variables,~batch;review;fetch;limit;configuration
-469,79,##Examples,~review;server;evt;name;batch>Direct merge without queue lookup;Consolidating Comedy Bar duplicates;Dry-run batch with date correction;Triaging a new warning spike;Grouped view for pattern spotting
-484,19,###Resolving an Astro Coffee duplicate group,~astro;coffee;name;primary;review
+149,283,##Subcommand Reference,~review;server;name;event;source
+151,30,###`server review sources`,~provenance;uuid;feed;published;paging
+181,52,###`server review queue`,~queue;review;server;source;name
+233,31,###`server review check <review-id>`,~review;astro;coffee;event;evt
+264,18,###`server review approve <id>`,~review;approve;duplicates;record;server
+282,17,###`server review reject <id>`,~review;reason;reject;server;notes
+299,21,###`server review fix <id>`,~date;2026;review;00z;15t19
+320,53,###`server review batch`,~review;batch;action;name;server
+373,37,###`server review stats`,~days;review;stats;age;server
+410,10,###`server review merge <primary-id> <duplicate-id>`,~duplicate;evt;canonical;event;merge
+420,12,###`server review consolidate <canonical-id> <id2> [id3...]`,~evt;canonical;consolidate;review;server
+432,55,##Safety Features,~batch;dry;run;review;astro>Chunked processing with rate limiting;Stop on auth errors;Required flags for destructive actions;Default dry-run when no action;Dry-run preview on batch
+487,12,##Environment Variables,~batch;review;admin;api;base
+499,79,##Examples,~review;server;evt;name;batch>Direct merge without queue lookup;Consolidating Comedy Bar duplicates;Dry-run batch with date correction;Triaging a new warning spike;Grouped view for pattern spotting
+514,19,###Resolving an Astro Coffee duplicate group,~astro;coffee;name;primary;review
 -->
 
 # tg-review CLI — Admin Review Queue
 
 **Version:** 1.0.0
 **Date:** 2026-06-08
-**Status:** Implemented (STS token exchange, 9 subcommands, batch operations, aggregate stats)
+**Status:** Implemented (STS token exchange, source discovery, batch operations, aggregate stats)
 
 The `server review` CLI wraps the admin review-queue API for automated event review.
 It is designed for AI agents and operators to triage, inspect, and resolve data-quality
@@ -147,6 +147,36 @@ All subcommands are under `server review`. Persistent flags apply to all subcomm
 ---
 
 ## Subcommand Reference
+
+### `server review sources`
+
+List provenance sources before running a scoped series scan.
+
+```bash
+server review sources --days 90 --limit 50
+server review sources --days 90 --limit 50 --offset 50 --json
+server review sources --include-empty
+server review series --source "<source-uuid>" --days 90
+```
+
+Each row contains the source UUID, name, distinct published-event count, latest
+local event date, and feed URL when known. For a legacy source, the registered
+base URL is shown when the canonical feed URL is unavailable. The UUID distinguishes
+sources with the same name and can be passed directly to `review series --source`.
+The command uses the admin API credentials above and includes auto-published
+events.
+
+Counts and latest dates use occurrences of currently published events in the
+series window. It starts 14 days before today's UTC date and extends through
+`--days` days ahead (default 90, range 1–365), with one extra day on both sides
+for venue-local dates. An event counts once per attributed source. By default
+sources without events in the window are omitted. With `--include-empty` they
+show a count of zero and an empty latest date.
+
+Pages are ordered by name, then UUID. Set `--limit` (default 50, range 1–200)
+and increase `--offset` by the page size until the page contains fewer rows.
+`--json` emits an array of objects with `id`, `name`, `feed_url`,
+`published_event_count`, and `latest_event_date`.
 
 ### `server review queue`
 

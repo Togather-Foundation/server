@@ -908,6 +908,94 @@ paths:
         '503':
           $ref: '#/components/responses/EventSearchTimeout'
 
+  /api/v1/admin/events/provenance-sources:
+    get:
+      operationId: listReviewSources
+      summary: List provenance sources for scoped event review
+      description: |
+        Returns a page of source registry rows ordered by name and UUID. Counts
+        include distinct, non-deleted published events with any occurrence in
+        the window, including auto-published events and events attributed to
+        multiple sources. The window runs from 14 days before today's UTC date
+        through the specified look-ahead, with one extra day on both sides for
+        venue-local occurrence dates. The source UUID can be used as the
+        series-candidates source filter.
+      tags: [Admin]
+      x-internal: true
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: days
+          in: query
+          description: Look-ahead window in days.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 90
+        - name: limit
+          in: query
+          description: Maximum sources returned on one page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          description: Number of sources to skip after filtering and sorting.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 2147483647
+            default: 0
+        - name: include_empty
+          in: query
+          description: Include sources with no published events in the window.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: One page of provenance sources.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, feed_url, published_event_count, latest_event_date]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    feed_url:
+                      type: string
+                      description: Canonical feed URL, registered base URL for legacy sources, or an empty string when unavailable.
+                    published_event_count:
+                      type: integer
+                      format: int64
+                      minimum: 0
+                    latest_event_date:
+                      type: string
+                      description: Latest in-window local occurrence date (YYYY-MM-DD), or an empty string when the count is zero.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          description: Failed to list provenance sources.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
   /api/v1/admin/events/series-candidates:
     get:
       operationId: listSeriesCandidates
@@ -1024,10 +1112,10 @@ paths:
             Optional provenance source identifier, resolved against the `sources`
             table (event attribution, not `scraper_sources`). Accepts an exact
             source name (for example `tpl-events`) or a UUID (the actual
-            `sources.id`). `sources` has no ULID column, so a ULID is not a valid
-            source identifier. Unknown or ambiguous values return 400. The filter
-            is applied in SQL via `event_sources`, so only events attributed to
-            that source can form clusters and events without any attribution are
+            `sources.id`). An existing UUID takes precedence over a source name.
+            An unknown identifier or an ambiguous name returns 400 when no UUID
+            matches. The filter is applied in SQL via `event_sources`, so only
+            events attributed to that source can form clusters. Unattributed events are
             excluded. A cluster spanning sources is narrowed to the requested
             source's events. An event attributed to two sources appears in both
             scopes, so a scoped consolidation can retire an event that also

@@ -1985,8 +1985,8 @@ SELECT DISTINCT
 // ResolveSourceIdentifier resolves an admin-supplied provenance source
 // identifier to its sources.id. Accepted forms are an exact source name or a
 // UUID (the actual sources.id). sources.id is gen_random_uuid(), and sources has
-// no ulid column, so a ULID cannot identify a row; ULID-shaped input is reported
-// as not found rather than being decoded into a UUID that can never match.
+// no ulid column. An existing UUID takes precedence over a UUID-shaped name.
+// ULID-shaped input with no matching name is reported as not found.
 //
 // Source names are only unique per base_url (non-NULL) or globally when
 // base_url is NULL, so a name can match more than one row. That is reported as
@@ -2007,8 +2007,8 @@ func (r *EventRepository) ResolveSourceIdentifier(ctx context.Context, identifie
 	rows, err := r.queryer().Query(ctx, `
 SELECT id::text
   FROM sources
- WHERE name = $1
-    OR ($2::uuid IS NOT NULL AND id = $2::uuid)
+ WHERE id = $2::uuid
+    OR (name = $1 AND NOT EXISTS (SELECT 1 FROM sources WHERE id = $2::uuid))
  ORDER BY id
 `, identifier, uuidValue)
 	if err != nil {

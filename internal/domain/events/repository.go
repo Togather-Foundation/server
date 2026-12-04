@@ -356,9 +356,9 @@ type Repository interface {
 
 	// ResolveSourceIdentifier resolves an admin-supplied provenance source
 	// identifier to its sources.id. Accepted forms are an exact source name or
-	// a UUID (the actual sources.id; sources has no ULID column). Returns
-	// ErrSourceNotFound when nothing matches and ErrSourceAmbiguous when more
-	// than one sources row matches.
+	// a UUID (the actual sources.id). An existing UUID takes precedence over
+	// a source name. Returns ErrSourceNotFound when nothing matches and
+	// ErrSourceAmbiguous when multiple names match without a matching UUID.
 	ResolveSourceIdentifier(ctx context.Context, identifier string) (string, error)
 
 	// Rollback aborts the current transaction. Idempotent — safe to call even if
