@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~review;server;batch;evt;name;queue;date;event
-lines:545
+lines:547
 nav[20]{s,n,name,about}:
-27,519,#tg-review CLI — Admin Review Queue,~review;server;batch;evt;name
+27,521,#tg-review CLI — Admin Review Queue,~review;server;batch;evt;name
 43,12,##Table of Contents,~reference;auth;cli;environment;examples
 55,37,##Quick Start,~review;server;approve;evt;batch
 92,42,##Auth Flow,~key;api;admin;server;togather
 106,18,###STS token exchange,~api;key;server;staging;togather
 134,15,##CLI Reference,~key;server;admin;api;base
-149,252,##Subcommand Reference,~review;server;name;string;event
+149,253,##Subcommand Reference,~review;server;batch;queue;limit
 151,52,###`server review queue`,~queue;review;server;source;name
 203,31,###`server review check <review-id>`,~review;astro;coffee;event;evt
 234,18,###`server review approve <id>`,~review;approve;duplicates;record;server
 252,17,###`server review reject <id>`,~review;reason;reject;server;notes
 269,21,###`server review fix <id>`,~date;2026;review;00z;15t19
-290,52,###`server review batch`,~review;batch;action;name;server
-342,37,###`server review stats`,~days;review;stats;age;server
-379,10,###`server review merge <primary-id> <duplicate-id>`,~duplicate;evt;canonical;event;merge
-389,12,###`server review consolidate <canonical-id> <id2> [id3...]`,~evt;canonical;consolidate;review;server
-401,55,##Safety Features,~batch;dry;run;review;astro>Chunked processing with rate limiting;Stop on auth errors;Required flags for destructive actions;Default dry-run when no action;Dry-run preview on batch
-456,11,##Environment Variables,~batch;admin;api;base;delay
-467,79,##Examples,~review;server;evt;name;batch>Direct merge without queue lookup;Consolidating Comedy Bar duplicates;Dry-run batch with date correction;Triaging a new warning spike;Grouped view for pattern spotting
-482,19,###Resolving an Astro Coffee duplicate group,~astro;coffee;name;primary;review
+290,53,###`server review batch`,~review;batch;action;name;server
+343,37,###`server review stats`,~days;review;stats;age;server
+380,10,###`server review merge <primary-id> <duplicate-id>`,~duplicate;evt;canonical;event;merge
+390,12,###`server review consolidate <canonical-id> <id2> [id3...]`,~evt;canonical;consolidate;review;server
+402,55,##Safety Features,~batch;dry;run;review;astro>Chunked processing with rate limiting;Stop on auth errors;Required flags for destructive actions;Default dry-run when no action;Dry-run preview on batch
+457,12,##Environment Variables,~batch;review;fetch;limit;configuration
+469,79,##Examples,~review;server;evt;name;batch>Direct merge without queue lookup;Consolidating Comedy Bar duplicates;Dry-run batch with date correction;Triaging a new warning spike;Grouped view for pattern spotting
+484,19,###Resolving an Astro Coffee duplicate group,~astro;coffee;name;primary;review
 -->
 
 # tg-review CLI — Admin Review Queue
@@ -324,7 +324,7 @@ server review batch --name "Astro Coffee" --action merge-into-primary --primary-
 | `--reason` | string | `""` | Rejection reason (required for `--action reject`) |
 | `--primary-id` | string | `""` | Primary event ULID (required for `--action merge-into-primary`) |
 | `--dry-run` | bool | `false` | Preview what would be changed without executing |
-| `--limit` | int | `200` | Maximum items to process |
+| `--limit` | int | unset (`REVIEW_BATCH_MAX_FETCH`, default `1000`) | Maximum pending queue entries to fetch before applying local filters |
 | `--notes` | string | `""` | Optional review notes for approve/fix actions |
 | `--start-date` | string (RFC3339) | `""` | Corrected start date (required for `--action fix`) |
 | `--end-date` | string (RFC3339) | `""` | Corrected end date (optional for `--action fix`) |
@@ -334,6 +334,7 @@ can be combined (e.g., `--source "X" --warning missing_description`). If none ar
 the command exits with an error.
 
 **Batch execution details:**
+- The command fetches up to `REVIEW_BATCH_MAX_FETCH` pending entries (default 1000), then applies `--name`, `--source`, and `--warning` filters locally. Use `--limit` to set a different fetch cap. If the queue reaches that cap, matching entries later in the queue may be missed; raise the cap and rerun to inspect more.
 - Items are processed in chunks of `REVIEW_BATCH_MAX_SIZE` (default 100)
 - A `REVIEW_BATCH_DELAY_MS` delay (default 50 ms) is inserted between items
 - On auth errors (401/403), processing stops immediately with a clear error
@@ -459,6 +460,7 @@ These are enforced before any API call is made.
 |----------|---------|-------------|
 | `TOGATHER_ADMIN_API_KEY` | — | Admin API key for STS token exchange |
 | `TOGATHER_BASE_URL` | `http://localhost:8080` | Server base URL |
+| `REVIEW_BATCH_MAX_FETCH` | `1000` | Maximum pending review entries fetched before local filters when `--limit` is omitted |
 | `REVIEW_BATCH_MAX_SIZE` | `100` | Maximum items per batch chunk |
 | `REVIEW_BATCH_DELAY_MS` | `50` | Inter-request delay (ms) for rate limiting |
 

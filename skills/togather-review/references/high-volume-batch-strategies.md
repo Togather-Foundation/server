@@ -19,7 +19,11 @@ Combine with `--warning` for narrower targeting on mixed sources:
   --action approve --server ... --key ...
 ```
 
-Use `--limit` to cap a batch:
+`--limit` caps how many pending review entries the CLI fetches before applying
+the name, source, and warning filters locally. If the queue reaches that cap,
+matching entries later in the queue may be missed. When omitted, the cap is
+`REVIEW_BATCH_MAX_FETCH` (default 1000). Increase the cap and rerun to inspect
+more of the queue:
 
 ```bash
 ./server review batch --source "14a37f6d-..." --action approve --limit 50 \

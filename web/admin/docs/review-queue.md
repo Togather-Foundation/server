@@ -165,7 +165,7 @@ Events requiring review are stored with:
 
 #### 3. API Endpoints
 
-All endpoints in `internal/api/handlers/admin_review_queue.go` (694 lines).
+Review queue handlers are implemented in `internal/api/handlers/admin_review_queue.go` and `internal/api/handlers/admin_review_queue_bulk.go`.
 
 **GET `/api/v1/admin/review-queue`** - List reviews
 - Query params: `status` (pending/approved/rejected/merged/dismissed, default: pending), `limit` (1-100, default 50), `cursor`
@@ -190,6 +190,10 @@ All endpoints in `internal/api/handlers/admin_review_queue.go` (694 lines).
 - Body: `{"corrections": {"startDate": "...", "endDate": "..."}, "notes": "optional"}`
 - Action: Applies date corrections, publishes the event, and approves the review atomically
 - Example: [admin_review_queue.go:430](file:///home/ryankelln/Documents/Projects/Art/togather/server/internal/api/handlers/admin_review_queue.go:430)
+
+**POST `/api/v1/admin/review-queue/batch`** - Review selected entries in one request
+- Body: Explicit review-entry IDs plus an `approve` or `reject` action; reject also requires a reason. `dry_run: true` previews per-entry outcomes without changing records.
+- The request is capped by `REVIEW_BULK_MAX_ITEMS` (default 250). Each selected entry is processed and audited individually; see the [OpenAPI contract](../../../docs/api/openapi.yaml) for the request and response schemas.
 
 #### 4. Frontend UI
 
