@@ -1,5 +1,5 @@
 # Togather Server Caddyfile - STAGING Environment
-# staging.toronto.togather.foundation
+# staging.toronto.togather.foundation, also served as togather.ryankelln.com
 #
 # Blue-Green Deployment: Change the upstream address to switch traffic
 # Reference: specs/001-deployment-infrastructure/spec.md FR-009
@@ -24,7 +24,13 @@
 # ACTIVE SLOT: Change between localhost:8081 (blue) and localhost:8082 (green)
 # ==============================================================================
 
-staging.toronto.togather.foundation {
+# togather.ryankelln.com (added 2026-12-03): a short name for workshops, and a
+# hostname that network filters rate with ryankelln.com rather than as a new,
+# unrated domain (the Toronto Public Library network failed Python HTTPS to the
+# staging name on 2026-12-03). Same site, same rules; Caddy gets its own
+# certificate. SERVER_BASE_URL is unchanged, so links in the data still use the
+# staging name.
+staging.toronto.togather.foundation, togather.ryankelln.com {
 	# ======================================================================
 	# Probe hardening — 2026-10-03 (Hermes). Independently reviewed before apply.
 	# ======================================================================
