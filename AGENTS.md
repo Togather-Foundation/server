@@ -66,6 +66,25 @@ make build
 
 **Always wrap build/test/lint/long output commands with `scripts/agent-run.sh`** — captures verbose output to `.agent-output/`, shows only summary. Alternatively: `AGENT=1 make test`.
 
+### Testing from temporary worktrees
+
+Git worktrees do not include ignored per-checkout files. Before `make ci`, ensure
+the worktree has its local `deploy/docker/.env` available for Compose validation;
+never commit that file. A staging deploy from a worktree also needs the local
+`.deploy.conf.staging` file. After a successful deploy, `deploy.sh` writes
+`.agent-keys/staging`; make it available in the worktree for authenticated checks
+and operations. Keep credentials in local ignored files, not in Git.
+
+Use a dedicated writable `GOCACHE` if the shared Go cache reports missing entries.
+If Go cannot read linked-worktree metadata for VCS stamping, set
+`GOFLAGS=-buildvcs=false` for test commands. `make ci` needs network access when
+`govulncheck` must fetch an uncached Go vulnerability database.
+
+The race suite includes tests that bind loopback HTTP listeners and use Docker.
+Run it in an environment that permits those operations. `operation not permitted`
+from a listener or Docker socket is a test-environment failure; inspect the log
+for `WARNING: DATA RACE` to identify an actual race-detector report.
+
 ## Admin API Access
 
 After every successful `deploy.sh staging` run, credentials are automatically written to `.agent-keys/staging` (gitignored, chmod 600). Source it to get all keys:
@@ -305,8 +324,10 @@ The `domain` field sets the default `event_domain` (`arts`, `music`, `culture`, 
 
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-files[19]{path,lines,about}:
+files[20]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
+agents/agents/
+docs-reviewer.md,34,behavior;changes;check;code;documentation;guide;review;agent
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
