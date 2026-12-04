@@ -1656,6 +1656,13 @@ switch_traffic() {
     # the sync overwrites the live port, and then the "already pointing" check
     # short-circuits without reloading — leaving Caddy's in-memory config stale.
     local caddy_source="${CONFIG_DIR}/environments/Caddyfile.${env}"
+    if [[ "$env" == "staging" ]]; then
+        local candidate="$caddyfile"
+        if [[ -f "$caddy_source" ]]; then
+            candidate="$caddy_source"
+        fi
+        bash "${SCRIPT_DIR}/check-staging-caddyfile.sh" < "$candidate" || return 1
+    fi
     if [[ -f "${caddy_source}" ]]; then
         if ! cmp -s "${caddy_source}" "${caddyfile}" 2>/dev/null; then
             log "INFO" "Syncing Caddyfile from ${caddy_source}"
@@ -1684,7 +1691,7 @@ switch_traffic() {
         log "WARN" "Skipping Caddyfile sync"
     fi
 
-    if ! sudo caddy validate --config "${caddyfile}" &> /dev/null; then
+    if ! sudo -u caddy caddy validate --config "${caddyfile}" &> /dev/null; then
         log "ERROR" "Caddyfile validation failed before traffic switch"
         return 1
     fi
@@ -1720,7 +1727,7 @@ switch_traffic() {
     # Reload Caddy if any configuration changes were made
     if [[ "$needs_reload" == "true" ]]; then
         # Validate Caddyfile syntax before reload
-        if ! sudo caddy validate --config "${caddyfile}" &> /dev/null; then
+        if ! sudo -u caddy caddy validate --config "${caddyfile}" &> /dev/null; then
             log "ERROR" "Caddyfile validation failed after update"
             log "ERROR" "Restoring backup: ${backup_file}"
             sudo cp "${backup_file}" "${caddyfile}"
@@ -2865,6 +2872,13 @@ deploy_remote() {
     # Validate local git state first
     validate_git_commit || return 1
     
+    # An older target runs its own deploy.sh on the server. Check its template
+    # here before SSH so that script cannot replace the live workshop alias.
+    if [[ "$env" == "staging" ]]; then
+        git show "${target_commit}:deploy/config/environments/Caddyfile.staging" |
+            bash "${SCRIPT_DIR}/check-staging-caddyfile.sh" || return 1
+    fi
+
     # Auto-detect repository URL from git remote
     local repo_url=$(git remote get-url origin 2>/dev/null)
     if [[ -z "$repo_url" ]]; then

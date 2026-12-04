@@ -17,7 +17,7 @@ mkdir -p "$scripts" "$project/deploy/config" "$fixture/bin" "$fixture/home" "$fi
 sed -e 's|/etc/caddy/Caddyfile|${FIXTURE}/Caddyfile|g' \
     -e 's|/tmp/togather-deploy-|${FIXTURE}/togather-deploy-|g' \
     "${DEPLOY_SCRIPT_UNDER_TEST:-$root/deploy/scripts/deploy.sh}" > "$scripts/deploy.sh"
-cp "$root/deploy/scripts/wait-for-health.sh" "$scripts"
+cp "$root/deploy/scripts/"{wait-for-health,check-staging-caddyfile}.sh "$scripts"
 cat > "$fixture/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 set -eu
@@ -67,10 +67,12 @@ cat > "$fixture/bin/sudo" <<'SUDO'
 #!/usr/bin/env bash
 set -eu
 case "$1" in
+    -u)
+        [[ "$*" == "-u caddy caddy validate --config $FIXTURE/Caddyfile" ]] || exit 99
+        ;;
     caddy)
         [[ "$3" == --config && "$4" == "$FIXTURE/Caddyfile" ]] || exit 99
         case "$2" in
-            validate) exit 0 ;;
             reload) cp "$4" "$FIXTURE/loaded"; echo reload >> "$FIXTURE/events" ;;
             *) exit 99 ;;
         esac ;;
@@ -200,7 +202,24 @@ echo 'PASS: absent production configuration warns and shows the fallback URL'
 setup staging
 expected_domain=stage.fixture.invalid
 plan staging
+mkdir -p "$project/deploy/config/environments"
+staging_source="$project/deploy/config/environments/Caddyfile.staging"
+if run staging; then fail 'staging switched traffic with no workshop hostname in live Caddy'; fi
+grep -Fq 'togather.ryankelln.com' "$fixture/out" || fail 'missing workshop hostname diagnosis'
+cp "$root/deploy/config/environments/Caddyfile.staging" "$fixture/Caddyfile"
+cp "$fixture/Caddyfile" "$fixture/loaded"
+cp "$fixture/Caddyfile" "$fixture/before-caddy"
+sed 's/^staging[.]toronto[.]togather[.]foundation, togather[.]ryankelln[.]com {/staging.toronto.togather.foundation {/' \
+    "$fixture/Caddyfile" > "$staging_source"
+if run staging; then fail 'staging loaded a template missing the workshop hostname'; fi
+grep -Fq 'togather.ryankelln.com' "$fixture/out" || fail 'missing workshop hostname diagnosis'
+cmp -s "$fixture/before-caddy" "$fixture/Caddyfile" || fail 'staging overwrote Caddyfile on rejection'
+cmp -s "$fixture/before-caddy" "$fixture/loaded" || fail 'staging reloaded Caddy on rejection'
+cp "$fixture/before-caddy" "$staging_source"
 flip staging green 8082 aaaaaaa blue
+grep -Fxq 'staging.toronto.togather.foundation, togather.ryankelln.com {' "$fixture/loaded" ||
+    fail 'staging rollback lost the workshop hostname'
+echo 'PASS: staging rollback rejects a template without the alias and preserves it on cutover'
 rm "$project/.deploy.conf.staging"
 expected_domain=staging.toronto.togather.foundation
 plan staging
@@ -221,6 +240,34 @@ cmp -s "$state" "$fixture/competing-state" || fail 'replaced container check cha
 diff -r --no-dereference "$fixture/before-history" "$history/staging" || fail 'replaced container check changed history'
 [[ ! -s "$fixture/events" ]] || fail 'rollback started the replaced container or changed traffic'
 echo 'PASS: rollback rechecks the inactive container image under lock'
+
+# A remote target can have an older deploy.sh that would overwrite live Caddy.
+# Exercise the launcher before it can connect to that target.
+STAGING_SOURCE="$staging_source" DEPLOY_SCRIPT="$scripts/deploy.sh" bash <<'BASH'
+set -euo pipefail
+source "$DEPLOY_SCRIPT"
+validate_git_commit() { :; }
+git() {
+    case "$*" in
+        'show old:deploy/config/environments/Caddyfile.staging')
+            printf 'staging.toronto.togather.foundation {\n}\n'
+            ;;
+        'show current:deploy/config/environments/Caddyfile.staging')
+            cat "$STAGING_SOURCE"
+            ;;
+        'remote get-url origin') printf 'https://example.invalid/server.git\n' ;;
+        *) return 99 ;;
+    esac
+}
+ssh() { remote_called=true; return 27; }
+remote_called=false
+if deploy_remote staging staging.fixture.invalid old; then exit 1; fi
+[[ "$remote_called" == false ]]
+result=0
+deploy_remote staging staging.fixture.invalid current || result=$?
+[[ "$remote_called" == true && "$result" == 1 ]]
+BASH
+echo 'PASS: remote staging refuses an old template before SSH and dispatches an alias-capable target'
 
 # Run the public Make recipes with their default shell and capture both SSH
 # arguments. Config files and the Makefile all live in the same fixture checkout.

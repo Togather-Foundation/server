@@ -391,7 +391,7 @@ Always validate configuration syntax before reloading:
 docker compose -f docker-compose.blue-green.yml exec caddy caddy validate --config /etc/caddy/Caddyfile
 
 # For staging/production (system Caddy)
-sudo caddy validate --config /etc/caddy/Caddyfile
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
 
 # Expected output:
 # Valid configuration
@@ -447,7 +447,7 @@ sudo nano /etc/caddy/Caddyfile
 #   }
 
 # 2. Validate configuration
-sudo caddy validate --config /etc/caddy/Caddyfile
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
 
 # 3. Reload if validation passes
 sudo caddy reload --config /etc/caddy/Caddyfile --force

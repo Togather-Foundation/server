@@ -11,7 +11,7 @@ The Togather server uses **different Caddy setups for different environments**:
 
 ## Why Caddy?
 
-- **Automatic HTTPS**: Obtains and renews SSL certificates automatically via Let's Encrypt
+- **Automatic HTTPS**: Obtains and renews TLS certificates automatically using ACME issuers such as Let's Encrypt and ZeroSSL
 - **Simple Configuration**: Human-readable Caddyfile format
 - **Modern Defaults**: HTTP/2, HTTPS redirects, and security headers out of the box
 - **Zero Downtime**: Graceful config reloads without dropping connections
@@ -90,6 +90,37 @@ docker compose -f docker-compose.blue-green.yml exec caddy caddy reload --config
 - Manual: Edit `/etc/caddy/Caddyfile` and run `sudo caddy reload --config /etc/caddy/Caddyfile --force`
 
 ---
+
+### Toronto staging workshop hostname
+
+Both `staging.toronto.togather.foundation` and `togather.ryankelln.com` serve
+Toronto staging through the same site block. Each hostname resolves to the
+staging server and Caddy manages its TLS certificate. Keep `SERVER_BASE_URL` set
+to `https://staging.toronto.togather.foundation` so event IDs and generated links
+continue to use the canonical hostname.
+
+Use a current checkout to launch staging deployments and a target revision
+whose `Caddyfile.staging` includes both names. Remote deploys check the target
+template before connecting, and current traffic switches and package installs
+check the template before copying it. Older deploy scripts and packages
+predate these checks. To return to the previous application slot, use
+[`make rollback-staging`](remote-deployment.md) after the checkout on the
+staging host includes the alias and the deploy checks.
+
+After staging deploys or rollbacks, verify HTTPS and the workshop query on
+both hostnames:
+
+```bash
+for host in staging.toronto.togather.foundation togather.ryankelln.com; do
+    curl --fail --silent --show-error "https://$host/health"
+    curl --fail --silent --show-error "https://$host/api/v1/events?q=knitting&limit=1&context=document"
+done
+```
+
+On the staging server, check certificate issuance and renewal in
+`sudo journalctl -u caddy`. When validating the system Caddyfile manually,
+run `sudo -u caddy caddy validate --config /etc/caddy/Caddyfile` so Caddy can
+write any log files created during validation.
 
 ## Installation (Staging/Production)
 
@@ -200,7 +231,7 @@ sudo ufw status
 ### Validate Configuration
 
 ```bash
-sudo caddy validate --config /etc/caddy/Caddyfile
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
 ```
 
 Should output: `Valid configuration`
@@ -220,7 +251,7 @@ sudo systemctl status caddy
 
 ### Monitor Certificate Acquisition
 
-Caddy will automatically obtain SSL certificates from Let's Encrypt:
+Caddy obtains TLS certificates automatically. The journal records which issuer succeeded.
 
 ```bash
 # Watch Caddy logs for certificate acquisition
@@ -272,7 +303,7 @@ reverse_proxy localhost:8082 {
 2. **Validate configuration**:
 
 ```bash
-sudo caddy validate --config /etc/caddy/Caddyfile
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
 ```
 
 3. **Reload Caddy** (zero downtime):
@@ -376,9 +407,9 @@ curl http://localhost:2019/config/ | jq
 
 ```bash
 # Certificate details
-echo | openssl s_client -connect staging.toronto.togather.foundation:443 -servername staging.toronto.togather.foundation 2>/dev/null | openssl x509 -noout -dates
+echo | openssl s_client -connect staging.toronto.togather.foundation:443 -servername staging.toronto.togather.foundation 2>/dev/null | openssl x509 -noout -issuer -dates
 
-# Should show valid dates and issuer (Let's Encrypt)
+# Expect valid dates and the issuer for the hostname
 
 # List all certificates managed by Caddy
 sudo caddy list-certificates
@@ -408,7 +439,7 @@ sudo journalctl -u caddy -n 100
 
 # Common issues:
 # - "acme: error: 400" - DNS not propagated yet
-# - "dial tcp: connection refused" - Caddy can't reach Let's Encrypt
+# - "dial tcp: connection refused" - Caddy can't reach the ACME issuer
 # - "timeout" - Firewall blocking port 80 or 443
 
 # Verify ports are open
@@ -445,10 +476,10 @@ curl http://localhost:8082/health
 
 ```bash
 # Validate syntax
-sudo caddy validate --config /etc/caddy/Caddyfile
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
 
 # View detailed errors
-sudo caddy validate --config /etc/caddy/Caddyfile 2>&1
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile 2>&1
 
 # Common issues:
 # - Syntax errors in Caddyfile
@@ -473,10 +504,10 @@ sudo systemctl restart caddy
 
 ```bash
 # Validate syntax
-sudo caddy validate --config /etc/caddy/Caddyfile
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
 
 # View errors
-sudo caddy validate --config /etc/caddy/Caddyfile 2>&1
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile 2>&1
 ```
 
 ### Health Check Fails

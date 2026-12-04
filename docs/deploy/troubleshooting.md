@@ -187,7 +187,7 @@ cd /opt/togather/src
 **Diagnosis:**
 ```bash
 # Check Caddy configuration
-sudo caddy validate --config /etc/caddy/Caddyfile
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
 
 # Check current traffic routing
 curl -I https://<domain>/health | grep -i x-togather-slot
@@ -204,7 +204,7 @@ curl -s https://<domain>/version | jq -r '.git_commit'
 1. **Fix Caddy configuration syntax error**
    ```bash
    # Validate configuration
-   sudo caddy validate --config /etc/caddy/Caddyfile
+   sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
    
    # If syntax error, edit Caddyfile
    sudo nano /etc/caddy/Caddyfile
@@ -938,7 +938,7 @@ curl http://localhost:8081/health
 2. **Nginx configuration error**
    ```bash
     # Validate Caddy config
-    sudo caddy validate --config /etc/caddy/Caddyfile
+    sudo -u caddy caddy validate --config /etc/caddy/Caddyfile
    ```
 
 3. **Port mismatch**

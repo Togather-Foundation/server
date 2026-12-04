@@ -101,6 +101,10 @@ configure_caddy() {
         return 0
     fi
     
+    if [[ "$ENVIRONMENT" == "staging" ]]; then
+        bash "${APP_DIR}/deploy/scripts/check-staging-caddyfile.sh" < "$CADDYFILE_SOURCE" || return 1
+    fi
+
     # Deploy Caddyfile
     log "  → Deploying ${ENVIRONMENT} Caddyfile to /etc/caddy/Caddyfile..."
     cp "$CADDYFILE_SOURCE" /etc/caddy/Caddyfile
@@ -115,7 +119,7 @@ configure_caddy() {
     success "Log file created: /var/log/caddy/${ENVIRONMENT}.${LOG_CITY}.log"
     
     # Validate Caddyfile
-    if caddy validate --config /etc/caddy/Caddyfile 2>&1 | grep -q "Valid"; then
+    if sudo -u caddy caddy validate --config /etc/caddy/Caddyfile 2>&1 | grep -q "Valid"; then
         success "Caddyfile validated successfully"
     else
         warning "Caddyfile validation failed - check /etc/caddy/Caddyfile"

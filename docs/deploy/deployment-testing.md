@@ -479,6 +479,9 @@ fixtures or mutate the target database.
   # Should return version number
   ```
 
+For Toronto staging, also run the [HTTPS and workshop query checks on both
+hostnames](caddy.md#toronto-staging-workshop-hostname) after a deploy or rollback.
+
 ### Rollback Test (Optional - Only in Staging)
 
 - [ ] **Can perform rollback successfully**
