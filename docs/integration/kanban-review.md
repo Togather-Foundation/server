@@ -1,12 +1,12 @@
 <!-- AGENT:NAV
 purpose:~review;reviewer;branch;ticket;default;detail;handoff;revision
-lines:93
+lines:97
 nav[5]{s,n,name,about}:
-12,82,#Review handoff and waiting,~review;reviewer;branch;ticket;default
+12,86,#Review handoff and waiting,~review;reviewer;ticket;branch;default
 18,13,##Hand off a reviewable revision,~branch;commit;complete;review;revision
 31,9,##Interpret the verdict,~merge;revision;approval;branch;pushed
-40,14,##Quiet waiting,~review;approvals;branch;events;pending
-54,40,##Optional Hermes kanban integration,~reviewer;ticket;review;default;detail
+40,18,##Quiet waiting,~review;approvals;branch;events;landing
+58,40,##Optional Hermes kanban integration,~reviewer;ticket;review;default;detail
 -->
 
 # Review handoff and waiting
@@ -38,6 +38,10 @@ and remove the merged branch after the merge is pushed. Report actual blockers
 separately from ordinary review waiting.
 
 ## Quiet waiting
+
+For a delegated watch and authorized landing, pass the reviewed refs, ticket IDs,
+and merge authority to a worker using the
+[landing skill](../../skills/land-reviewed-work/SKILL.md).
 
 Announce the review handoff once. Further updates should convey actionable verdicts,
 blockers, meaningful evidence or requested status. Avoid narrating heartbeats,

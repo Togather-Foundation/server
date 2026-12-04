@@ -1,13 +1,13 @@
 <!-- AGENT:NAV
 purpose:codex;agents;repository;mcp;configuration;skills;configure;files
-lines:109
+lines:110
 nav[6]{s,n,name,about}:
-13,97,#Agent Tooling,~codex;agents;repository;mcp;skills
+13,98,#Agent Tooling,~codex;agents;repository;skills;mcp
 20,18,##Codex setup,~codex;togather;hermes;mcp;optional
-38,14,##Shared instructions,~skill;skills;agents;configure;files
-52,22,##Custom agents,~agents;docs;reviewer;change;codex
-74,19,##MCP configuration boundary,~codex;configuration;mcp;hermes;repository
-93,17,##Verification,~codex;configuration;mcp;pathlib;toml
+38,15,##Shared instructions,~skill;skills;agents;configure;files
+53,22,##Custom agents,~agents;docs;reviewer;change;codex
+75,19,##MCP configuration boundary,~codex;configuration;mcp;hermes;repository
+94,17,##Verification,~codex;configuration;mcp;pathlib;toml
 -->
 
 # Agent Tooling
@@ -43,6 +43,7 @@ to each client.
 | Reusable skills | `skills/<name>/SKILL.md` | `.codex/skills/<name>` symlink | Native skill or command symlink |
 | Configure a scraper | `skills/configure-source/SKILL.md` | `$configure-source` | `/configure-source` |
 | Cut a release | `skills/release/SKILL.md` | `$release` | `/release` |
+| Wait for reviews and land approved work | [Landing skill](../../skills/land-reviewed-work/SKILL.md) | `$land-reviewed-work` | Load the canonical skill |
 | Specialized roles | `agents/agents/*.md` | Thin custom-agent wrappers | Symlinked native agent definitions |
 
 The adapter files contain only client-specific schema. Workflow prose is not copied,

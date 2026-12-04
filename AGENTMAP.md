@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:39
-files[21]{path,lines,about}:
+lines:41
+files[22]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
@@ -13,7 +13,7 @@ docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/
 README.md,122,test;agents;development;tests;agent;guide;race;architecture
-agent-tooling.md,109,codex;agents;repository;mcp;configuration;skills;configure;files
+agent-tooling.md,110,codex;agents;repository;mcp;configuration;skills;configure;files
 architecture.md,1480,event;events;api;json;data;sel;artsdata;https
 development.md,552,validation;logger;server;pyshacl;ttl;log;shacl;event
 security.md,583,security;admin;rate;server;api;key;data;agent
@@ -23,13 +23,15 @@ docs/deploy/
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
-kanban-review.md,93,review;reviewer;branch;ticket;default;detail;handoff;revision
+kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
 tg-review.md,577,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/
 SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
+skills/land-reviewed-work/
+SKILL.md,114,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
 SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
 skills/togather-review/
