@@ -1,5 +1,7 @@
 # Prometheus Configuration for Togather SEL Server
-# Scrapes metrics from blue-green deployment slots
+# Each blue-green slot is scraped directly at /metrics. The up metric reflects
+# scrape success. At rest, only the serving slot runs. Expect up=0 and a
+# Docker DNS lookup error in lastError for the stopped slot.
 
 global:
   # How frequently to scrape targets
@@ -20,23 +22,9 @@ scrape_configs:
         labels:
           slot: 'blue'
           service: 'togather-server'
-    
-    # Scrape /metrics endpoint
     metrics_path: '/metrics'
-    
-    # Scrape interval for this job (overrides global)
     scrape_interval: 15s
     scrape_timeout: 10s
-    
-    # Health check before scraping
-    # If /health returns non-200, mark target as down
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: togather-blue:8080
 
   # Green deployment slot
   - job_name: 'togather-green'
@@ -45,18 +33,9 @@ scrape_configs:
         labels:
           slot: 'green'
           service: 'togather-server'
-    
     metrics_path: '/metrics'
     scrape_interval: 15s
     scrape_timeout: 10s
-    
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: togather-green:8080
 
   # Prometheus self-monitoring
   - job_name: 'prometheus'
