@@ -67,7 +67,7 @@ shipped the next day.
 ```bash
 apt-cache madison caddy                                        # what is available
 sudo apt-get install -y --only-upgrade caddy                   # never a bare apt-get upgrade
-sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl restart caddy
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile && sudo systemctl restart caddy
 sudo apt-get install -y caddy=<previous-version>               # rollback
 ```
 
@@ -229,7 +229,7 @@ next deploy, which silently reverts it.
   `localhost` can all be true while the public endpoint is broken.
 
 ```bash
-sudo caddy validate --config /etc/caddy/Caddyfile \
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile \
   && sudo systemctl reload caddy \
   && curl -sS -o /dev/null -w '%{http_code}\n' https://your-node.example.org/health
 ```

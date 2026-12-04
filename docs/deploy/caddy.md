@@ -190,9 +190,10 @@ Copy the included Caddyfile to the server:
 
 ```bash
 # On your development machine
-scp deploy/config/environments/Caddyfile.staging user@staging.toronto.togather.foundation:/tmp/
+bash deploy/scripts/check-staging-caddyfile.sh < deploy/config/environments/Caddyfile.staging &&
+  scp deploy/config/environments/Caddyfile.staging user@staging.toronto.togather.foundation:/tmp/
 
-# On the server
+# On the server, after the upload succeeds
 sudo mv /tmp/Caddyfile.staging /etc/caddy/Caddyfile
 sudo chown root:root /etc/caddy/Caddyfile
 sudo chmod 644 /etc/caddy/Caddyfile

@@ -156,22 +156,17 @@ Same process as staging, but use `.env.production.example` template and create `
 
 ### Staging Deployment
 
-1. **Deploy Caddyfile**:
+1. **Deploy staging from the current checkout**. The deploy script checks
+   that the Caddyfile declares both staging hostnames before syncing it.
    ```bash
-   scp deploy/config/environments/Caddyfile.staging SERVER:/tmp/
-   ssh SERVER 'sudo cp /tmp/Caddyfile.staging /etc/caddy/Caddyfile'
-   ssh SERVER 'sudo systemctl reload caddy'
+   ./deploy/scripts/deploy.sh staging --version HEAD
    ```
 
-2. **Deploy application**:
-   ```bash
-   ./deploy/scripts/deploy.sh staging
-   ```
-
-3. **Run smoke tests**:
+2. **Run smoke tests** and verify the workshop query on both hostnames.
    ```bash
    make test-staging-smoke
    ```
+   See [Toronto staging workshop hostname](../../../docs/deploy/caddy.md#toronto-staging-workshop-hostname).
 
 ### Production Deployment
 
@@ -179,7 +174,7 @@ Same process as staging, but use `.env.production.example` template and create `
    ```bash
    scp deploy/config/environments/Caddyfile.production SERVER:/tmp/
    ssh SERVER 'sudo cp /tmp/Caddyfile.production /etc/caddy/Caddyfile'
-   ssh SERVER 'sudo caddy validate --config /etc/caddy/Caddyfile'
+   ssh SERVER 'sudo -u caddy caddy validate --config /etc/caddy/Caddyfile'
    ssh SERVER 'sudo systemctl reload caddy'
    ```
 

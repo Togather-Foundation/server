@@ -269,6 +269,34 @@ deploy_remote staging staging.fixture.invalid current || result=$?
 BASH
 echo 'PASS: remote staging refuses an old template before SSH and dispatches an alias-capable target'
 
+# Exercise the package installer until it reaches its Caddyfile copy step.
+sed -n '/^configure_caddy()/,/^}/p' "$root/deploy/scripts/install.sh.template" > "$fixture/install-caddy.sh"
+sed 's/^staging[.]toronto[.]togather[.]foundation, togather[.]ryankelln[.]com {/staging.toronto.togather.foundation {/' \
+    "$fixture/before-caddy" > "$staging_source"
+run_install() {
+    APP_DIR="$project" ENVIRONMENT=staging INSTALL_CADDY="$fixture/install-caddy.sh" bash <<'BASH'
+set -euo pipefail
+source "$INSTALL_CADDY"
+command() { [[ "$*" == '-v caddy' ]]; }
+log() { :; }
+warning() { :; }
+cp() {
+    [[ "$1" == "$APP_DIR/deploy/config/environments/Caddyfile.staging" && "$2" == '/etc/caddy/Caddyfile' ]] || exit 99
+    exit 42
+}
+configure_caddy
+BASH
+}
+install_result=0
+run_install > "$fixture/out" 2>&1 || install_result=$?
+[[ "$install_result" == 1 ]] || fail "installer accepted a staging template missing the alias ($install_result)"
+grep -Fq 'togather.ryankelln.com' "$fixture/out" || fail 'installer omitted the missing alias diagnosis'
+cp "$fixture/before-caddy" "$staging_source"
+install_result=0
+run_install > "$fixture/out" 2>&1 || install_result=$?
+[[ "$install_result" == 42 ]] || fail "installer did not reach the Caddyfile copy ($install_result)"
+echo 'PASS: the package installer rejects a template that drops the alias before copying it'
+
 # Run the public Make recipes with their default shell and capture both SSH
 # arguments. Config files and the Makefile all live in the same fixture checkout.
 cp "${MAKEFILE_UNDER_TEST:-$root/Makefile}" "$project/Makefile"
