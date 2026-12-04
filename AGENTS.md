@@ -356,7 +356,7 @@ source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cl
 skills/agentmap-maintain/
 SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
 skills/land-reviewed-work/
-SKILL.md,114,review;merge;ticket;landing;return;reviewed;push;target
+SKILL.md,118,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
 SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
 skills/togather-review/

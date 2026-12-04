@@ -4,12 +4,12 @@ description: Wait for already-submitted reviews and land approved Togather work 
 ---
 <!-- AGENT:NAV
 purpose:~review;merge;ticket;landing;return;reviewed;push;target
-lines:114
+lines:118
 nav[4]{s,n,name,about}:
-15,100,#Land reviewed work,~review;merge;landing;ticket;target
-24,26,##Handoff,~checks;reviewed;authority;branch;group
-50,26,##Wait for verdicts,~full;ticket;parent;verdict;events
-76,39,##Land and verify,~merge;target;landing;run;changes
+15,104,#Land reviewed work,~review;merge;landing;full;ticket
+24,27,##Handoff,~checks;reviewed;authority;branch;group
+51,27,##Wait for verdicts,~full;ticket;verdict;wake;events
+78,41,##Land and verify,~merge;landing;target;run;sha
 -->
 
 # Land reviewed work
@@ -23,8 +23,9 @@ its review rules and the configured tracker's current tool schemas.
 
 ## Handoff
 
-The orchestrator can give this to a lower-cost worker in a fresh context. Give
-one agent ownership per landing group. A group is the set of tickets and
+The orchestrator can give this to a lower-cost worker in a fresh context. In
+Codex, start with Luna when available. Give one agent ownership per landing group.
+A group is the set of tickets and
 revisions that must land together. Independent groups can proceed independently
 when repository checks and shared test resources permit.
 
@@ -64,25 +65,28 @@ missing review details when the tracker cannot establish them unambiguously.
    Return immediately on changes requested, an actionable blocker, an ambiguous
    verdict that cannot be resolved, or an applicable deadline. Include the full
    findings or a retrievable reference with the relevant details and remaining work.
-4. Keep routine waiting quiet. In a live Codex collaboration, notify the parent
-   with `send_message` for a blocker or changes requested and return the result;
-   the parent can wait for agent completion without polling the tracker. For a
-   suspended or ended parent, use a configured durable wake or notification
-   route only when its capability is confirmed. If the host cannot wake that
-   parent, leave a resumable handoff through the authorized fallback and state
-   that a wake was unavailable. Preserve the review identities, full SHAs,
-   event cursors and pending actions.
+4. Keep routine waiting quiet. In a live Codex collaboration, `send_message`
+   can wake an active parent waiting in `wait_agent`. Return the full decision
+   or a retrievable reference with the handoff state. A completed parent needs a
+   separate route that starts a new turn. When setting up a durable wake route,
+   test it with a harmless verdict while the parent is suspended. Confirm it
+   resumes the orchestrator with the verdict and checkpoint before relying on
+   it. Without a verified wake route, leave a resumable handoff through the
+   authorized fallback and report wake unavailable. Preserve the review
+   identities, full SHAs, event cursors and pending actions.
 
 ## Land and verify
 
-1. Confirm merge authority and fetch the target. Check for an earlier successful
-   landing before requiring the source branches to exist. Accept remote ancestry
+1. Confirm merge authority, fetch the remote target and record its full tip SHA.
+   Check for an earlier successful landing before requiring the source branches
+   to exist. Accept remote ancestry
    or equivalent provider merge evidence tied to the exact approved revision.
    If still pending, fetch the reviewed refs.
    If a source ref moved, or if changes to the review base invalidate an
    approval under the repository or review rules, return to the orchestrator.
-2. Prepare the merge in an isolated checkout whenever the contributor's checkout
-   has local changes. Use the repository's merge method and approved revisions.
+2. Start the landing checkout at the exact fetched target SHA. Use an isolated
+   checkout if the contributor's checkout has local changes. Confirm the base
+   before merging the approved revisions with the repository's merge method.
    A clean merge onto a newer target may proceed when its review is still valid.
    Return conflicts or proposed changes to the approved content to the orchestrator.
 3. Run required merge gates on the resulting tree. Togather requires
@@ -91,7 +95,7 @@ missing review details when the tracker cannot establish them unambiguously.
    databases share container names. Reuse evidence only when it covers the exact
    resulting tree and meets repository policy. Correct routine test environment
    failures within scope. Return code failures or missing required capabilities.
-4. Before pushing, checkpoint the target tip, tested result SHA or equivalent
+4. Before pushing, checkpoint the fetched target SHA, tested result SHA or equivalent
    provider evidence, checks, and pending tracker and cleanup actions. Keep it
    in resumable task state and refresh it if the merge result changes. Recheck the
    approvals and relevant remote refs immediately before mutation. Push the tested
