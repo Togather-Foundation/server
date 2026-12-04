@@ -9,13 +9,14 @@
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [Quick Start](#quick-start)
-3. [Configuration](#configuration)
-4. [Dashboards](#dashboards)
-5. [Metrics Reference](#metrics-reference)
-6. [Alerting](#alerting)
-7. [Troubleshooting](#troubleshooting)
-8. [Best Practices](#best-practices)
+2. [External monitoring contract](#external-monitoring-contract)
+3. [Quick Start](#quick-start)
+4. [Configuration](#configuration)
+5. [Dashboards](#dashboards)
+6. [Metrics Reference](#metrics-reference)
+7. [Alerting](#alerting)
+8. [Troubleshooting](#troubleshooting)
+9. [Best Practices](#best-practices)
 
 ---
 
@@ -61,6 +62,88 @@ The Togather monitoring stack provides real-time observability into server perfo
 **Recommended for Production**:
 - 8GB RAM minimum (4GB server + 3GB monitoring + 1GB overhead)
 - 50GB disk space (database + snapshots + Prometheus retention)
+
+---
+
+## External monitoring contract
+
+For off-box staging monitoring, Caddy on ports 80/443 and Prometheus on port
+9090 are the exposed entry points. `BLUE_GREEN_BIND_IP` in `.env.staging` binds
+blue port 8081 and green port 8082 to `127.0.0.1`. Direct probes from another
+host are expected to time out. See
+[staging proxy and slot settings](env-management.md#staging-proxy-trust).
+
+### Serving slot and application health
+
+Use `GET /health` via the public HTTPS hostname to identify the slot serving
+traffic. The response includes `slot`, `version`, `git_commit`, `docs_url`, and
+the `database`, `http_endpoint`, `job_queue`, `jsonld_contexts`, and `migrations`
+checks. Read the top-level `status` along with the HTTP code. All checks must pass
+for `status` to be `healthy`, and a `degraded` response can still return HTTP 200.
+
+Run these examples from a workstation that can reach staging. They use Bash,
+`curl`, and `jq`.
+
+```bash
+curl -sS --max-time 10 'https://staging.toronto.togather.foundation/health' |
+  jq -c '{status, version, git_commit, slot, docs_url, checks: (.checks // {} | map_values(.status))}'
+```
+
+### Per-slot scrape status
+
+For slot liveness, query Prometheus `up` by `job` and `slot`. The
+[slot jobs](../../deploy/config/prometheus.yml) scrape each container's
+`/metrics` endpoint. At rest, only the serving slot runs. The stopped slot
+normally shows `up=0` and may report a Docker-DNS lookup failure in the target's
+`lastError`. Treat that idle-slot result as expected and use the slot named by
+`/health` to identify the serving slot's scrape series.
+
+```bash
+curl -fsS --max-time 10 --get \
+  --data-urlencode 'query=up{job=~"togather-(blue|green)"}' \
+  'http://192.46.222.199:9090/api/v1/query' |
+  jq -c '.data.result[] | {job: .metric.job, slot: .metric.slot, up: .value[1]}'
+
+curl -fsS --max-time 10 'http://192.46.222.199:9090/api/v1/targets?state=active' |
+  jq -c '.data.activeTargets[] | select(.labels.slot == "blue" or .labels.slot == "green") | {slot: .labels.slot, health, lastError}'
+```
+
+### Metrics for external checks
+
+| Metric | Watcher use |
+|---|---|
+| `togather_http_requests_total{status}` | Request counts and error rates by HTTP status |
+| `togather_db_connections_in_use` | Acquired database pool connections |
+| `togather_db_connections_max_open` | Configured database pool limit |
+| `togather_river_jobs_in_flight` | River jobs currently executing |
+| `togather_geocoding_failures_total` | Geocoding failure counts and rates |
+
+A labeled counter such as `togather_geocoding_failures_total` may have no series
+until its first increment. A successful `rate()` query can then return an empty
+vector. After confirming the serving slot is being scraped and the query window
+has enough samples, count that absent failure series as zero. Handle query
+errors and unavailable scrapes separately.
+
+Calculate pool utilization only when `togather_db_connections_max_open` is
+positive. For alert calculations, treat zero as unlimited and skip the
+utilization percentage. The current PostgreSQL pool reports a positive limit
+once the [database collector](../../internal/metrics/database.go) publishes
+its stats.
+
+```bash
+curl -fsS --max-time 10 --get \
+  --data-urlencode 'query=rate(togather_geocoding_failures_total{slot="blue"}[5m])' \
+  'http://192.46.222.199:9090/api/v1/query' |
+  jq -c '{status, result: .data.result}'
+```
+
+The example filters on `blue`. Use the slot returned by the public health probe
+for a live check.
+
+On 2026-12-02, commit `f6928a9` restricted staging's direct slot ports to
+loopback. The watcher kept probing those ports on the public IP and raised
+false alerts every hour while the site was healthy. The alerts stopped after
+the watcher switched to the public `/health` probe.
 
 ---
 
@@ -146,7 +229,7 @@ Then deploy:
 
 ### Prometheus Configuration
 
-Location: `deploy/config/prometheus/prometheus.yml`
+Location: `deploy/config/prometheus.yml`
 
 **Default Scrape Targets**:
 ```yaml
@@ -166,7 +249,10 @@ scrape_configs:
           slot: 'green'
 ```
 
-**Adjusting Scrape Interval**:
+**Adjusting Scrape Interval**. Set `scrape_interval` on each slot job to change
+slot polling. The global value applies to jobs without an override, such as
+the Prometheus self-scrape. If you shorten a job's interval, set `scrape_timeout`
+to at most that interval.
 
 ```yaml
 global:
@@ -519,10 +605,10 @@ max(togather_health_check_latency_ms)
 **Example Queries**:
 ```promql
 # Connection pool utilization percentage
-100 * togather_db_connections_in_use / togather_db_connections_max_open
+100 * togather_db_connections_in_use / (togather_db_connections_max_open > 0)
 
 # Alert on pool exhaustion (>80% in use)
-togather_db_connections_in_use / togather_db_connections_max_open > 0.8
+togather_db_connections_in_use / (togather_db_connections_max_open > 0) > 0.8
 ```
 
 ---
@@ -965,7 +1051,7 @@ groups:
       # Database connection pool exhaustion
       - alert: DatabasePoolExhausted
         expr: |
-          togather_db_connections_in_use / togather_db_connections_max_open > 0.8
+          togather_db_connections_in_use / (togather_db_connections_max_open > 0) > 0.8
         for: 5m
         labels:
           severity: warning
@@ -1133,10 +1219,11 @@ receivers:
    # Open Prometheus UI
    open http://localhost:9090/targets
    
-   # Look for targets with status "DOWN"
+   # Check whether the serving slot is DOWN. The idle slot is expected to be DOWN.
    ```
 
-2. **Verify server is exposing metrics**:
+2. **Verify the serving slot exposes metrics**. On the deployment host, run
+   the command for the slot named by the public health probe.
    ```bash
    # Blue slot
    curl http://localhost:8081/metrics | head -20
@@ -1159,7 +1246,7 @@ receivers:
 
 4. **Verify network connectivity**:
    ```bash
-   # From Prometheus container to server
+   # From Prometheus to the serving slot (blue in this example)
    docker exec togather-prometheus wget -O- http://togather-blue:8080/metrics
    ```
 
@@ -1230,12 +1317,9 @@ receivers:
        - '--storage.tsdb.retention.time=7d'  # Reduce from 15d
    ```
 
-2. **Decrease scrape frequency**:
-   ```yaml
-   # deploy/config/prometheus/prometheus.yml
-   global:
-     scrape_interval: 30s  # Increase from 15s
-   ```
+2. **Decrease slot scrape frequency**. In `deploy/config/prometheus.yml`,
+   increase `scrape_interval` from 15s to 30s on both `togather-blue` and
+   `togather-green`.
 
 3. **Check disk usage**:
    ```bash
@@ -1273,7 +1357,8 @@ receivers:
 
 **Solutions**:
 
-1. **Trigger health check**:
+1. **Trigger the serving slot health check**. On the deployment host, run
+   the command for the slot named by the public health probe.
    ```bash
    # Health checks update on every /health request
    curl http://localhost:8081/health
