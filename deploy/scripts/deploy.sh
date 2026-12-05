@@ -52,6 +52,8 @@ LOG_DIR="${HOME}/.togather/logs/deployments"
 # fabricated state file + history (dry run, or a test harness) without sudo.
 DEPLOYMENT_HISTORY_DIR="${TOGATHER_DEPLOYMENT_HISTORY_DIR:-/var/lib/togather/deployments}"
 LOCK_TIMEOUT=1800  # 30 minutes in seconds
+# Allow at least the 30s MCP GracefulShutdownTimeout with headroom for worker and pool cleanup.
+SLOT_STOP_TIMEOUT_SECONDS=45
 
 # Color codes for output
 RED='\033[0;31m'
@@ -2481,7 +2483,7 @@ rollback_print_plan() {
     log "INFO" "  caddy:         currently $(rollback_caddy_target) -> would point at localhost:${ROLLBACK_PORT}"
     log "INFO" "  verify:        https://${NODE_DOMAIN:-${env}.toronto.togather.foundation}/version"
     log "INFO" "  state:         active_slot -> ${ROLLBACK_SLOT}, rollback appended to history"
-    log "INFO" "  retire:        docker stop togather-server-${ROLLBACK_ACTIVE_SLOT} after the switch"
+    log "INFO" "  retire:        docker stop -t ${SLOT_STOP_TIMEOUT_SECONDS} togather-server-${ROLLBACK_ACTIVE_SLOT} after the switch"
 
     case "${image_rc}" in
         0)
@@ -2684,7 +2686,7 @@ main_rollback() {
     # data, so the outgoing slot does not stay up.
     local old_container_name="togather-server-${ROLLBACK_ACTIVE_SLOT}"
     log "INFO" "Stopping outgoing container: ${old_container_name}"
-    if docker stop "${old_container_name}" 2>/dev/null; then
+    if docker stop -t "${SLOT_STOP_TIMEOUT_SECONDS}" "${old_container_name}" 2>/dev/null; then
         log "SUCCESS" "Stopped ${old_container_name}"
     else
         log "WARN" "Could not stop ${old_container_name} (may already be stopped or not exist)"
@@ -2837,7 +2839,7 @@ deploy() {
     # running, preserving service continuity until the operator intervenes.
     local old_container_name="togather-server-${old_slot}"
     log "INFO" "Stopping old container to prevent dual River worker execution: ${old_container_name}"
-    if docker stop "${old_container_name}" 2>/dev/null; then
+    if docker stop -t "${SLOT_STOP_TIMEOUT_SECONDS}" "${old_container_name}" 2>/dev/null; then
         log "SUCCESS" "Stopped old container: ${old_container_name}"
     else
         # Non-fatal: container may already be stopped or may not exist

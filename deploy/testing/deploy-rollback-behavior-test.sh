@@ -55,7 +55,7 @@ case "$1 $2" in
         [[ "$CASE" != wrong-image ]] || tag=bad
         echo "id-$tag"
         ;;
-    'start togather-server-'*|'stop togather-server-'*) echo "$*" >> "$FIXTURE/events" ;;
+    'start togather-server-'*|'stop '*) echo "$*" >> "$FIXTURE/events" ;;
     *) exit 99 ;;
 esac
 DOCKER
@@ -155,7 +155,7 @@ flip() {
     run "$env" || fail "$env rollback to $slot"
     local events
     events=$(printf '%s\n' "start togather-server-$slot" "http://localhost:$port/health" reload \
-        "https://$expected_domain/version" "stop togather-server-$old")
+        "https://$expected_domain/version" "stop -t 45 togather-server-$old")
     [[ "$(cat "$fixture/events")" == "$events" ]] || fail "unexpected $env operation order or endpoint"
     grep -Fq "header_down X-Togather-Slot \"$slot\"" "$fixture/loaded" || fail "wrong loaded slot header"
     grep -Fq "reverse_proxy localhost:$port" "$fixture/loaded" || fail "wrong loaded port"
@@ -180,7 +180,7 @@ for test_case in no-compose unhealthy; do
     health_timeout=0
     if run production; then fail "$test_case rollback succeeded"; fi
     cmp -s "$fixture/before" "$state" || fail "$test_case changed deployment state"
-    if grep -Eq 'reload|https://|stop togather-server' "$fixture/events"; then fail "$test_case switched traffic"; fi
+    if grep -Eq 'reload|https://|^stop ' "$fixture/events"; then fail "$test_case switched traffic"; fi
     case "$test_case" in
         no-compose) grep -Fq 'No docker compose' "$fixture/out" || fail 'missing Compose diagnosis' ;;
         unhealthy) grep -Fq 'Health check failed for the green slot' "$fixture/out" || fail 'missing health diagnosis' ;;
