@@ -123,8 +123,8 @@ func runServer() error {
 	logger.Info().Msg("database metrics collector started")
 
 	// Create a shutdown context that is cancelled when the server receives SIGINT/SIGTERM.
-	// This is passed to long-running background goroutines (e.g. TriggerScrape) so they
-	// are aware of graceful drain and stop hitting a closing DB pool.
+	// This stops the MCP notification streams and tells background goroutines
+	// such as TriggerScrape to stop using the DB pool before it closes.
 	shutdownCtx, shutdownCancel := context.WithCancel(context.Background())
 	defer shutdownCancel()
 
@@ -168,15 +168,9 @@ func runServer() error {
 		}()
 	}
 
-	// Create HTTP server
-	server := &http.Server{
-		Addr:              fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port),
-		Handler:           routerWithClient.Handler,
-		ReadTimeout:       10 * time.Second, // Total time to read request
-		WriteTimeout:      30 * time.Second, // Total time to write response
-		ReadHeaderTimeout: 5 * time.Second,  // Time to read headers
-		MaxHeaderBytes:    1 << 20,          // 1 MB max header size
-	}
+	server := newHTTPServer(fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port), routerWithClient.Handler, shutdownCtx)
+	signals, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSignals()
 
 	// Start server in background
 	go func() {
@@ -187,7 +181,33 @@ func runServer() error {
 	}()
 
 	// Wait for shutdown signal
-	return gracefulShutdown(server, logger, shutdownCancel)
+	return gracefulShutdown(server, logger, signals, shutdownCancel)
+}
+
+func newHTTPServer(addr string, handler http.Handler, shutdownCtx context.Context) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           drainMCPStreams(shutdownCtx, handler),
+		ReadTimeout:       10 * time.Second, // Total time to read request
+		WriteTimeout:      30 * time.Second, // Total time to write response
+		ReadHeaderTimeout: 5 * time.Second,  // Time to read headers
+		MaxHeaderBytes:    1 << 20,          // 1 MB max header size
+	}
+}
+
+// drainMCPStreams closes open MCP notification streams when graceful shutdown
+// starts. Finite requests, including MCP tool calls, can finish normally.
+func drainMCPStreams(shutdownCtx context.Context, handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/mcp" {
+			ctx, cancel := context.WithCancel(r.Context())
+			defer cancel()
+			stop := context.AfterFunc(shutdownCtx, cancel)
+			defer stop()
+			r = r.WithContext(ctx)
+		}
+		handler.ServeHTTP(w, r)
+	})
 }
 
 func loadConfig() (config.Config, error) {
@@ -252,15 +272,12 @@ VALUES (gen_random_uuid(), $1, $2, $3, 'admin', true, now())`
 	return nil
 }
 
-func gracefulShutdown(server *http.Server, logger zerolog.Logger, shutdownCancel context.CancelFunc) error {
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-
-	<-stop
+func gracefulShutdown(server *http.Server, logger zerolog.Logger, signals context.Context, shutdownCancel context.CancelFunc) error {
+	<-signals.Done()
 	logger.Info().Msg("shutting down")
 
-	// Cancel the shutdown context immediately so background goroutines (e.g.
-	// TriggerScrape) stop before the DB pool closes.
+	// End unbounded MCP notification streams before HTTP shutdown waits for
+	// active requests. Background goroutines also stop using the DB pool.
 	shutdownCancel()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
