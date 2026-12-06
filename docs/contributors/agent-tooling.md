@@ -40,7 +40,7 @@ to each client.
 | Reusable skills | `skills/<name>/SKILL.md` | `.codex/skills/<name>` symlink | Native skill or command symlink |
 | Configure a scraper | `skills/configure-source/SKILL.md` | `$configure-source` | `/configure-source` |
 | Cut a release | `skills/release/SKILL.md` | `$release` | `/release` |
-| Wait for reviews and land approved work | [Landing skill](../../skills/land-reviewed-work/SKILL.md) | `$land-reviewed-work` | Load the canonical skill |
+| Wait for reviews, land approved work, or deploy authorized staging revisions | [Landing skill](../../skills/land-reviewed-work/SKILL.md) | `$land-reviewed-work` | Load the canonical skill |
 | Specialized roles | `agents/agents/*.md` | Thin custom-agent wrappers | Symlinked native agent definitions |
 
 The adapter files contain only client-specific schema. Workflow prose is not copied,

@@ -1,12 +1,12 @@
 <!-- AGENT:NAV
 purpose:~review;reviewer;branch;ticket;default;detail;handoff;revision
-lines:97
+lines:102
 nav[5]{s,n,name,about}:
-12,86,#Review handoff and waiting,~review;reviewer;ticket;branch;default
+12,91,#Review handoff and waiting,~review;reviewer;ticket;branch;handoff
 18,13,##Hand off a reviewable revision,~branch;commit;complete;review;revision
 31,9,##Interpret the verdict,~merge;revision;approval;branch;pushed
-40,18,##Quiet waiting,~review;approvals;branch;events;landing
-58,40,##Optional Hermes kanban integration,~reviewer;ticket;review;default;detail
+40,23,##Quiet waiting,~landing;review;reviewed;sha;staging
+63,40,##Optional Hermes kanban integration,~reviewer;ticket;review;default;detail
 -->
 
 # Review handoff and waiting
@@ -42,6 +42,11 @@ separately from ordinary review waiting.
 For a delegated watch and authorized landing, pass the reviewed refs, ticket IDs,
 and merge authority to a worker using the
 [landing skill](../../skills/land-reviewed-work/SKILL.md).
+
+The same worker can deploy and verify staging when explicitly authorized. Pass
+the full pushed SHA for an already landed revision, or authorize deployment of
+the verified landing SHA as a follow-up. See the
+[staging deployment handoff](../../skills/land-reviewed-work/references/staging-deploy.md).
 
 Announce the review handoff once. Further updates should convey actionable verdicts,
 blockers, meaningful evidence or requested status. Avoid narrating heartbeats,

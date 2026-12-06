@@ -1,15 +1,16 @@
 ---
 name: land-reviewed-work
-description: Wait for already-submitted reviews and land approved Togather work on behalf of an orchestrator. Use for ticket verdicts, exact-revision checks, merge gates, push, and cleanup after implementation handoff.
+description: Wait for submitted reviews, land approved Togather work, or run and verify an explicitly authorized staging deployment on behalf of an orchestrator.
 ---
 <!-- AGENT:NAV
-purpose:~review;merge;ticket;landing;return;reviewed;push;target
-lines:118
-nav[4]{s,n,name,about}:
-15,104,#Land reviewed work,~review;merge;landing;full;ticket
-24,27,##Handoff,~checks;reviewed;authority;branch;group
-51,27,##Wait for verdicts,~full;ticket;verdict;wake;events
-78,41,##Land and verify,~merge;landing;target;run;sha
+purpose:review;merge;ticket;landing;staging;deploy;verification
+lines:127
+nav[5]{s,n,name,about}:
+16,112,#Land reviewed work,~review;merge;landing;sha;checks
+25,28,##Handoff,~checks;reviewed;authority;branch;group
+53,27,##Wait for verdicts,~full;ticket;verdict;wake;events
+80,43,##Land and verify,~merge;landing;sha;target;run
+123,5,##Deploy-only handoff,staging;deploy;authorization;sha
 -->
 
 # Land reviewed work
@@ -37,6 +38,7 @@ Landing group:
   - source branch or PR and full pushed SHA for each reviewed revision
 Authority: wait and report | merge/push and clean up after approval
 Reviewed base and completed checks: <base SHA, checks and evidence>
+Staging follow-up, if authorized: <deploy and verify the landing SHA; any env changes or targeted checks>
 Special considerations: <dependencies, order, merge method, extra checks or explicitly authorized follow-up>
 Return to: <parent agent or configured notification route>; <deadline if applicable>
 ```
@@ -109,10 +111,17 @@ missing review details when the tracker cannot establish them unambiguously.
    task-owned worktrees and merged branches that still point at the expected
    revisions. Use compare-and-delete where supported to preserve a moved ref.
    Preserve files updated by others. Run any explicitly authorized follow-up
-   from the handoff. Deployment needs its own authorization.
+   from the handoff. For an authorized staging follow-up, use the verified
+   landing SHA in the [staging deploy procedure](references/staging-deploy.md).
 6. Return `landed`, `approved` (wait-only), `changes requested`, `blocked`, or
    `waiting` with a checkpoint if the host suspends the watch before a verdict.
    Include ticket and review references, target and landing SHA if applicable,
    checks, and incomplete actions. If the push succeeded and cleanup or a tracker
    update failed, say which actions remain and resume from the verified landing
    instead of attempting another merge.
+
+## Deploy-only handoff
+
+For an explicitly authorized staging deploy of an already landed revision,
+start with the [staging deploy procedure](references/staging-deploy.md). Pass
+the checkout, full pushed SHA, completed checks, and any targeted checks.
