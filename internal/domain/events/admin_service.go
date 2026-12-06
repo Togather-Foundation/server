@@ -113,8 +113,8 @@ type ConsolidateParams struct {
 	// Retire lists event ULIDs to soft-delete with tombstones. Required, min 1.
 	Retire []string
 	// TransferOccurrences copies occurrences from each retired event to the canonical
-	// event before retiring it. Returns ErrOccurrenceOverlap (409) if any occurrence
-	// would overlap an existing occurrence on the canonical. Default false.
+	// event before retirement, reusing exact slots. Other overlaps cause
+	// ErrOccurrenceOverlap (409) and roll back consolidation. Default false.
 	TransferOccurrences bool
 }
 
@@ -1887,8 +1887,8 @@ func (s *AdminService) consolidateLockEvents(
 // soft-delete each retired event with a tombstone pointing to the canonical event,
 // then dismiss any pending review queue entries for those events.
 // If transferOccurrences is true, each retired event's occurrences are copied to
-// the canonical event before retirement. Returns ErrOccurrenceOverlap if any
-// occurrence would overlap an existing occurrence on the canonical.
+// the canonical event before retirement. Exact slots already on the canonical
+// are reused; other overlapping slots return ErrOccurrenceOverlap.
 func (s *AdminService) consolidateRetireEvents(
 	ctx context.Context,
 	txRepo Repository,
@@ -1903,53 +1903,14 @@ func (s *AdminService) consolidateRetireEvents(
 		return nil, nil, fmt.Errorf("canonical URI for consolidation target: %w", err)
 	}
 
+	if transferOccurrences {
+		if err := s.consolidateTransferOccurrences(ctx, txRepo, canonicalEvent, retiredEvents); err != nil {
+			return nil, nil, err
+		}
+	}
+
 	retiredULIDs = make([]string, 0, len(retiredEvents))
 	for _, ev := range retiredEvents {
-		// Optional: transfer occurrences from the retired event to the canonical
-		// before retiring it, so that "Add as Occurrence" moves the occurrence
-		// atomically in the same transaction.
-		if transferOccurrences {
-			for _, occ := range ev.Occurrences {
-				overlaps, err := txRepo.CheckOccurrenceOverlap(ctx, canonicalEvent.ID, occ.StartTime, occ.EndTime)
-				if err != nil {
-					return nil, nil, fmt.Errorf("check overlap for occurrence transfer: %w", err)
-				}
-				if overlaps {
-					return nil, nil, fmt.Errorf("occurrence [%s] from retired event %s overlaps existing occurrence on canonical %s: %w",
-						occ.StartTime.Format(time.RFC3339), ev.ULID, canonicalEvent.ID, ErrOccurrenceOverlap)
-				}
-				occTimezone := occ.Timezone
-				if occTimezone == "" {
-					occTimezone = s.defaultTZ
-				}
-				occVenueID := occ.VenueID
-				if occVenueID == nil {
-					occVenueID = canonicalEvent.PrimaryVenueID
-				}
-				var ticketURL *string
-				if occ.TicketURL != "" {
-					ticketURL = &occ.TicketURL
-				}
-				if err := txRepo.CreateOccurrence(ctx, OccurrenceCreateParams{
-					EventID:       canonicalEvent.ID,
-					StartTime:     occ.StartTime,
-					EndTime:       occ.EndTime,
-					Timezone:      occTimezone,
-					IsAllDay:      occ.IsAllDay,
-					DoorTime:      occ.DoorTime,
-					VenueID:       occVenueID,
-					VirtualURL:    occ.VirtualURL,
-					TicketURL:     ticketURL,
-					PriceMin:      occ.PriceMin,
-					PriceMax:      occ.PriceMax,
-					PriceCurrency: occ.PriceCurrency,
-					Availability:  occ.Availability,
-				}); err != nil {
-					return nil, nil, fmt.Errorf("transfer occurrence from %s to canonical: %w", ev.ULID, err)
-				}
-			}
-		}
-
 		if err := txRepo.SoftDeleteEvent(ctx, ev.ULID, "consolidated"); err != nil {
 			return nil, nil, fmt.Errorf("soft-delete retired event %s: %w", ev.ULID, err)
 		}
@@ -1986,6 +1947,75 @@ func (s *AdminService) consolidateRetireEvents(
 	}
 
 	return retiredULIDs, dismissedIDs, nil
+}
+
+// consolidateTransferOccurrences resolves all occurrence conflicts before any event is retired.
+func (s *AdminService) consolidateTransferOccurrences(ctx context.Context, repo Repository, canonical *Event, retired []*Event) error {
+	// The create path returns an event without its stored occurrence rows.
+	if len(canonical.Occurrences) == 0 {
+		var err error
+		canonical, err = repo.GetByULID(ctx, canonical.ULID)
+		if err != nil {
+			return fmt.Errorf("load canonical occurrences for transfer: %w", err)
+		}
+	}
+
+	slots := slices.Clone(canonical.Occurrences)
+	for _, event := range retired {
+		for _, occurrence := range event.Occurrences {
+			if occurrence.Timezone == "" {
+				occurrence.Timezone = s.defaultTZ
+			}
+			if occurrence.VenueID == nil {
+				occurrence.VenueID = canonical.PrimaryVenueID
+			}
+			if slices.ContainsFunc(slots, func(existing Occurrence) bool {
+				if existing.VenueID == nil {
+					existing.VenueID = canonical.PrimaryVenueID
+				}
+				return occurrence.StartTime.Equal(existing.StartTime) &&
+					sameInstant(occurrence.EndTime, existing.EndTime) &&
+					occurrence.IsAllDay == existing.IsAllDay &&
+					(!occurrence.IsAllDay || occurrence.Timezone == existing.Timezone) &&
+					derefString(occurrence.VenueID) == derefString(existing.VenueID) &&
+					derefString(occurrence.VirtualURL) == derefString(existing.VirtualURL)
+			}) {
+				continue
+			}
+
+			overlaps, err := repo.CheckOccurrenceOverlap(ctx, canonical.ID, occurrence.StartTime, occurrence.EndTime)
+			if err != nil {
+				return fmt.Errorf("check overlap for occurrence transfer: %w", err)
+			}
+			if overlaps {
+				return fmt.Errorf("occurrence [%s] from retired event %s overlaps existing occurrence on canonical %s: %w",
+					occurrence.StartTime.Format(time.RFC3339), event.ULID, canonical.ULID, ErrOccurrenceOverlap)
+			}
+			var ticketURL *string
+			if occurrence.TicketURL != "" {
+				ticketURL = &occurrence.TicketURL
+			}
+			if err := repo.CreateOccurrence(ctx, OccurrenceCreateParams{
+				EventID:       canonical.ID,
+				StartTime:     occurrence.StartTime,
+				EndTime:       occurrence.EndTime,
+				Timezone:      occurrence.Timezone,
+				IsAllDay:      occurrence.IsAllDay,
+				DoorTime:      occurrence.DoorTime,
+				VenueID:       occurrence.VenueID,
+				VirtualURL:    occurrence.VirtualURL,
+				TicketURL:     ticketURL,
+				PriceMin:      occurrence.PriceMin,
+				PriceMax:      occurrence.PriceMax,
+				PriceCurrency: occurrence.PriceCurrency,
+				Availability:  occurrence.Availability,
+			}); err != nil {
+				return fmt.Errorf("transfer occurrence from %s to canonical: %w", event.ULID, err)
+			}
+			slots = append(slots, occurrence)
+		}
+	}
+	return nil
 }
 
 // consolidateUpdateThirdPartyCompanionWarnings is Step 6c.5 of the Consolidate

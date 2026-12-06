@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:799
+lines:803
 nav[20]{s,n,name,about}:
-27,773,#Event Review Workflow,~review;event;pending;admin;events
+27,777,#Event Review Workflow,~review;event;pending;admin;events
 29,4,##Overview,~review;admin;queue;approval;auditable
 33,14,##Problem Statement,~event;events;dates;errors;reversed
 47,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
 135,18,##Architecture,~validation;domain;events;internal;normalization
 153,92,##1. State Machine Diagram,~admin;service;event;delete;approved
 245,44,##2. Decision Table,~review;event;via;companion;deleted
-289,76,##3. Consolidation Decision Table,~event;review;row;pending;companion>Dispatch Paths;Retire Processing;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Series Companion Cross-Linking;Review-row atomicity and lock order
-365,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
-399,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
-469,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
-532,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
-568,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
-626,16,##Warning Codes,~event;duplicate;review;year;date
-642,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
-655,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-679,80,##Admin Review API,~review;events;admin;event;api>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-759,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-775,7,##Implementation Tasks,~implementation;work;change;completed;configured
-782,18,##Related Documentation,~review;internal;events;queue;api
+289,80,##3. Consolidation Decision Table,~event;review;row;pending;companion>Dispatch Paths;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Retire Processing;Series Companion Cross-Linking;Review-row atomicity and lock order
+369,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
+403,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
+473,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
+536,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
+572,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
+630,16,##Warning Codes,~event;duplicate;review;year;date
+646,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
+659,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
+683,80,##Admin Review API,~review;events;admin;api;event>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+763,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+779,7,##Implementation Tasks,~implementation;work;change;completed;configured
+786,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -300,11 +300,15 @@ The `Consolidate` method (`AdminService.Consolidate`) is the atomic resolution p
 
 ### Retire Processing
 
-`consolidateRetireEvents` runs for each retired event:
-1. If `transferOccurrences=true`: each occurrence copied to canonical after overlap check
-2. Soft-deleted with `lifecycle_state='deleted'`, tombstone reason `"consolidated"`, `supersededBy` → canonical URI
-3. All occurrence rows cleaned up
-4. All pending review queue entries dismissed → `dismissed` via `DismissPendingReviewsByEventULIDs`
+With `transferOccurrences=true`, consolidation copies new slots before
+retiring any event. A slot matches an existing occurrence when start, end,
+venue, virtual URL, and all-day status match. All-day slots also require the
+same timezone. The canonical keeps the existing occurrence and its metadata.
+Any other overlap fails the request and rolls back the transaction.
+
+Consolidation then soft-deletes the retired events, removes their occurrences,
+writes tombstones pointing to the canonical URI, and dismisses their pending
+review entries.
 
 ### Pending Resolution (step 7)
 
@@ -729,7 +733,7 @@ and is never used for grouping.
 The response proposes a canonical member (earliest upcoming occurrence, or the
 earliest overall) and lists the members. The agent inspects the cluster and
 decides whether to call `POST /api/v1/admin/events/consolidate` with
-`transfer_occurrences: true` to produce one event with N occurrences. The
+`transfer_occurrences: true` to keep one occurrence per distinct slot. The
 detector only proposes clusters that meet these mechanical preconditions (one
 venue, one weekday, a 7-day step between linked members within 30 minutes of each
 other, similar names); because clusters are built from pairwise links, a long

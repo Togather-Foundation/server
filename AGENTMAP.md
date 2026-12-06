@@ -8,7 +8,7 @@ README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
 admin-ui-overview.md,273,class;div;admin;page;api;nav;tabler;html
 docs/architecture/
-event-review-workflow.md,799,review;event;pending;admin;events;companion;duplicate;queue
+event-review-workflow.md,803,review;event;pending;admin;events;companion;duplicate;queue
 docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/
@@ -25,7 +25,7 @@ docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
-tg-review.md,577,review;server;batch;evt;name;queue;date;event
+tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/
@@ -35,7 +35,7 @@ SKILL.md,118,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
 SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
 skills/togather-review/
-SKILL.md,283,source;server;review;togather;key;batch;queue;api
+SKILL.md,288,source;server;review;togather;key;batch;queue;api
 skills/togather-review/references/
 cli-reference.md,37,review;server;series;batch;queue;source;group;sources
 -->

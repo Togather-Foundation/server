@@ -1297,10 +1297,11 @@ paths:
                   type: boolean
                   default: false
                   description: >
-                    If true, occurrences are copied from each retired event to the
-                    canonical event before retirement. Returns 409 if any occurrence
-                    would overlap an existing one on the canonical. Default false
-                    (Merge Duplicate path — retire only, no occurrence transfer).
+                    If true, occurrences are copied from each retired event before
+                    retirement. The canonical keeps its existing occurrence when the
+                    start, end, venue, virtual URL, and all-day status match. All-day
+                    duplicates must also have the same timezone. Other overlaps roll
+                    back the consolidation and return 409. The default is false.
       responses:
         '200':
           description: Consolidation succeeded
@@ -1330,8 +1331,8 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '409':
           description: |
-            An occurrence from a retired event overlaps an existing occurrence on
-            the canonical event (only when transfer_occurrences is true).
+            Two distinct occurrence slots overlap during transfer. The request
+            rolls back all occurrence transfers and retirements.
           content:
             application/problem+json:
               schema:
@@ -7013,7 +7014,9 @@ components:
           description: Event ULID
         sourceId:
           type: [string, 'null']
-          description: Source identifier for provenance tracking.
+          description: >
+            Recorded source identifier, or the event's feed source ID if the
+            review has no source and the event has exactly one source.
         eventUrl:
           type: string
           format: uri
@@ -7084,7 +7087,9 @@ components:
           description: Event ULID
         sourceId:
           type: [string, 'null']
-          description: Source identifier for provenance tracking.
+          description: >
+            Recorded source identifier, or the event's feed source ID if the
+            review has no source and the event has exactly one source.
         status:
           type: string
           enum: [pending, approved, rejected, merged, dismissed]

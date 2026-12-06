@@ -12,20 +12,20 @@ metadata:
 ---
 <!-- AGENT:NAV
 purpose:~source;server;review;togather;key;batch;queue;api
-lines:283
+lines:288
 nav[12]{s,n,name,about}:
-31,253,#Togather Review Queue Guidebook,~source;server;review;togather;key
-44,181,##Workflow,~source;server;togather;key;review
+31,258,#Togather Review Queue Guidebook,~source;server;review;togather;key
+44,186,##Workflow,~source;server;togather;key;review
 54,7,###Step 1: Survey,~key;server;togather;source;admin
 61,31,###Step 2: Batch approve by source,~source;review;server;batch;approve
 92,12,###Step 3: Batch approve remaining patterns by name,~name;approve;batch;key;recurring
-104,110,###Step 4: Consolidate weekly series,~source;event;events;key;member
-144,70,####Gather the evidence,~member;storytime;2026;cluster;family
-214,11,###Step 5: Verify and report,~key;server;source;togather;report
-225,15,##Hard Constraints,~approve;batch;events;never;reject
-240,16,##Guard allowlist,~guard;binary;file;gateway;path
-256,22,##Reference Files,~source;batch;references;directory;file
-278,6,##Verification,~items;review;decision;names;near
+104,115,###Step 4: Consolidate weekly series,~source;event;events;key;member
+144,75,####Gather the evidence,~member;storytime;2026;cluster;family
+219,11,###Step 5: Verify and report,~key;server;source;togather;report
+230,15,##Hard Constraints,~approve;batch;events;never;reject
+245,16,##Guard allowlist,~guard;binary;file;gateway;path
+261,22,##Reference Files,~source;batch;references;directory;file
+283,6,##Verification,~items;review;decision;names;near
 -->
 
 # Togather Review Queue Guidebook
@@ -83,7 +83,7 @@ approval is the wrong fix. Configure per-source `suppress_review_warnings` in th
 source YAML, run `server scrape sync`, and let future runs publish without a review
 row. Suppression is not retroactive: it only affects future ingest, so clear the
 items already queued for that source
-(`server review batch --source <name> --action approve`). Only the benign allowlist
+(`server review batch --source <source-uuid> --action approve`). Only the benign allowlist
 can be suppressed (never duplicate, boundary or date-plausibility codes); warnings
 are still generated, stored only if a review entry is created for another reason,
 and a suppressed code that was present is audit-INFO-logged. See
@@ -148,7 +148,7 @@ primary venue, the same weekday, a 7-day step between linked members whose local
 start times are within 30 minutes, and similar member names. Clusters are built
 from pairwise links, so a long chain can drift more than 30 minutes end to end —
 the header prints the first member's time, not a shared one. Different branches
-cannot appear at all, and `--transfer-occurrences` keeps every occurrence. So the
+cannot appear at all, and `--transfer-occurrences` keeps one occurrence per distinct slot. The
 only question left is the one a machine cannot answer: **are these events the
 same programme, for the same audience, published once per week?**
 
@@ -197,6 +197,11 @@ source .env && ./server review consolidate <canonical> <member-ulids...> \
 source .env && ./server review consolidate <canonical> <member-ulids...> \
   --transfer-occurrences --key "$TOGATHER_ADMIN_API_KEY" --server "$TOGATHER_BASE_URL"
 ```
+
+Occurrence transfer keeps existing matching slots and copies any additional
+slots. A 409 overlap rolls back consolidation. Compare the times and locations
+before retrying, and verify that the canonical already contains every intended
+slot if you plan to retire the members without transferring occurrences.
 
 Every cluster ends in a decision: **consolidated**, or **kept separate with a
 one-line reason**. Both are resolutions. Escalate only when the details genuinely

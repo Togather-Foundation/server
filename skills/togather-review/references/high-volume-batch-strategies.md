@@ -35,7 +35,7 @@ warning on nearly every event every run (libraries, universities, comedy clubs),
 batch approval only clears one cycle. The durable fix is per-source
 `suppress_review_warnings` in the source YAML plus `server scrape sync`, so future
 events publish without a review row. It is not retroactive — clear the items already
-queued for that source (`server review batch --source <name> --action approve`).
+queued for that source (`server review batch --source <source-uuid> --action approve`).
 Warnings are still generated; they are stored only if a review entry is created for
 another reason, and a suppressed code that was present is audit-INFO-logged. Only the
 benign allowlist can be suppressed — never duplicate, boundary or date-plausibility

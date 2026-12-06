@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~review;server;batch;evt;name;queue;date;event
-lines:577
+lines:581
 nav[20]{s,n,name,about}:
-27,551,#tg-review CLI — Admin Review Queue,~review;server;batch;name;evt
+27,555,#tg-review CLI — Admin Review Queue,~review;server;batch;name;source
 43,12,##Table of Contents,~reference;auth;cli;environment;examples
 55,37,##Quick Start,~review;server;approve;evt;batch
 92,42,##Auth Flow,~key;api;admin;server;togather
 134,15,##CLI Reference,~key;server;admin;api;base
-149,283,##Subcommand Reference,~review;server;name;event;source
-151,30,###`server review sources`,~provenance;uuid;feed;published;paging
+149,287,##Subcommand Reference,~review;server;source;event;name
+151,30,###`server review sources`,~sources;days;review;source;event
 181,52,###`server review queue`,~queue;review;server;source;name
 233,31,###`server review check <review-id>`,~review;astro;coffee;event;evt
 264,18,###`server review approve <id>`,~review;approve;duplicates;record;server
 282,17,###`server review reject <id>`,~review;reason;reject;server;notes
 299,21,###`server review fix <id>`,~date;2026;review;00z;15t19
-320,53,###`server review batch`,~review;batch;action;name;server
-373,37,###`server review stats`,~days;review;stats;age;server
-410,10,###`server review merge <primary-id> <duplicate-id>`,~duplicate;evt;canonical;event;merge
-420,12,###`server review consolidate <canonical-id> <id2> [id3...]`,~evt;canonical;consolidate;review;server
-432,55,##Safety Features,~batch;dry;run;review;astro>Chunked processing with rate limiting;Stop on auth errors;Required flags for destructive actions;Default dry-run when no action;Dry-run preview on batch
-487,12,##Environment Variables,~batch;review;admin;api;base
-499,79,##Examples,~review;server;evt;name;batch>Direct merge without queue lookup;Consolidating Comedy Bar duplicates;Dry-run batch with date correction;Triaging a new warning spike;Grouped view for pattern spotting
-514,19,###Resolving an Astro Coffee duplicate group,~astro;coffee;name;primary;review
+320,54,###`server review batch`,~review;batch;source;action;name
+374,37,###`server review stats`,~days;review;stats;age;server
+411,10,###`server review merge <primary-id> <duplicate-id>`,~duplicate;evt;canonical;event;merge
+421,15,###`server review consolidate <canonical-id> <id2> [id3...]`,~evt;canonical;consolidate;review;server
+436,55,##Safety Features,~batch;dry;run;review;astro>Chunked processing with rate limiting;Stop on auth errors;Required flags for destructive actions;Default dry-run when no action;Dry-run preview on batch
+491,12,##Environment Variables,~batch;review;admin;api;base
+503,79,##Examples,~review;server;evt;name;batch>Direct merge without queue lookup;Consolidating Comedy Bar duplicates;Dry-run batch with date correction;Triaging a new warning spike;Grouped view for pattern spotting
+518,19,###Resolving an Astro Coffee duplicate group,~astro;coffee;name;primary;review
 -->
 
 # tg-review CLI — Admin Review Queue
@@ -188,7 +188,7 @@ server review queue
 server review queue --status pending
 server review queue --status approved --limit 100
 server review queue --warning reversed_dates_corrected_needs_review
-server review queue --name "Astro" --source source-slug
+server review queue --name "Astro" --source "<source-uuid>"
 server review queue --group-by name
 server review queue --group-by warning
 server review queue --group-by source
@@ -329,14 +329,14 @@ Always run with `--dry-run` first to preview the affected items.
 ```bash
 # Dry-run to preview
 server review batch --name "Astro Coffee" --action approve --dry-run
-server review batch --source "comedy-bar" --dry-run
+server review batch --source "<source-uuid>" --dry-run
 server review batch --warning missing_description --action approve --dry-run
 
 # Execute after preview
 server review batch --name "Astro Coffee" --action approve
 
 # Batch reject by source only (no --name needed)
-server review batch --source "bad-scraper" --action reject --reason "bad scrape run"
+server review batch --source "<source-uuid>" --action reject --reason "bad scrape run"
 
 # Batch fix with date correction
 server review batch --name "Tranzac Open Stage" --action fix --start-date "2026-01-07T13:30:00Z"
@@ -360,10 +360,11 @@ server review batch --name "Astro Coffee" --action merge-into-primary --primary-
 | `--end-date` | string (RFC3339) | `""` | Corrected end date (optional for `--action fix`) |
 
 **Filters:** At least one of `--name`, `--source`, or `--warning` is required. They
-can be combined (e.g., `--source "X" --warning missing_description`). If none are set,
+can be combined (e.g., `--source "<source-uuid>" --warning missing_description`). If none are set,
 the command exits with an error.
 
 **Batch execution details:**
+- For regenerated review rows with no stored source, `--source <source-uuid>` can match when the event has a single feed in its provenance. Use `--name` or `--warning` for rows with no source shown.
 - The command fetches up to `REVIEW_BATCH_MAX_FETCH` pending entries (default 1000), then applies `--name`, `--source`, and `--warning` filters locally. Use `--limit` to set a different fetch cap. If the queue reaches that cap, matching entries later in the queue may be missed; raise the cap and rerun to inspect more.
 - Items are processed in chunks of `REVIEW_BATCH_MAX_SIZE` (default 100)
 - A `REVIEW_BATCH_DELAY_MS` delay (default 50 ms) is inserted between items
@@ -420,7 +421,10 @@ server review merge evt_canonical evt_duplicate --json
 ### `server review consolidate <canonical-id> <id2> [id3...]`
 
 Consolidate multiple duplicate events into one canonical event. All
-non-canonical events are soft-deleted. Accepts 2+ positional arguments.
+non-canonical events are soft-deleted. Accepts 2+ positional arguments. Use
+`--transfer-occurrences` to keep one occurrence per distinct slot. A conflicting
+overlap rolls back the request. See [Retire Processing](../architecture/event-review-workflow.md#retire-processing)
+for the slot matching rules.
 
 ```bash
 server review consolidate evt_canonical evt_dup1 evt_dup2 evt_dup3
@@ -537,8 +541,8 @@ server review batch --name "Astro Coffee" --action merge-into-primary \
 server review consolidate evt_comedy_bar evt_comedy_bar_dup1 evt_comedy_bar_dup2
 
 # Or as a batch from the queue by name
-server review batch --name "Comedy Bar" --source "comedy-bar" --action approve --dry-run
-server review batch --name "Comedy Bar" --source "comedy-bar" --action approve
+server review batch --name "Comedy Bar" --source "<source-uuid>" --action approve --dry-run
+server review batch --name "Comedy Bar" --source "<source-uuid>" --action approve
 ```
 
 ### Dry-run batch with date correction

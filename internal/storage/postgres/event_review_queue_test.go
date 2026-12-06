@@ -38,6 +38,60 @@ func assertJSONEqual(t *testing.T, expected, actual []byte, msgAndArgs ...interf
 func reviewQueueStart() time.Time { return clock.FutureTimeAt(70, 23, 0) }
 func reviewQueueEnd() time.Time   { return clock.FutureTimeAt(71, 2, 0) }
 
+func TestReviewQueue_SourceFallback(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewEventRepository(pool, zerolog.Nop())
+	ingest := events.NewIngestService(repo, "https://togather.example.org", "America/Toronto", config.ValidationConfig{}, zerolog.Nop())
+	feedURL := "https://calendar.example.org/review-source"
+	input := events.EventInput{
+		Name:        "Review source fixture",
+		Description: "A fixture for reconstructed review attribution.",
+		StartDate:   reviewQueueStart().Format(time.RFC3339),
+		Location:    &events.PlaceInput{Name: "Test Venue", AddressLocality: "Toronto", AddressRegion: "ON"},
+		Source:      &events.SourceInput{URL: feedURL, EventID: "review-source-1"},
+	}
+	result, err := ingest.Ingest(ctx, input)
+	require.NoError(t, err)
+	event := result.Event
+	var sourceID string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT source_id FROM event_sources WHERE event_id = $1", event.ID).Scan(&sourceID))
+	entry, err := repo.CreateReviewQueueEntry(ctx, events.ReviewQueueCreateParams{
+		EventID: event.ID, OriginalPayload: []byte(`{}`), NormalizedPayload: []byte(`{}`),
+		Warnings: []byte(`[]`), EventStartTime: reviewQueueStart(),
+	})
+	require.NoError(t, err)
+
+	assertSource := func(want *string, wantURL string) {
+		t.Helper()
+		list, err := repo.ListReviewQueue(ctx, events.ReviewQueueFilters{Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, list.Entries, 1)
+		require.Equal(t, want, list.Entries[0].SourceID)
+		require.Equal(t, wantURL, list.Entries[0].SourceURL)
+		detail, err := repo.GetReviewQueueEntry(ctx, entry.ID)
+		require.NoError(t, err)
+		require.Equal(t, want, detail.SourceID)
+	}
+	assertSource(&sourceID, feedURL)
+
+	secondURL := "https://calendar.example.org/second-review-source"
+	otherSourceID, err := repo.GetOrCreateSource(ctx, events.SourceLookupParams{
+		Name: "Second feed", SourceType: "scraper", FeedURL: secondURL, TrustLevel: 5,
+		LicenseType: "CC0", LicenseURL: "https://creativecommons.org/publicdomain/zero/1.0/",
+	})
+	require.NoError(t, err)
+	require.NoError(t, repo.CreateSource(ctx, events.EventSourceCreateParams{
+		EventID: event.ID, SourceID: otherSourceID, SourceURL: secondURL,
+		Payload: []byte(`{}`), PayloadHash: "review-source-test",
+	}))
+	assertSource(nil, "")
+
+	_, err = pool.Exec(ctx, "UPDATE event_review_queue SET source_id = $1 WHERE id = $2", sourceID, entry.ID)
+	require.NoError(t, err)
+	assertSource(&sourceID, feedURL)
+}
+
 // reviewQueueTestEvent creates a unique event suitable for review queue testing.
 // Each call creates a new event with a unique ULID, avoiding duplicate key violations
 // on the event_review_queue.event_id unique constraint.
