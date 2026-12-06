@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/tests/testhelpers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -262,6 +264,67 @@ func TestAdminConsolidatePromote_Success(t *testing.T) {
 	require.NotEqual(t, -1, adminCanonicalIdx, "admin list must include the pending_review canonical event")
 	assert.Equal(t, "pending_review", adminList.Items[adminCanonicalIdx].LifecycleState,
 		"admin list stays unfiltered and shows the canonical's real lifecycle")
+}
+
+func TestAdminConsolidateTransferConflictRollsBack(t *testing.T) {
+	env := setupTestEnv(t)
+	insertAdminUser(t, env, "admin", "admin-password-123", "admin@togather.test", "admin")
+	adminToken := adminLogin(t, env, "admin", "admin-password-123")
+	agentKey := insertAPIKey(t, env, "agent-consolidate-rollback")
+	create := func(name, suffix string) string {
+		t.Helper()
+		return eventIDFromPayload(createTestEvent(t, env, agentKey, name, "https://music.toronto.ca/events/"+suffix))
+	}
+	canonical := create("Main concert", "rollback-canonical")
+	members := []string{create("Opening reception", "rollback-first"), create("Closing performance", "rollback-second")}
+	slices.Sort(members)
+	setSlot := func(ulid string, start time.Time) {
+		t.Helper()
+		_, err := env.Pool.Exec(t.Context(), `UPDATE event_occurrences
+			SET start_time = $2, end_time = $3
+			WHERE event_id = (SELECT id FROM events WHERE ulid = $1)`, ulid, start, start.Add(2*time.Hour))
+		require.NoError(t, err)
+	}
+	start := testhelpers.FutureTime(30)
+	setSlot(canonical, start)
+	setSlot(members[0], start.Add(24*time.Hour))
+	setSlot(members[1], start.Add(time.Hour))
+
+	status, body := postConsolidate(t, env, adminToken, map[string]any{
+		"event_ulid": canonical, "retire": members, "transfer_occurrences": true,
+	})
+	require.Equal(t, http.StatusConflict, status, "%v", body)
+	for _, ulid := range append(members, canonical) {
+		require.NotEqual(t, "deleted", getEventLifecycle(t, env, ulid))
+		var occurrences, tombstones int
+		require.NoError(t, env.Pool.QueryRow(t.Context(), `SELECT
+			(SELECT count(*) FROM event_occurrences WHERE event_id = e.id),
+			(SELECT count(*) FROM event_tombstones WHERE event_id = e.id)
+			FROM events e WHERE e.ulid = $1`, ulid).Scan(&occurrences, &tombstones))
+		require.Equal(t, 1, occurrences, "occurrences for %s", ulid)
+		require.Zero(t, tombstones, "tombstones for %s", ulid)
+	}
+
+	// After aligning the overlapping member exactly, retry the same request.
+	setSlot(members[1], start)
+	status, body = postConsolidate(t, env, adminToken, map[string]any{
+		"event_ulid": canonical, "retire": members, "transfer_occurrences": true,
+	})
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	require.ElementsMatch(t, members, retiredList(t, body))
+	var starts []time.Time
+	rows, err := env.Pool.Query(t.Context(), `SELECT o.start_time
+		FROM event_occurrences o JOIN events e ON e.id = o.event_id
+		WHERE e.ulid = $1 ORDER BY o.start_time`, canonical)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var slot time.Time
+		require.NoError(t, rows.Scan(&slot))
+		starts = append(starts, slot.UTC())
+	}
+	require.NoError(t, rows.Err())
+	require.Equal(t, []time.Time{start.UTC(), start.Add(24 * time.Hour).UTC()}, starts)
 }
 
 // ---------------------------------------------------------------------------

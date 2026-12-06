@@ -310,7 +310,7 @@ The `domain` field sets the default `event_domain` (`arts`, `music`, `culture`, 
 - **Source registry identity is the normalized feed URL.** `sources.feed_url` is the unique canonical key and `base_url` contains the full normalized feed URL, including path. Names are labels; ingest and config sync share the resolver, so renaming a config reuses its row even before its first event. Legacy mixed-feed catch-alls are reconciled explicitly with `server source reconcile` (preview first; `--confirm` applies). Payload/history collisions and policy conflicts are retained and reported. `source prune-empty` protects configured rows, references and operator metadata. See [Per-Feed Provenance and Source Identity](docs/integration/scraper.md#per-feed-provenance-and-source-identity).
 - **Event identity is `(feed URL, sourceEventId)`, where the feed URL is the validated `scheme://host/path` form (query and fragment are stripped before storage) compared with trailing slashes ignored on both sides.** Ingest matches an already-ingested event on `event_sources.source_url` + `source_event_id`, never on the `sources` row — a feed used to acquire two source rows, and row-scoped identity duplicated every event from that feed. Two configs that differ only by query are therefore the **same** feed (the five TPL BiblioCommons views, the two Lu.ma views) and shared events dedupe together; `TestSourceConfigs_FeedIdentityCollisions` fails if a new config collapses onto an existing feed identity without an allowlist entry and a reason. The stored URL is never rewritten after validation (many legacy rows carry a trailing slash and still match). The feed that owns the id is authoritative for the **name**, so a rename in a feed renames that event instead of creating a second one; every other field keeps the existing trust-based auto-merge and ingest never moves dates. A rename therefore overwrites an admin-edited name — a known temporary conflict with curator protection (`specs/006-curator-protection/plan.md`). The same id from a different feed is a different event. See [Event Identity](docs/integration/scraper.md#event-identity-feed-url-sourceeventid) and `internal/domain/events/feed_identity.go`.
 - **Duplicate keys prefer a live twin when one exists.** Tombstone resolution (`events.merged_into_id`) is not checked on ingest yet — that is the open gap in `specs/006-curator-protection/plan.md`. Do not add a `deleted_at IS NULL` filter: after a consolidation the retired event keeps the `event_sources` rows, so filtering would re-create the occurrences that were deliberately retired.
-- **Recurring-but-legitimate feeds:** use `suppress_review_warnings` when a benign warning fires on nearly every event (e.g. `cross_week_series_companion` on a public-library calendar) instead of repeated batch approval. Canonical allowlist: [Per-source review-warning suppression](docs/integration/scraper.md#per-source-review-warning-suppression) — `cross_week_series_companion`, `low_confidence`, `missing_description`, `missing_image`, `multi_session_likely`; the doc wins if copies differ. Duplicate, boundary and date-plausibility codes are rejected. Warnings are still generated; they are stored only on review entries created for another reason, and a suppressed code that was present is audit-INFO-logged. Suppression is not retroactive: it only affects future ingest, so clear the items already queued for that source (`server review batch --source <name> --action approve`).
+- **Recurring-but-legitimate feeds:** use `suppress_review_warnings` when a benign warning fires on nearly every event (e.g. `cross_week_series_companion` on a public-library calendar) instead of repeated batch approval. Canonical allowlist: [Per-source review-warning suppression](docs/integration/scraper.md#per-source-review-warning-suppression) — `cross_week_series_companion`, `low_confidence`, `missing_description`, `missing_image`, `multi_session_likely`; the doc wins if copies differ. Duplicate, boundary and date-plausibility codes are rejected. Warnings are still generated; they are stored only on review entries created for another reason, and a suppressed code that was present is audit-INFO-logged. Suppression is not retroactive: it only affects future ingest, so clear the items already queued for that source (`server review batch --source <source-uuid> --action approve`).
 - **Big feeds:** `scraper_config.max_batch_size` is the per-run event cap for scheduled scrapes (a global setting; ingest POST chunking is separate and fixed), and `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` is a global env var that wraps scrape + ingest. Set both for large inventories. Only `bibliocommons_rss` emits `max_pages_reached` / `result_truncated_by_limit`; ICS, JSON-LD/CSS and sitemap (`max_urls`) truncate silently, so compare a dry run's found count against `max_batch_size` / `--limit` (for sitemap, use the `sitemap_total` / `scraping` discovery log). See [Coverage caps and truncation warnings](docs/integration/scraper.md#coverage-caps-and-truncation-warnings).
 
 ## Entry Points
@@ -333,7 +333,7 @@ README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
 admin-ui-overview.md,273,class;div;admin;page;api;nav;tabler;html
 docs/architecture/
-event-review-workflow.md,799,review;event;pending;admin;events;companion;duplicate;queue
+event-review-workflow.md,803,review;event;pending;admin;events;companion;duplicate;queue
 docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/
@@ -350,7 +350,7 @@ docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
-tg-review.md,577,review;server;batch;evt;name;queue;date;event
+tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/
@@ -360,7 +360,7 @@ SKILL.md,118,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
 SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
 skills/togather-review/
-SKILL.md,283,source;server;review;togather;key;batch;queue;api
+SKILL.md,288,source;server;review;togather;key;batch;queue;api
 skills/togather-review/references/
 cli-reference.md,37,review;server;series;batch;queue;source;group;sources
 -->

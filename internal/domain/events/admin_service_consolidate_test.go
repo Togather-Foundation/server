@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/rs/zerolog"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/config"
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
 )
 
 // Valid 26-char ULIDs for consolidate tests (generated, not sequential).
@@ -1988,6 +1989,35 @@ func TestConsolidate_TransferOccurrences_CopiesOccurrenceToCanonical(t *testing.
 	if !repo.commitCalled {
 		t.Error("Commit must be called on success")
 	}
+}
+
+func TestConsolidate_TransferOccurrences_ReusesExactSlots(t *testing.T) {
+	canonical := makePublishedEvent("uuid-canon", consolidateCanonULID, "Canon Event")
+	existing := canonical.Occurrences[0]
+	newSlot := existing
+	newSlot.StartTime = existing.StartTime.Add(7 * 24 * time.Hour)
+	first := makePublishedEvent("uuid-retire", consolidateRetireULID, "First Event")
+	first.Occurrences = []Occurrence{existing, newSlot}
+	second := makePublishedEvent("uuid-retire-2", consolidateRetire2, "Second Event")
+	second.Occurrences = []Occurrence{newSlot}
+	repo := makeConsolidateRepo(map[string]*Event{
+		canonical.ULID: canonical, first.ULID: first, second.ULID: second,
+	})
+	starts := []time.Time{existing.StartTime}
+	repo.checkOccurrenceOverlapFunc = func(_ context.Context, _ string, start time.Time, _ *time.Time) (bool, error) {
+		return slices.ContainsFunc(starts, start.Equal), nil
+	}
+	repo.createOccurrenceFunc = func(_ context.Context, occurrence OccurrenceCreateParams) error {
+		starts = append(starts, occurrence.StartTime)
+		return nil
+	}
+
+	result, err := newConsolidateSvc(repo, 0.4).Consolidate(t.Context(), ConsolidateParams{
+		EventULID: canonical.ULID, Retire: []string{first.ULID, second.ULID}, TransferOccurrences: true,
+	})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{first.ULID, second.ULID}, result.Retired)
+	require.Equal(t, []time.Time{existing.StartTime, newSlot.StartTime}, starts)
 }
 
 // TestConsolidate_TransferOccurrences_409OnOverlap verifies that when

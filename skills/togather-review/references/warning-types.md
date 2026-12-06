@@ -55,8 +55,8 @@ If `merge <companion-ulid> <new-event-ulid> --transfer-occurrences` fails with
 to weekly-series detection: skip that item and report it, or batch-approve it by
 name if the event is otherwise fine. For a published weekly series from a
 suppressed source, use `server review series` to find the cluster and
-`server review consolidate ... --transfer-occurrences` to make it one event with
-N occurrences. Batch approval only applies to entries already in the queue.
+`server review consolidate ... --transfer-occurrences` to keep one occurrence
+per distinct slot on the canonical event. Batch approval only applies to entries already in the queue.
 
 ## `place_possible_duplicate`
 

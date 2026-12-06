@@ -388,7 +388,9 @@ Instead of the manual occurrence API + SQL soft-delete workflow above, use the c
        "$BASE/admin/events/consolidate" \
        -d '{"event_ulid":"<workshop-series-ulid>","retire":["<overlapping-ulid>"]}'
      ```
-     This succeeds (consolidate itself does not check occurrence overlaps — only `POST /occurrences` does).
+     This retires the member because `transfer_occurrences` defaults to false.
+     With `transfer_occurrences: true`, distinct overlapping slots return 409
+     and the member remains active.
 3. Verify the final state:
    - [ ] No new overlapping occurrence was added to the workshop series
    - [ ] Overlapping event is retired (soft-deleted) if consolidate step completed

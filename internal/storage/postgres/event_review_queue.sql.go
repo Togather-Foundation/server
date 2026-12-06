@@ -763,7 +763,7 @@ SELECT r.id,
        r.original_payload,
        r.normalized_payload,
        r.warnings,
-       r.source_id,
+       COALESCE(NULLIF(r.source_id, ''), provenance.source_id, '')::text AS source_id,
        r.source_external_id,
        r.dedup_hash,
        r.event_start_time,
@@ -780,6 +780,14 @@ SELECT r.id,
        dup.ulid AS duplicate_of_event_ulid
   FROM event_review_queue r
   JOIN events e ON e.id = r.event_id
+  -- Reconstructed reviews can lack an explicit source. Attribute them only
+  -- when all event provenance records agree on the feed.
+  LEFT JOIN LATERAL (
+    SELECT min(es.source_id::text) AS source_id
+      FROM event_sources es
+     WHERE es.event_id = r.event_id AND NULLIF(r.source_id, '') IS NULL
+    HAVING count(DISTINCT es.source_id) = 1
+  ) provenance ON true
   LEFT JOIN events dup ON dup.id = r.duplicate_of_event_id
  WHERE r.id = $1
 `
@@ -791,7 +799,7 @@ type GetReviewQueueEntryRow struct {
 	OriginalPayload      []byte             `json:"original_payload"`
 	NormalizedPayload    []byte             `json:"normalized_payload"`
 	Warnings             []byte             `json:"warnings"`
-	SourceID             pgtype.Text        `json:"source_id"`
+	SourceID             string             `json:"source_id"`
 	SourceExternalID     pgtype.Text        `json:"source_external_id"`
 	DedupHash            pgtype.Text        `json:"dedup_hash"`
 	EventStartTime       pgtype.Timestamptz `json:"event_start_time"`
@@ -846,7 +854,7 @@ SELECT r.id,
        r.original_payload,
        r.normalized_payload,
        r.warnings,
-       r.source_id,
+       COALESCE(NULLIF(r.source_id, ''), provenance.source_id, '')::text AS source_id,
        COALESCE(NULLIF(s.feed_url, ''), s.base_url, '') AS source_url,
        r.source_external_id,
        r.dedup_hash,
@@ -864,8 +872,16 @@ SELECT r.id,
        dup.ulid AS duplicate_of_event_ulid
   FROM event_review_queue r
   JOIN events e ON e.id = r.event_id
+  -- Reconstructed reviews can lack an explicit source. Attribute them only
+  -- when all event provenance records agree on the feed.
+  LEFT JOIN LATERAL (
+    SELECT min(es.source_id::text) AS source_id
+      FROM event_sources es
+     WHERE es.event_id = r.event_id AND NULLIF(r.source_id, '') IS NULL
+    HAVING count(DISTINCT es.source_id) = 1
+  ) provenance ON true
   -- Legacy review rows can contain non-UUID source identifiers.
-  LEFT JOIN sources s ON s.id::text = r.source_id
+  LEFT JOIN sources s ON s.id::text = COALESCE(NULLIF(r.source_id, ''), provenance.source_id)
   LEFT JOIN events dup ON dup.id = r.duplicate_of_event_id
  WHERE ($1::text IS NULL OR r.status = $1)
    AND ($2::integer IS NULL OR r.id > $2)
@@ -887,7 +903,7 @@ type ListReviewQueueRow struct {
 	OriginalPayload      []byte             `json:"original_payload"`
 	NormalizedPayload    []byte             `json:"normalized_payload"`
 	Warnings             []byte             `json:"warnings"`
-	SourceID             pgtype.Text        `json:"source_id"`
+	SourceID             string             `json:"source_id"`
 	SourceUrl            string             `json:"source_url"`
 	SourceExternalID     pgtype.Text        `json:"source_external_id"`
 	DedupHash            pgtype.Text        `json:"dedup_hash"`

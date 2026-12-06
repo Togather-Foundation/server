@@ -3282,13 +3282,15 @@ func (r FindReviewByDedupRow) GetDuplicateOfEventID() pgtype.UUID    { return r.
 func (r FindReviewByDedupRow) GetDuplicateOfEventUlid() pgtype.Text  { return r.DuplicateOfEventUlid }
 
 // Implement reviewQueueRowFields for ListReviewQueueRow
-func (r ListReviewQueueRow) GetID() int32                          { return r.ID }
-func (r ListReviewQueueRow) GetEventID() pgtype.UUID               { return r.EventID }
-func (r ListReviewQueueRow) GetEventUlid() string                  { return r.EventUlid }
-func (r ListReviewQueueRow) GetOriginalPayload() []byte            { return r.OriginalPayload }
-func (r ListReviewQueueRow) GetNormalizedPayload() []byte          { return r.NormalizedPayload }
-func (r ListReviewQueueRow) GetWarnings() []byte                   { return r.Warnings }
-func (r ListReviewQueueRow) GetSourceID() pgtype.Text              { return r.SourceID }
+func (r ListReviewQueueRow) GetID() int32                 { return r.ID }
+func (r ListReviewQueueRow) GetEventID() pgtype.UUID      { return r.EventID }
+func (r ListReviewQueueRow) GetEventUlid() string         { return r.EventUlid }
+func (r ListReviewQueueRow) GetOriginalPayload() []byte   { return r.OriginalPayload }
+func (r ListReviewQueueRow) GetNormalizedPayload() []byte { return r.NormalizedPayload }
+func (r ListReviewQueueRow) GetWarnings() []byte          { return r.Warnings }
+func (r ListReviewQueueRow) GetSourceID() pgtype.Text {
+	return pgtype.Text{String: r.SourceID, Valid: r.SourceID != ""}
+}
 func (r ListReviewQueueRow) GetSourceExternalID() pgtype.Text      { return r.SourceExternalID }
 func (r ListReviewQueueRow) GetDedupHash() pgtype.Text             { return r.DedupHash }
 func (r ListReviewQueueRow) GetEventStartTime() pgtype.Timestamptz { return r.EventStartTime }
@@ -3305,13 +3307,15 @@ func (r ListReviewQueueRow) GetDuplicateOfEventID() pgtype.UUID    { return r.Du
 func (r ListReviewQueueRow) GetDuplicateOfEventUlid() pgtype.Text  { return r.DuplicateOfEventUlid }
 
 // Implement reviewQueueRowFields for GetReviewQueueEntryRow
-func (r GetReviewQueueEntryRow) GetID() int32                          { return r.ID }
-func (r GetReviewQueueEntryRow) GetEventID() pgtype.UUID               { return r.EventID }
-func (r GetReviewQueueEntryRow) GetEventUlid() string                  { return r.EventUlid }
-func (r GetReviewQueueEntryRow) GetOriginalPayload() []byte            { return r.OriginalPayload }
-func (r GetReviewQueueEntryRow) GetNormalizedPayload() []byte          { return r.NormalizedPayload }
-func (r GetReviewQueueEntryRow) GetWarnings() []byte                   { return r.Warnings }
-func (r GetReviewQueueEntryRow) GetSourceID() pgtype.Text              { return r.SourceID }
+func (r GetReviewQueueEntryRow) GetID() int32                 { return r.ID }
+func (r GetReviewQueueEntryRow) GetEventID() pgtype.UUID      { return r.EventID }
+func (r GetReviewQueueEntryRow) GetEventUlid() string         { return r.EventUlid }
+func (r GetReviewQueueEntryRow) GetOriginalPayload() []byte   { return r.OriginalPayload }
+func (r GetReviewQueueEntryRow) GetNormalizedPayload() []byte { return r.NormalizedPayload }
+func (r GetReviewQueueEntryRow) GetWarnings() []byte          { return r.Warnings }
+func (r GetReviewQueueEntryRow) GetSourceID() pgtype.Text {
+	return pgtype.Text{String: r.SourceID, Valid: r.SourceID != ""}
+}
 func (r GetReviewQueueEntryRow) GetSourceExternalID() pgtype.Text      { return r.SourceExternalID }
 func (r GetReviewQueueEntryRow) GetDedupHash() pgtype.Text             { return r.DedupHash }
 func (r GetReviewQueueEntryRow) GetEventStartTime() pgtype.Timestamptz { return r.EventStartTime }
