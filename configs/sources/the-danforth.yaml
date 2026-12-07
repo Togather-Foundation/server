@@ -1,12 +1,30 @@
 name: "the-danforth"
-# Tier 0 (JSON-LD). Next.js/Vercel site, 36 MusicEvents confirmed in HTML 2026-02-21.
-# Note: scraper currently returns "No events found" due to a compression/encoding issue
-# with Next.js SSR pages; JSON-LD is present in raw HTML. Tracked in bug report.
-url: "https://www.thedanforth.com/shows"
-tier: 0
+# Official Live Nation venue listing. The original thedanforth.com/shows endpoint
+# returned a Vercel HTTP 429. Static cards expose starts in UTC and ticket links.
+# Organization lookup: local API unavailable.
+url: "https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events"
+# List both pages explicitly because Colly only extracted page one with the Next Page selector.
+urls:
+  - "https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events"
+  - "https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events/pg/2"
+tier: 1
 schedule: "daily"
 trust_level: 7
 license: "CC0-1.0"
 domain: music
 enabled: true
-max_pages: 3
+max_pages: 1
+exclude_title_pattern: '(?i)\bnot a concert ticket\b'
+selectors:
+  event_list: 'div[role="group"]:has(h3):has(time[datetime])'
+  name: "h3"
+  start_date: "time[datetime]"
+  url: 'a[href*="ticketmaster.ca/"][href*="/event/"]'
+  image: "img"
+default_location:
+  name: "The Danforth Music Hall"
+  street_address: "147 Danforth Ave"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M4K 1N2"
+  address_country: "CA"

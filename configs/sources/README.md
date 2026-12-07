@@ -82,6 +82,7 @@ Platform details: `docs/integration/event-platforms.md` § "BiblioCommons (publi
 | coc | **enabled** | 7/page | coc.ca/tickets/2526-season; season URL — needs annual update |
 | national-ballet | **enabled** | 9/page | national.ballet.ca/performances/202627-season/; season URL |
 | rom | **enabled** | 120/page | rom.on.ca/whats-on/events; Drupal hidden-span duplication in names |
+| the-danforth | **enabled** | 63 across 2 pages (62 future) | Live Nation official venue listing. The 2026-12-06 dry run verified UTC start times and excluded two titles marked `NOT A CONCERT TICKET`. Check the explicit `urls` list if the venue adds another page. |
 | dance-immersion | **enabled** | 10 | `/category/events/` WordPress archive; `article.post-entry` containers |
 | heritage-toronto | disabled | 0 (seasonal) | Selectors ready (`li.wp-block-post`); off-season, re-enable in spring |
 | east-end-arts | disabled | — | `article` containers present but no date elements in DOM |
@@ -95,6 +96,14 @@ Platform details: `docs/integration/event-platforms.md` § "BiblioCommons (publi
 | theatre-passe-muraille | disabled | — | Elementor; dates in unstyled `<p>` tags with no consistent selector |
 | workman-arts | disabled | — | AJAX filter + Showpass widget; events never in static or headless DOM |
 | st-lawrence-market | disabled | — | Anti-bot skeleton response (all event slots empty); not viable |
+
+The `the-danforth` config uses a new Live Nation feed URL after the original
+`https://www.thedanforth.com/shows` returned HTTP 429. Sync updates the named
+scraper and preserves its existing runtime enabled setting. The new URL gets
+its own feed identity, and existing events keep their prior source attributions.
+Staging applies the config during deployment through `scrape sync`. For a local
+server, run `server scrape sync` against its database.
+See [per-feed provenance and source identity](../../docs/integration/scraper.md#per-feed-provenance-and-source-identity).
 
 ### Tier 2 (validated 2026-03-04)
 

@@ -19,6 +19,7 @@ Test command per candidate:
 | Name | URL (listing) | Platform | Est. tier | Est. events | Notes |
 |------|---------------|----------|-----------|-------------|-------|
 | Scotiabank Arena | `https://www.scotiabankarena.com/events` | carbonhouse (MLSE) | 1 | ~20+ | Server-rendered HTML, Ticketmaster deep links. High volume. **DONE 2026-08-15** — config `scotiabank-arena.yaml` (Tier 1, 9 events, dates correct; no times on listing, no sitemap/JSON-LD — times stay midnight). |
+| Danforth Music Hall | `https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events` | Live Nation (Next.js) | 1 | 62 future | **DONE 2026-12-06**. The original `https://www.thedanforth.com/shows` returned HTTP 429. A `the-danforth.yaml` dry run across both Live Nation pages found 65 cards and kept 63 events after excluding two ticket add-ons. Starts retain their published times. |
 | History Toronto | `https://www.historytoronto.com/events` | carbonhouse (Live Nation) | 1 | ~8 | Same platform as Scotiabank Arena. |
 | The Rex Jazz Bar | `https://www.therex.ca` | Squarespace | 1 | ~10–15 | Active venue (2–3 shows/day). Squarespace events module. **DONE 2026-08-15** — config `the-rex.yaml` (Tier 1, 102 events, real datetimes; no site-wide ICS feed, Tier 0 unavailable) |
 | Yuk Yuk's Toronto | `https://www.yukyuks.com/toronto` | Laravel custom | 1 | ~10/mo | Server-rendered. Unlocks 27+ city pages same template. **DONE 2026-08-15** — config `yuk-yuks-toronto.yaml` (Tier 1, 10 events, dates verified against site REST API) |
@@ -46,7 +47,6 @@ Test command per candidate:
 | Name | URL (listing) | Platform | Est. events | Notes |
 |------|---------------|----------|-------------|-------|
 | TIFF | `https://www.tiff.net/films` | AWS WAF | ~200–300 | **Blocked** by WAF challenge; Rod needed. High value. |
-| Danforth Music Hall | `https://www.thedanforth.com/shows` | Next.js SPA | ~10+ | `__NEXT_DATA__` extraction path. |
 | Distillery District | `https://www.thedistillerydistrict.com/events/` | React/JS | unknown | JS-rendered, empty HTML fetch. |
 | Goethe-Institut Toronto | `https://www.goethe.de/ins/ca/en/sta/tor/ver.cfm` | Adobe CQ/AEM | ~8+ | CineZeit, talks, installations. |
 | Ontario Place | `https://ontarioplace.com/en/whats-on/` | React | ~5 | Sub-page crawling needed. |
