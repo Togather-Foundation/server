@@ -4,12 +4,13 @@ description: Wait for already-submitted reviews and land approved Togather work 
 ---
 <!-- AGENT:NAV
 purpose:~review;merge;ticket;landing;return;reviewed;push;target
-lines:118
-nav[4]{s,n,name,about}:
-15,104,#Land reviewed work,~review;merge;full;landing;ticket
-24,27,##Handoff,~checks;reviewed;authority;branch;group
-51,27,##Wait for verdicts,~full;ticket;verdict;wake;events
-78,41,##Land and verify,merge;target;verification;gates;sha
+lines:147
+nav[5]{s,n,name,about}:
+16,132,#Land reviewed work,~landing;review;merge;full;checkout
+25,27,##Handoff,~checks;reviewed;authority;branch;group
+52,27,##Wait for verdicts,~full;ticket;verdict;wake;events
+79,27,##Prepare a landing worktree,bootstrap;embed;compose;cache;race
+106,42,##Land and verify,~merge;landing;target;run;sha
 -->
 
 # Land reviewed work
@@ -75,6 +76,33 @@ missing review details when the tracker cannot establish them unambiguously.
    authorized fallback and report wake unavailable. Preserve the review
    identities, full SHAs, event cursors and pending actions.
 
+## Prepare a landing worktree
+
+For a landing worktree made from the contributor's checkout, first run
+`scripts/worktree-setup.sh <worktree-path>` from that checkout. It supplies the
+ignored web assets and local configuration used by the checks. The helper does
+not overwrite files already in the worktree. For a fresh clone, or when the
+helper's source checkout lacks generated web assets, run
+`scripts/agent-run.sh make webfiles-bootstrap` in the landing checkout before
+the first compile, lint, full CI, or race gate. Full CI can compile before it
+reaches the build target that normally runs the bootstrap.
+
+For full CI, Compose validation requires both `deploy/docker/.env` for variable
+interpolation and the repo-root `.env` referenced by Compose `env_file` entries.
+The worktree helper links the repo-root `.env` when it exists. If either file is
+missing, supply the approved local configuration and keep both files ignored.
+Check that the environment permits Docker and loopback listeners for the tests, and network access if
+`govulncheck` needs to fetch its database.
+[Repository worktree checks](../../AGENTS.md#testing-from-temporary-worktrees)
+
+If a gate stops on a missing embed file, Compose configuration, or another
+checkout-specific prerequisite, correct that prerequisite and rerun the affected
+gate on the same reviewed tree. A writable `GOCACHE` can fix local cache access;
+use `GOFLAGS=-buildvcs=false` for a local check if Go cannot read worktree
+metadata for VCS stamping. Keep the approved diff free of generated files or
+credentials. Record the target and result SHAs and the successful gate runs
+after the retry.
+
 ## Land and verify
 
 1. Confirm merge authority, fetch the remote target and record its full tip SHA.
@@ -87,11 +115,12 @@ missing review details when the tracker cannot establish them unambiguously.
 2. Start the landing checkout at the exact fetched target SHA. Use an isolated
    checkout if the contributor's checkout has local changes. Confirm the base
    before merging the approved revisions with the repository's merge method.
+   [Prepare the checkout](#prepare-a-landing-worktree) before running its checks.
    A clean merge onto a newer target may proceed when its review is still valid.
    Return conflicts or proposed changes to the approved content to the orchestrator.
-3. Run the [applicable merge gates](../../AGENTS.md#scraper-only-verification)
-   on the resulting tree. Match the checks to the scope of the change. When
-   running full CI and the full race suite, run them sequentially if their
+3. Run required merge gates on the resulting tree. Togather requires
+   `scripts/agent-run.sh make ci` and `scripts/agent-run.sh make test-ci-race`
+   before landing a branch on `main`. Run these sequentially where their integration
    databases share container names. Reuse evidence only when it covers the exact
    resulting tree and meets repository policy. Correct routine test environment
    failures within scope. Return code failures or missing required capabilities.

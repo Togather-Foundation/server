@@ -84,9 +84,14 @@ behavior. Required repository checks and branch protections still apply.
 
 ### Testing from temporary worktrees
 
-Git worktrees do not include ignored per-checkout files. Before `make ci`, ensure
-the worktree has its local `deploy/docker/.env` available for Compose validation;
-never commit that file. A staging deploy from a worktree also needs the local
+Git worktrees do not include ignored per-checkout files. After adding a worktree,
+run `scripts/worktree-setup.sh <worktree-path>` from the main checkout. It links
+the root `.env`, copies generated embedded web assets, and creates local output
+directories. For a fresh clone, run `scripts/agent-run.sh make webfiles-bootstrap`
+before Go checks to generate `web/robots.txt` and `web/sitemap.xml` from tracked
+templates. Before `make ci`, ensure both repo-root `.env` (used by Compose
+`env_file`) and `deploy/docker/.env` (used for Compose interpolation) are present;
+keep these ignored local files out of Git. A staging deploy from a worktree also needs the local
 `.deploy.conf.staging` file. After a successful deploy, `deploy.sh` writes
 `.agent-keys/staging`; make it available in the worktree for authenticated checks
 and operations. Keep credentials in local ignored files, not in Git.

@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
 lines:46
-files[24]{path,lines,about}:
+files[26]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
@@ -34,7 +34,9 @@ SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
 skills/discover-sources/
 SKILL.md,86,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 skills/land-reviewed-work/
-SKILL.md,118,review;merge;ticket;landing;return;reviewed;push;target
+SKILL.md,147,review;merge;ticket;landing;return;reviewed;push;target
+SKILL.md,147,review;merge;ticket;landing;return;reviewed;push;target
+SKILL.md,147,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
 SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
 skills/togather-review/
