@@ -91,8 +91,8 @@ required unless a pre-minted JWT is provided via `--token`.
 
 ## Auth Flow
 
-The review CLI authenticates via the admin STS endpoint, following a resolution
-chain identical to the scraper CLI.
+The review CLI resolves server and authentication settings as described below.
+It exchanges an admin API key for a JWT through the admin STS endpoint.
 
 ### Auth resolution
 

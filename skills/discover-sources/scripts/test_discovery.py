@@ -96,12 +96,21 @@ class DiscoveryTest(unittest.TestCase):
             snapshot = Path(directory) / "sources.json"
             snapshot.write_text(json.dumps({"items": [
                 {"name": name, "url": f"https://example.org/{name}", "enabled": enabled,
-                 "last_run_status": status, "last_run_events_failed": failed}
+                 "last_run_status": status, "last_run_events_failed": failed,
+                 "last_run_error_message": "403 Forbidden" if status == "failed" else None,
+                 "last_run_started_at": "2026-12-07T10:00:00Z"}
                 for name, enabled, status, failed in rows
             ]}), encoding="utf-8")
             known, repairs = node_inventory(snapshot)
             self.assertEqual([row["name"] for row in repairs], ["z-broken", "severe-rejections", "partially-ingested", "a-partial"])
             self.assertFalse(known["https://example.org/disabled"])
+            self.assertEqual(repairs[0]["last_run_started_at"], "2026-12-07T10:00:00Z")
+            self.assertEqual(repairs[0]["evidence"], {
+                "url": "https://example.org/z-broken",
+                "status": "failed",
+                "error": "403 Forbidden",
+                "events_failed": 0,
+            })
 
     def test_repair_queue_skips_pending_and_reopens_due_or_changed(self):
         today = date(2026, 12, 7)

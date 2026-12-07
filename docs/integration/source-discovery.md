@@ -1,13 +1,13 @@
 <!-- AGENT:NAV
 purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:185
+lines:188
 nav[6]{s,n,name,about}:
-13,173,#Discover and maintain source feeds,~url;source;node;sources;run
-26,57,##Inventory,admin;api;sources;latest;failures
-83,48,##Save and resume a batch,ledger;record;feed;priority;revisit
-131,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
-162,19,##Validate draft quality,dry-run;headless;times;venues;coverage;caps
-181,5,##Test the helper,unittest;python;validation
+13,176,#Discover and maintain source feeds,~source;url;node;sources;run
+26,60,##Inventory,admin;api;sources;latest;failures
+86,48,##Save and resume a batch,ledger;record;feed;priority;revisit
+134,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
+165,19,##Validate draft quality,dry-run;headless;times;venues;coverage;caps
+184,5,##Test the helper,unittest;python;validation
 -->
 
 # Discover and maintain source feeds
@@ -52,7 +52,9 @@ The source list has summary fields and run status. Use node YAML for secondary
 URLs, sitemaps, and selector settings. With access to the node database, use
 `server scrape export --sources <empty-directory>` in that node’s environment
 to export the active database configs. Keep exports private because they can
-contain request headers. When working from checkout YAML, record it as a local
+contain request headers. The export writes by source name, so duplicate names
+can overwrite earlier files. Compare the export with the source list before
+choosing a baseline. When working from checkout YAML, record it as a local
 baseline and flag any differences you can verify.
 Use the JSON source list to override matching YAML feed statuses. Omit
 `--node-inventory` when working offline, or omit both inventory flags for an
@@ -61,7 +63,8 @@ empty node.
 ```bash
 helper=skills/discover-sources/scripts/discovery.py
 python3 "$helper" report "$state_dir/ledger.json" \
-  --inventory configs/sources --node-inventory "$state_dir/sources.json"
+  --inventory configs/sources --node-inventory "$state_dir/sources.json" \
+  > "$state_dir/report.json"
 ```
 
 Fetch diagnostics for a queued config with the JWT from the inventory step.
@@ -69,8 +72,8 @@ The scraper admin API requires the exchanged JWT.
 
 ```bash
 if source_name=$(jq -er '.repairs[0].name // empty' "$state_dir/report.json"); then
-  SEL_SERVER_URL="$TOGATHER_BASE_URL" TOGATHER_ADMIN_TOKEN="$admin_token" \
-    ./server scrape failures --source "$source_name" --json > "$state_dir/$source_name.json"
+  env -u TOGATHER_BASE_URL SEL_SERVER_URL="$TOGATHER_BASE_URL" \
+    TOGATHER_ADMIN_TOKEN="$admin_token" ./server scrape failures --source "$source_name" --json > "$state_dir/$source_name.json"
 fi
 unset admin_token
 ```
