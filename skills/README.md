@@ -12,6 +12,11 @@ into an adapter directory.
 Inspect one or more live event sites, delegate source analysis, validate extraction, and
 write scraper source configuration.
 
+### [discover-sources](discover-sources/)
+
+Find local event feeds, reuse platform recipes, and draft fixes for broken scrapers.
+Resume with the same node-local checkpoint.
+
 ### [release](release/)
 
 Validate, prepare, publish, and deploy a Togather SEL Server release.

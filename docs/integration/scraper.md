@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~source;url;event;events;scrape;sources;server;scraper
-lines:2311
+lines:2312
 nav[90]{s,n,name,about}:
-97,2215,#Integrated Event Scraper,~source;url;event;events;scrape
+97,2216,#Integrated Event Scraper,~source;url;event;events;scrape
 112,19,##Table of Contents,~config;database;workflow;adding;agentic
 131,69,##Config Storage: YAML + Database,~source;yaml;configs;file;scrape
 140,10,###How the scraper resolves configs at runtime,~source;scraper;configs;database;file
@@ -87,11 +87,11 @@ nav[90]{s,n,name,about}:
 2150,14,###Request,~https;another;api;application;calendar
 2164,28,###Response,~url;status;accepted;days;duplicate
 2192,24,###Admin Endpoints,~admin;status;patch;submissions;api
-2216,89,##Agentic Scraping Workflow,~source;scraper;configs;yaml;scrape
-2221,11,###Tool comparison,~url;agent;configure;git;skill
-2232,14,###How they relate,~worker;scraper;com;configs;https
-2246,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
-2305,7,##Security Design,~api;checks;mib;redirect;responses
+2216,90,##Agentic Scraping Workflow,~source;scraper;sources;yaml;configs
+2222,11,###Tool comparison,~url;agent;configure;git;skill
+2233,14,###How they relate,~worker;scraper;com;configs;https
+2247,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
+2306,7,##Security Design,~api;checks;mib;redirect;responses
 -->
 
 # Integrated Event Scraper
@@ -2215,8 +2215,9 @@ Valid `status` values for admin PATCH: `processed` | `rejected`.
 
 ## Agentic Scraping Workflow
 
-Two AI-assisted tools are available for generating scraper configs. They serve
-different purposes and are designed to work together.
+Use [discover-sources](source-discovery.md) to find local calendars, prepare
+drafts using portable recipes, or investigate failing sources on an existing
+node. It hands off individual feed drafts to the configuration tools below.
 
 ### Tool comparison
 

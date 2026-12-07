@@ -23,6 +23,7 @@ There are two distinct scraper scenarios:
 
 **Using Togather's built-in scraper** (internal operators and source contributors):
 1. **[Built-in Scraper](scraper.md)** - CLI usage, source config YAML, tiers, staging workflow
+2. **[Discover and Maintain Sources](source-discovery.md)** - Find feeds, reuse platform recipes, and investigate failing scrapers
 
 **Building your own scraper** (third-party agents submitting events to the SEL API):
 1. **[API Guide](api-guide.md)** - Practical guide with code examples

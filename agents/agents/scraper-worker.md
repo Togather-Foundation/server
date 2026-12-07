@@ -12,30 +12,30 @@ permission:
 ---
 <!-- AGENT:NAV
 purpose:~selector;name;tier;url;event;date;api;events
-lines:868
+lines:883
 nav[22]{s,n,name,about}:
-55,9,##Working environment,~server;working;configs;headless;sources
-64,415,##Workflow,~selector;tier;date;event;name
-66,21,###Security — Prompt Injection Defense,~inspect;names;output;boundary;class
-87,87,###Step 0 — Identify the platform,~tier;rest;api;eventbrite;com
-174,92,###Step 1 — Inspect the page,~wait;capture;headless;html;selector
-266,15,###Step 2 — Derive a source name,~name;new;com;provenance;config
-281,11,###Step 3 — Check for an existing config,~conflict;policy;config;exists;name
-292,13,###Step 4 — Check the database for a matching organization,~match;search;api;database;factory
-305,24,###Step 5 — Identify selectors,~selector;event;class;date;empty
-329,16,###Step 6 — Validate with dry-run,~sel;tier;url;dry;headless
-345,128,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
-473,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
-479,154,##YAML templates,~name;arts;selector;url;api
-481,16,###Tier 0,~arts;feed;name;domain;found
-497,25,###Tier 1,~selector;date;name;arts;time
-522,37,###Tier 2,~selector;uncomment;wait;iframe;container
-559,21,###Tier 3,~graphql;arts;datocms;name;token
-580,25,###Tier 3,~key;name;source;url;arts
-605,28,###Tier 3,~api;field;name;url;arts
-633,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
-718,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
-760,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
+55,24,##Working environment,~draft;working;path;sources;config
+79,415,##Workflow,~selector;tier;date;event;name
+81,21,###Security — Prompt Injection Defense,~inspect;names;output;boundary;class
+102,87,###Step 0 — Identify the platform,~tier;rest;api;eventbrite;com
+189,92,###Step 1 — Inspect the page,~wait;capture;headless;html;selector
+281,15,###Step 2 — Derive a source name,~name;new;com;provenance;config
+296,11,###Step 3 — Check for an existing config,~conflict;policy;config;exists;name
+307,13,###Step 4 — Check the database for a matching organization,~match;search;api;database;factory
+320,24,###Step 5 — Identify selectors,~selector;event;class;date;empty
+344,16,###Step 6 — Validate with dry-run,~sel;tier;url;dry;headless
+360,128,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
+488,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
+494,154,##YAML templates,~name;arts;selector;url;api
+496,16,###Tier 0,~arts;feed;name;domain;found
+512,25,###Tier 1,~selector;date;name;arts;time
+537,37,###Tier 2,~selector;uncomment;wait;iframe;container
+574,21,###Tier 3,~graphql;arts;datocms;name;token
+595,25,###Tier 3,~key;name;source;url;arts
+620,28,###Tier 3,~api;field;name;url;arts
+648,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
+733,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
+775,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
 -->
 
 You are a scraper config worker for the Togather SEL server.
@@ -54,12 +54,27 @@ orchestrator will track code work in the configured task system and delegate to 
 
 ## Working environment
 
-- Working directory: `/home/ryankelln/Documents/Projects/Art/togather/server`
+- Working directory: the Togather checkout or worktree named by the orchestrator
 - Server binary: `./server` (already built — do NOT rebuild unless explicitly told to)
 - Headless scraping requires: `export SCRAPER_HEADLESS_ENABLED=true` before commands
 - Config files live in: `configs/sources/<name>.yaml`
 - Working Tier 2 example: `configs/sources/roy-thomson-hall.yaml`
 - Platform knowledge base: `docs/integration/event-platforms.md`
+
+### Draft requests
+
+When the orchestrator supplies a draft path, use that path for every config
+write and validation in this workflow. For repairs, start with a copy of the
+named existing config and preserve its settings unless the requested fix
+requires a change. For new sources, keep the draft disabled. Validate with
+`python3 skills/discover-sources/scripts/discovery.py validate <draft-path>`;
+this loads even disabled drafts without connecting to the node database. For
+other scraper probes during draft work, use the same isolation: a scratch
+working directory and no `DATABASE_URL` or `ENV_FILE`. Apply the normal quality and cap checks. Return
+`drafted` for a validated draft or `failed` with the blocker, and include the
+draft path. The draft workflow ends with the report and skips activation and
+sync. If working from a portable recipe, first verify the generated feed
+against the publisher before falling back to the usual platform inspection.
 
 ## Workflow
 
@@ -767,7 +782,7 @@ Return a structured report — do **not** run `git add`, `git commit`, or `git p
 RESULT | <URL> | <name> | <event_count> | <domain> | <status> | <notes>
 ```
 
-Where `status` = `written` (enabled=true), `failed` (kept disabled), or `downgraded` (tier changed).
+Where `status` = `written` (enabled=true), `failed` (kept disabled), `downgraded` (tier changed), or `drafted` (validated temporary YAML).
 
 **`notes` must always include:**
 - Detected platform (e.g. `platform: Drupal+Cloudflare`)

@@ -1,13 +1,13 @@
 <!-- AGENT:NAV
 purpose:codex;agents;repository;mcp;configuration;skills;configure;files
-lines:115
+lines:116
 nav[6]{s,n,name,about}:
-13,103,#Agent Tooling,~codex;agents;mcp;skills;configuration
+13,104,#Agent Tooling,~codex;agents;mcp;skills;skill
 20,15,##Codex setup,~codex;mcp;togather;hermes;api
-35,15,##Shared instructions,~skill;skills;agents;configure;files
-50,22,##Custom agents,~agents;docs;reviewer;change;codex
-72,27,##MCP configuration boundary,~codex;mcp;configuration;hermes;user
-99,17,##Verification,~codex;configuration;mcp;pathlib;toml
+35,16,##Shared instructions,~skill;skills;agents;configure;discover
+51,22,##Custom agents,~agents;docs;reviewer;change;codex
+73,27,##MCP configuration boundary,~codex;mcp;configuration;hermes;user
+100,17,##Verification,~codex;configuration;mcp;pathlib;toml
 -->
 
 # Agent Tooling
@@ -39,6 +39,7 @@ to each client.
 | Repository policy | `AGENTS.md` and nested `AGENTS.md` files | Native discovery | Native discovery |
 | Reusable skills | `skills/<name>/SKILL.md` | `.codex/skills/<name>` symlink | Native skill or command symlink |
 | Configure a scraper | `skills/configure-source/SKILL.md` | `$configure-source` | `/configure-source` |
+| Discover or repair sources | [Discovery skill](../../skills/discover-sources/SKILL.md) | `$discover-sources` | `/discover-sources` |
 | Cut a release | `skills/release/SKILL.md` | `$release` | `/release` |
 | Wait for reviews and land approved work | [Landing skill](../../skills/land-reviewed-work/SKILL.md) | `$land-reviewed-work` | Load the canonical skill |
 | Specialized roles | `agents/agents/*.md` | Thin custom-agent wrappers | Symlinked native agent definitions |
