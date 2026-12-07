@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~source;url;event;events;scrape;sources;server;scraper
-lines:2309
+lines:2311
 nav[90]{s,n,name,about}:
-97,2213,#Integrated Event Scraper,~source;url;event;events;scrape
+97,2215,#Integrated Event Scraper,~source;url;event;events;scrape
 112,19,##Table of Contents,~config;database;workflow;adding;agentic
 131,69,##Config Storage: YAML + Database,~source;yaml;configs;file;scrape
 140,10,###How the scraper resolves configs at runtime,~source;scraper;configs;database;file
@@ -21,77 +21,77 @@ nav[90]{s,n,name,about}:
 423,21,###`server scrape sync`,~sources;sync;database;enabled;yaml
 444,12,###`server scrape export`,~database;export;sources;scrape;server
 456,95,###`server scrape failures`,~source;json;server;failed;admin
-551,106,##Tiered Extraction,~event;json;site;url;objects
+551,108,##Tiered Extraction,~event;json;url;site;objects
 556,20,###Tier 0 — JSON-LD,~event;events;json;objects;url
-576,14,###Tier 1 — Colly CSS Selectors,~selectors;configured;togather;colly;css
-590,13,###Tier 2 — Headless Browser,~headless;config;selectors;tier;block
-603,54,###Tier 3 — API: GraphQL or REST JSON,~event;field;json;arrays;objects>GraphQL variant;REST JSON variant
-657,819,##Source Configuration,~event;url;source;date;events
-662,111,###Per-Feed Provenance and Source Identity,~source;feed;trust;config;url>Reconciling historical source rows
-773,90,###Event Identity: `(feed URL sourceEventId)`,feed;url;sourceEventId;rename;dedup_hash;pending;review
-863,10,###Minimal Tier 0 Config,~arts;tier;com;config;domain
-873,17,###Multiple Entry-Point URLs,~urls;events;com;https;multiple
-890,151,###Full Config with Tier 1 Selectors,~date;selectors;description;time;event
-916,52,####Composite Date Selectors,~date;time;selectors;start;end
-968,21,####Multi-Occurrence Consolidation,~date;row;event;events;name
-989,52,####Multi-Element Description Selectors,~description;selectors;event;class;div
-1041,40,###Quality Warnings,~selector;date;events;matched;container
-1081,38,###Full Config with Tier 2 Headless,~iframe;wait;event;events;selector
-1119,60,###BiblioCommons RSS,~events;page;max;run;feed>Coverage caps and truncation warnings
-1179,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
-1219,51,###Full Config with Tier 3 REST,~url;field;name;json;template
-1270,8,###Required Fields,~string;name;scrape;url;api
-1278,24,###Optional Fields,~source;tier;event;url;default
-1302,24,###Per-source event exclusions,~pattern;event;private;exclude;url
-1326,75,###Per-source review-warning suppression,~review;event;duplicate;series;api
-1401,15,###Headless Config Fields,~wait;selector;iframe;string;css
-1416,18,###Intercept Config Fields,~field;map;events;json;response
-1434,17,###GraphQL Config Fields,~field;date;graphql;start;url
-1451,25,###REST Config Fields,~field;json;url;string;array
-1476,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
-1493,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
-1502,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
-1537,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
-1547,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
-1560,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
-1570,16,###Validation Rules,~sitemap;url;non;urls;valid
-1586,9,###Database Storage,~config;export;scrape;server;sitemap
-1595,25,##Periodic Scheduling,~schedule;sources;runs;scraper;config
-1620,63,##Scraper Global Config,~admin;scraper;api;job;scrape
-1634,9,###Admin API,~admin;api;config;key;scraper
-1643,21,###Admin SSE Push,~job;admin;events;scraper;cookie
-1664,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
-1683,46,##Database Run Tracking,~default;events;int;scrape;completed
-1689,21,###Schema,~default;int;events;text;completed
-1710,19,###Lifecycle,~scrape;completed;events;runs;started
-1729,55,##Environment Variables,~scraper;event;timeout;api;day
-1738,14,###Polling Configuration,~scraper;timeout;chain;poll;source
-1752,32,###Past-Event Filtering,~event;day;2026;dates;enddate
-1784,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
-1790,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
-1812,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
-1865,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
-1889,19,###Makefile Targets,~scrape;staging;sources;reset;add
-1908,28,###Manual Commands,~key;run;server;scrape;source
-1936,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
-1997,31,###Verifying Results,~api;admin;events;curl;domain
-2028,76,##Adding New Sources,~source;events;sources;com;configure
-2030,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
-2060,17,###Manual path,~file;scrape;server;source;config
-2077,15,###Currently Configured Sources,~whats;events;season;com;url
-2092,12,###Currently Configured Sources,~sources;disabled;events;api;com
-2104,28,##Observability,~label;scraper;source;tier;togather
-2106,26,###Prometheus Metrics,~label;scraper;source;tier;togather
-2132,82,##Public URL Submission,~url;status;urls;admin;api
-2139,9,###Endpoint,~per;urls;api;authentication;days
-2148,14,###Request,~https;another;api;application;calendar
-2162,28,###Response,~url;status;accepted;days;duplicate
-2190,24,###Admin Endpoints,~admin;status;patch;submissions;api
-2214,89,##Agentic Scraping Workflow,~source;scraper;configs;yaml;scrape
-2219,11,###Tool comparison,~url;agent;configure;git;skill
-2230,14,###How they relate,~worker;scraper;com;configs;https
-2244,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
-2303,7,##Security Design,~api;checks;mib;redirect;responses
+576,16,###Tier 1 — Colly CSS Selectors,colly;css;pagination;noscript;selectors
+592,13,###Tier 2 — Headless Browser,~headless;config;selectors;tier;block
+605,54,###Tier 3 — API: GraphQL or REST JSON,~event;field;json;arrays;objects>GraphQL variant;REST JSON variant
+659,819,##Source Configuration,~event;url;source;date;events
+664,111,###Per-Feed Provenance and Source Identity,~source;feed;trust;config;url>Reconciling historical source rows
+775,90,###Event Identity: `(feed URL sourceEventId)`,feed;url;sourceEventId;rename;dedup_hash;pending;review
+865,10,###Minimal Tier 0 Config,~arts;tier;com;config;domain
+875,17,###Multiple Entry-Point URLs,~urls;events;com;https;multiple
+892,151,###Full Config with Tier 1 Selectors,~date;selectors;description;time;event
+918,52,####Composite Date Selectors,~date;time;selectors;start;end
+970,21,####Multi-Occurrence Consolidation,~date;row;event;events;name
+991,52,####Multi-Element Description Selectors,~description;selectors;event;class;div
+1043,40,###Quality Warnings,~selector;date;events;matched;container
+1083,38,###Full Config with Tier 2 Headless,~iframe;wait;event;events;selector
+1121,60,###BiblioCommons RSS,~events;page;max;run;feed>Coverage caps and truncation warnings
+1181,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
+1221,51,###Full Config with Tier 3 REST,~url;field;name;json;template
+1272,8,###Required Fields,~string;name;scrape;url;api
+1280,24,###Optional Fields,~source;tier;event;url;default
+1304,24,###Per-source event exclusions,~pattern;event;private;exclude;url
+1328,75,###Per-source review-warning suppression,~review;event;duplicate;series;api
+1403,15,###Headless Config Fields,~wait;selector;iframe;string;css
+1418,18,###Intercept Config Fields,~field;map;events;json;response
+1436,17,###GraphQL Config Fields,~field;date;graphql;start;url
+1453,25,###REST Config Fields,~field;json;url;string;array
+1478,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
+1495,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
+1504,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
+1539,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
+1549,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
+1562,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
+1572,16,###Validation Rules,~sitemap;url;non;urls;valid
+1588,9,###Database Storage,~config;export;scrape;server;sitemap
+1597,25,##Periodic Scheduling,~schedule;sources;runs;scraper;config
+1622,63,##Scraper Global Config,~admin;scraper;api;job;scrape
+1636,9,###Admin API,~admin;api;config;key;scraper
+1645,21,###Admin SSE Push,~job;admin;events;scraper;cookie
+1666,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
+1685,46,##Database Run Tracking,~default;events;int;scrape;completed
+1691,21,###Schema,~default;int;events;text;completed
+1712,19,###Lifecycle,~scrape;completed;events;runs;started
+1731,55,##Environment Variables,~scraper;event;timeout;api;day
+1740,14,###Polling Configuration,~scraper;timeout;chain;poll;source
+1754,32,###Past-Event Filtering,~event;day;2026;dates;enddate
+1786,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
+1792,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
+1814,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
+1867,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
+1891,19,###Makefile Targets,~scrape;staging;sources;reset;add
+1910,28,###Manual Commands,~key;run;server;scrape;source
+1938,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
+1999,31,###Verifying Results,~api;admin;events;curl;domain
+2030,76,##Adding New Sources,~source;events;sources;com;configure
+2032,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
+2062,17,###Manual path,~file;scrape;server;source;config
+2079,15,###Currently Configured Sources,~whats;events;season;com;url
+2094,12,###Currently Configured Sources,~sources;disabled;events;api;com
+2106,28,##Observability,~label;scraper;source;tier;togather
+2108,26,###Prometheus Metrics,~label;scraper;source;tier;togather
+2134,82,##Public URL Submission,~url;status;urls;admin;api
+2141,9,###Endpoint,~per;urls;api;authentication;days
+2150,14,###Request,~https;another;api;application;calendar
+2164,28,###Response,~url;status;accepted;days;duplicate
+2192,24,###Admin Endpoints,~admin;status;patch;submissions;api
+2216,89,##Agentic Scraping Workflow,~source;scraper;configs;yaml;scrape
+2221,11,###Tool comparison,~url;agent;configure;git;skill
+2232,14,###How they relate,~worker;scraper;com;configs;https
+2246,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
+2305,7,##Security Design,~api;checks;mib;redirect;responses
 -->
 
 # Integrated Event Scraper
@@ -582,7 +582,9 @@ Used when a site lacks JSON-LD or has unreliable JSON-LD quality.
 3. For each element matching `selectors.event_list`:
    - Extract fields with configured CSS selectors
    - Follow detail page links if `selectors.url` is configured
-4. Follow pagination if `selectors.pagination` is configured
+4. If `selectors.pagination` is configured, match the next link or a container whose first anchor has an `href`.
+   When the selector finds no link in the standard HTML parse, Tier 1 also looks for it in `<noscript>` markup.
+   The same allowed domains, duplicate URL checks, and `max_pages` limit apply.
 5. Normalize extracted text to `EventInput` and submit
 
 **User-Agent:** `Togather-SEL-Scraper/0.1 (+https://togather.foundation; events@togather.foundation)`

@@ -349,7 +349,7 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2311,source;url;event;events;scrape;sources;server;scraper
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity

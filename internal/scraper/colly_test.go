@@ -244,6 +244,62 @@ func TestScrapeWithSelectors_Pagination(t *testing.T) {
 	assert.True(t, names["Page 2 Event A"], "missing Page 2 Event A")
 }
 
+func TestScrapeWithSelectors_PaginationNoscript(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		lastHref string
+		maxPages int
+		want     []string
+	}{
+		{name: "missing next link", maxPages: 5, want: []string{"First", "Second", "Third"}},
+		{name: "repeated next link", lastHref: "?page=2", maxPages: 5, want: []string{"First", "Second", "Third"}},
+		{name: "page limit", maxPages: 2, want: []string{"First", "Second"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var title, nextHref string
+				switch r.URL.Query().Get("page") {
+				case "":
+					title, nextHref = "First", "?page=2"
+				case "2":
+					title, nextHref = "Second", "?page=3"
+				case "3":
+					title, nextHref = "Third", tc.lastHref
+				default:
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html")
+				_, _ = fmt.Fprintf(w, `<!doctype html><html><body><article><h2>%s</h2></article>`, title)
+				if nextHref != "" {
+					_, _ = fmt.Fprintf(w, `<noscript><nav><a aria-label="Next Page" href="%s">Next</a></nav></noscript>`, nextHref)
+				}
+				_, _ = fmt.Fprint(w, `</body></html>`)
+			}))
+			defer ts.Close()
+
+			cfg := SourceConfig{
+				Name:     "test-noscript-pagination",
+				URL:      ts.URL + "/events",
+				Tier:     1,
+				MaxPages: tc.maxPages,
+				Selectors: SelectorConfig{
+					EventList:  "article",
+					Name:       "h2",
+					Pagination: `nav a[aria-label="Next Page"][href]`,
+				},
+			}
+			events, _, err := newTestExtractor().ScrapeWithSelectors(context.Background(), cfg)
+			require.NoError(t, err)
+			var names []string
+			for _, event := range events {
+				names = append(names, event.Name)
+			}
+			assert.Equal(t, tc.want, names)
+		})
+	}
+}
+
 // TestScrapeWithSelectors_DatetimeAttr verifies that datetime attributes are
 // preferred over text content for date extraction.
 func TestScrapeWithSelectors_DatetimeAttr(t *testing.T) {

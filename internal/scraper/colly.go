@@ -1,6 +1,7 @@
 package scraper
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 	"github.com/gocolly/colly/v2"
 	"github.com/rs/zerolog"
+	"golang.org/x/net/html"
 )
 
 // CollyExtractor performs Tier 1 CSS-selector-based scraping using Colly.
@@ -260,36 +262,43 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 		}
 	})
 
-	// OnHTML: follow pagination links if configured.
+	// OnHTML: follow ordinary pagination links, then fall back to noscript markup
+	// on pages where the selector did not find a link in Colly's document.
 	if config.Selectors.Pagination != "" {
-		c.OnHTML(config.Selectors.Pagination, func(h *colly.HTMLElement) {
-			if ctx.Err() != nil {
-				return
-			}
-
+		canFollowPagination := func() bool {
 			mu.Lock()
-			current := pagesSeen
-			mu.Unlock()
-
-			if current >= maxPages {
+			defer mu.Unlock()
+			return ctx.Err() == nil && pagesSeen < maxPages
+		}
+		c.OnHTML("html", func(h *colly.HTMLElement) {
+			if !canFollowPagination() {
 				return
 			}
 
-			href := h.Attr("href")
-			if href == "" {
-				href = h.ChildAttr("a", "href")
-			}
-			if href == "" {
-				return
+			doc := goquery.NewDocumentFromNode(h.DOM.Get(0).Parent)
+			hrefs := paginationHrefs(doc, config.Selectors.Pagination)
+			if len(hrefs) == 0 && doc.Find("noscript").Length() > 0 {
+				// Colly's parser treats noscript contents as text. Parse the same
+				// HTML with scripting disabled only for pagination selectors.
+				root, err := html.ParseWithOptions(bytes.NewReader(h.Response.Body), html.ParseOptionEnableScripting(false))
+				if err != nil {
+					e.logger.Warn().Err(err).Str("url", h.Request.URL.String()).Msg("colly: failed to parse noscript pagination")
+					return
+				}
+				hrefs = paginationHrefs(goquery.NewDocumentFromNode(root), config.Selectors.Pagination)
 			}
 
-			nextURL := h.Request.AbsoluteURL(href)
-			if nextURL == "" {
-				return
-			}
-
-			if err := c.Visit(nextURL); err != nil {
-				e.logger.Warn().Err(err).Str("url", nextURL).Msg("colly: failed to queue pagination URL")
+			for _, href := range hrefs {
+				if !canFollowPagination() {
+					return
+				}
+				nextURL := h.Request.AbsoluteURL(href)
+				if nextURL == "" {
+					continue
+				}
+				if err := c.Visit(nextURL); err != nil {
+					e.logger.Warn().Err(err).Str("url", nextURL).Msg("colly: failed to queue pagination URL")
+				}
 			}
 		})
 	}
@@ -337,6 +346,21 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 	c.Wait()
 
 	return results, firstProbes, nil
+}
+
+func paginationHrefs(doc *goquery.Document, selector string) []string {
+	var hrefs []string
+	doc.Find(selector).Each(func(_ int, match *goquery.Selection) {
+		href, _ := match.Attr("href")
+		if href == "" {
+			value, _ := match.Find("a").Attr("href")
+			href = strings.TrimSpace(value)
+		}
+		if href != "" {
+			hrefs = append(hrefs, href)
+		}
+	})
+	return hrefs
 }
 
 // extractDomain parses rawURL and returns just the hostname (no port).
