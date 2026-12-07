@@ -3,6 +3,7 @@
 How to find and configure event sources for a Togather SEL node in ANY city.
 Written 2026-08-15 from two rounds of Toronto discovery; the techniques here
 are city-independent, with Toronto examples used only as illustrations.
+For the resumable workflow, see [Discover and Maintain Source Feeds](../integration/source-discovery.md).
 
 The goal is not "scrape everything" — it is to reach broad, healthy, verified
 coverage of a city's public events with the minimum number of configs. One
@@ -44,8 +45,8 @@ re-discovered twice.
 3. **Known anchor orgs**: the city's big museums, symphony, opera, main
    theatres, major festivals. Check them even if you expect they're already
    configured — re-verification catches dead/stale configs.
-4. **Cross-reference against existing configs** and dedupe by domain
-   (see §8).
+4. **Cross-reference against existing configs** and group by domain before
+   comparing feed URLs (see §8).
 
 ---
 
@@ -205,12 +206,12 @@ exists.** A "React SPA" is usually a Tier 3 REST candidate with extra steps.
   ([Artsdata]/[TAC]/[OAC]/[EB]/[SP]/[retry]).
 - Dedup candidates against ALL existing configs — including DISABLED ones
   (a disabled config is "known, fix-not-new", not "new").
-- Dedup by DOMAIN, not by name — orgs share domains (school faculties,
-  sub-venues of a campus).
+- Group leads by domain, then resolve redirects and compare the normalized
+  feed URL. Distinct paths on one host can serve different calendars.
 - Mark each row DONE/BLOCKED with the config slug or blocker when the worker
   finishes, so future rounds don't re-discover it.
-- When a candidate's URL redirects to an already-configured domain, that's a
-  match — drop it.
+- Check for catalog overlap when a candidate resolves to a different feed URL
+  from the same publisher.
 
 ---
 

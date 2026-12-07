@@ -1,0 +1,1 @@
+../../skills/discover-sources/SKILL.md

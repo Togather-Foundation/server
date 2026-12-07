@@ -324,7 +324,7 @@ The `domain` field sets the default `event_domain` (`arts`, `music`, `culture`, 
 
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-files[23]{path,lines,about}:
+files[25]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 agents/agents/
 docs-reviewer.md,34,behavior;changes;check;code;documentation;guide;review;agent
@@ -349,12 +349,15 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2309,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2310,source;url;event;events;scrape;sources;server;scraper
+source-discovery.md,137,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/
 SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
+skills/discover-sources/
+SKILL.md,86,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 skills/land-reviewed-work/
 SKILL.md,118,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
