@@ -142,7 +142,6 @@ scripts/remote.sh staging token-exchange
 
 # Other commands: need explicit --key and --server (runs inside container)
 scripts/remote.sh staging "api-key create my-key --role admin --key $TOGATHER_ADMIN_API_KEY --server $TOGATHER_BASE_URL"
-scripts/remote.sh staging scrape failures      # reads DB directly, no key needed
 scripts/remote.sh staging scrape sync
 scripts/remote.sh staging review queue
 scripts/remote.sh staging review stats
@@ -150,7 +149,6 @@ scripts/remote.sh staging review stats
 # Via Makefile
 make remote-staging CMD="token-exchange"
 make remote-staging CMD="api-key create my-agent --role admin --key \$(TOGATHER_ADMIN_API_KEY) --server \$(TOGATHER_BASE_URL)"
-make remote-staging CMD="scrape failures"
 ```
 
 **Getting an admin JWT for curl testing** — exchange the admin API key, capture the token:
@@ -314,8 +312,8 @@ When asked to add, fix, or debug a scraper source config:
 3. **After writing configs**, sync to DB: `server scrape sync` (YAML changes are ignored
    at runtime until synced — the scraper reads from the database by default).
 4. **To inspect scraper health**, use `server scrape failures` — queries the admin
-   diagnostics API and shows failing sources with full error messages. Source
-   `.agent-keys/staging` first for auth.
+   diagnostics API and shows failing sources with full error messages. Use the
+   [staging JWT example](docs/integration/source-discovery.md#inventory).
 
 Key docs:
 - `docs/integration/scraper.md` — full scraper guide including config storage model and CLI reference
@@ -370,8 +368,8 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2312,source;url;event;events;scrape;sources;server;scraper
-source-discovery.md,146,node;discovery;maintenance;repair;inventory;ledger;platform;draft
+scraper.md,2311,source;url;event;events;scrape;sources;server;scraper
+source-discovery.md,185,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity

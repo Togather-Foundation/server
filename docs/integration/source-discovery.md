@@ -1,12 +1,13 @@
 <!-- AGENT:NAV
 purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:146
-nav[5]{s,n,name,about}:
-12,135,#Discover and maintain source feeds,~node;sources;url;source;feed
-25,44,##Inventory,admin;api;sources;latest;failures
-69,42,##Save and resume a batch,ledger;record;feed;priority;revisit
-111,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
-142,5,##Test the helper,unittest;python;validation
+lines:185
+nav[6]{s,n,name,about}:
+13,173,#Discover and maintain source feeds,~url;source;node;sources;run
+26,57,##Inventory,admin;api;sources;latest;failures
+83,48,##Save and resume a batch,ledger;record;feed;priority;revisit
+131,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
+162,19,##Validate draft quality,dry-run;headless;times;venues;coverage;caps
+181,5,##Test the helper,unittest;python;validation
 -->
 
 # Discover and maintain source feeds
@@ -33,10 +34,11 @@ diagnostics to investigate selected failures. The report queues enabled sources
 whose latest run failed or had ingest failures. Investigate repeated empty
 successful runs using recent history and knowledge of the publisher's schedule. [Scraper diagnostics](scraper.md#server-scrape-failures)
 
-For example, with node credentials already loaded into the environment:
+For Toronto staging, use the ignored credentials file from the staging deployment.
 
 ```bash
 umask 077
+source .agent-keys/staging
 state_dir=tmp/source-discovery/toronto-staging
 mkdir -p "$state_dir"
 admin_token=$(curl --fail --silent --show-error -X POST \
@@ -44,12 +46,14 @@ admin_token=$(curl --fail --silent --show-error -X POST \
   "$TOGATHER_BASE_URL/api/v1/auth/token" | jq -er '.token')
 curl --fail --silent --show-error -H "Authorization: Bearer $admin_token" \
   "$TOGATHER_BASE_URL/api/v1/admin/scraper/sources" > "$state_dir/sources.json"
-unset admin_token
 ```
 
-Use the local YAML for secondary URLs and sitemaps. If the deployed configuration
-differs, supply a current YAML snapshot for that node. A DB export can write to
-an empty temporary directory via `server scrape export --sources <directory>`.
+The source list has summary fields and run status. Use node YAML for secondary
+URLs, sitemaps, and selector settings. With access to the node database, use
+`server scrape export --sources <empty-directory>` in that node’s environment
+to export the active database configs. Keep exports private because they can
+contain request headers. When working from checkout YAML, record it as a local
+baseline and flag any differences you can verify.
 Use the JSON source list to override matching YAML feed statuses. Omit
 `--node-inventory` when working offline, or omit both inventory flags for an
 empty node.
@@ -60,8 +64,18 @@ python3 "$helper" report "$state_dir/ledger.json" \
   --inventory configs/sources --node-inventory "$state_dir/sources.json"
 ```
 
-For a repair, run `server scrape failures --source <name> --json` against the
-same node. If a source fix is underway in another branch or session, skip it
+Fetch diagnostics for a queued config with the JWT from the inventory step.
+The scraper admin API requires the exchanged JWT.
+
+```bash
+if source_name=$(jq -er '.repairs[0].name // empty' "$state_dir/report.json"); then
+  SEL_SERVER_URL="$TOGATHER_BASE_URL" TOGATHER_ADMIN_TOKEN="$admin_token" \
+    ./server scrape failures --source "$source_name" --json > "$state_dir/$source_name.json"
+fi
+unset admin_token
+```
+
+If a source fix is underway in another branch or session, skip it
 and report who owns it. Validate changes against a temporary copy of its config.
 Review and deploy the resulting config through the usual workflow and verify the
 next scrape on that node. [Config validation and deployment](scraper.md#agentic-scraping-workflow)
@@ -96,15 +110,21 @@ JSON
 ```
 
 Set `priority` from 0 to 3. The usual progression is `candidate` to
-`validated` once a dry run succeeds, or `blocked`, `seasonal`, or
+`validated` once publisher comparison passes, or `blocked`, `seasonal`, or
 `dismissed` with a reason. A `seasonal` candidate needs a `revisit` date
 (`YYYY-MM-DD`). Give a `blocked` candidate a date when a retry makes sense.
 Record a repair as an entry in `repairs` with the existing config `name`,
 `status` (`drafted`, `deferred`, or `verified`), and evidence in `notes`.
-Include `last_run_started_at` from the report and a `revisit` date if needed.
-The report retains repair history by config name and attaches the previous
-outcome to each current failure. It ranks candidates by priority and marks
-configured feeds, disabled feeds needing triage, and due revisits.
+Copy the row’s `last_run_started_at` and `evidence` into the entry, and add a
+`revisit` date if needed. Evidence includes the URL, run status, error message,
+and rejection count. Legacy entries compare run timestamps until re-recorded.
+The report retains history by config name. Use `repairs` for the repair budget.
+It orders outright failures first, then other failures by descending rejection
+count, with names breaking ties. Check individual diagnostics before dispatch
+to group shared or transient failures. Unchanged drafts and deferrals stay in
+`pending_repairs` until due or until the inventory evidence changes. The report
+also ranks discovery candidates by priority and marks configured feeds,
+disabled feeds needing triage, and due revisits.
 A failed checkpoint write leaves the preceding file available. Run one writer
 per ledger.
 
@@ -138,6 +158,25 @@ the feed and intended use. For BiblioCommons, use the RSS feed for extraction.
 Use [platform profiles](event-platforms.md) to identify extraction patterns,
 fallbacks, and per-platform caveats. Keep filters, local policy, credentials,
 and the candidate ledger outside shared recipes.
+
+## Validate draft quality
+
+The helper’s exit status reports whether the scraper command ran successfully.
+An isolated run can warn that `DATABASE_URL` is missing because run tracking
+is disabled. For Tier 2, enable headless extraction explicitly.
+
+```bash
+SCRAPER_HEADLESS_ENABLED=true python3 "$helper" validate "$state_dir/draft.yaml"
+```
+
+Compare the verbose output against the publisher’s upcoming calendar before
+marking a draft validated. Check midnight values for missing times, confirm
+venue names and addresses, and compare upcoming coverage and repeated sessions.
+A sparse calendar can pass when it matches what the publisher lists. Record
+the sample size, expected coverage, and any unresolved quality issues. Compare
+the found count with the sample and production caps, including page or URL
+limits and truncation warnings. Increase the dry-run limit when a bounded
+sample leaves coverage uncertain. [Coverage caps](scraper.md#coverage-caps-and-truncation-warnings)
 
 ## Test the helper
 

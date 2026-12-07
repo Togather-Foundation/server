@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from discovery import classify, feed_key, inventory, node_inventory, read_state, recipe, record_batch, validate
+from discovery import classify, feed_key, inventory, node_inventory, read_state, recipe, record_batch, repair_queue, validate
 
 
 class DiscoveryTest(unittest.TestCase):
@@ -84,8 +84,10 @@ class DiscoveryTest(unittest.TestCase):
 
     def test_node_inventory_flags_latest_failures_and_leaves_disabled_sources_alone(self):
         rows = [
-            ("broken", True, "failed", 0),
+            ("z-broken", True, "failed", 0),
             ("partially-ingested", True, "completed", 2),
+            ("severe-rejections", True, "completed", 100),
+            ("a-partial", True, "partial", 0),
             ("disabled", False, "failed", 0),
             ("working", True, "completed", 0),
             ("running", True, "running", 0),
@@ -98,8 +100,35 @@ class DiscoveryTest(unittest.TestCase):
                 for name, enabled, status, failed in rows
             ]}), encoding="utf-8")
             known, repairs = node_inventory(snapshot)
-            self.assertEqual([row["name"] for row in repairs], ["broken", "partially-ingested"])
+            self.assertEqual([row["name"] for row in repairs], ["z-broken", "severe-rejections", "partially-ingested", "a-partial"])
             self.assertFalse(known["https://example.org/disabled"])
+
+    def test_repair_queue_skips_pending_and_reopens_due_or_changed(self):
+        today = date(2026, 12, 7)
+        current = {"name": "broken", "last_run_started_at": "new", "evidence": {
+            "status": "failed", "error": "403", "events_failed": 0,
+        }}
+        for status in ("drafted", "deferred"):
+            previous = {**current, "status": status, "last_run_started_at": "old"}
+            self.assertEqual(repair_queue([current], {"broken": previous}, today)[0], [])
+
+            due = {**previous, "revisit": today.isoformat()}
+            queue, pending = repair_queue([current], {"broken": due}, today)
+            self.assertEqual(queue[0]["disposition"], "revisit_due")
+            self.assertEqual(pending, [])
+
+            changed = {**current, "evidence": {**current["evidence"], "error": "404"}}
+            queue, _ = repair_queue([changed], {"broken": previous}, today)
+            self.assertEqual(queue[0]["disposition"], "changed")
+
+        legacy = {"status": "drafted", "last_run_started_at": "new"}
+        queue, pending = repair_queue([current], {"broken": legacy}, today)
+        self.assertEqual(queue, [])
+        self.assertEqual(pending[0]["previous"], legacy)
+        queue, _ = repair_queue([current], {"broken": {**legacy, "last_run_started_at": "old"}}, today)
+        self.assertEqual(queue[0]["disposition"], "changed")
+        queue, _ = repair_queue([current], {"broken": {**legacy, "status": "verified"}}, today)
+        self.assertEqual(queue[0]["disposition"], "investigate")
 
     def test_keeps_repair_outcomes_separate_for_configs_on_the_same_feed(self):
         with tempfile.TemporaryDirectory() as directory:

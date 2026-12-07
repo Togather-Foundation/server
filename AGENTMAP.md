@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
 lines:46
-files[26]{path,lines,about}:
+files[25]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
@@ -24,18 +24,18 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2312,source;url;event;events;scrape;sources;server;scraper
-source-discovery.md,146,node;discovery;maintenance;repair;inventory;ledger;platform;draft
+scraper.md,2311,source;url;event;events;scrape;sources;server;scraper
+source-discovery.md,185,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 skills/agentmap-maintain/
 SKILL.md,38,nav;files;agentmap;block;read;agent;lines;markdown
+skills/configure-source/
+SKILL.md,196,url;source;scraper;worker;sitemap;configs;domain;urls
 skills/discover-sources/
-SKILL.md,86,node;discovery;maintenance;repair;inventory;ledger;platform;draft
+SKILL.md,89,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 skills/land-reviewed-work/
-SKILL.md,147,review;merge;ticket;landing;return;reviewed;push;target
-SKILL.md,147,review;merge;ticket;landing;return;reviewed;push;target
 SKILL.md,147,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
 SKILL.md,333,release;version;changelog;github;data;deploy;run;changes

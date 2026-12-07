@@ -142,8 +142,43 @@ def node_inventory(path):
                 "status": source.get("last_run_status"),
                 "events_failed": source.get("last_run_events_failed", 0),
                 "last_run_started_at": source.get("last_run_started_at"),
+                "evidence": {
+                    "url": source["url"],
+                    "status": source.get("last_run_status"),
+                    "error": source.get("last_run_error_message"),
+                    "events_failed": source.get("last_run_events_failed", 0),
+                },
             })
-    return known, sorted(repairs, key=lambda row: row["name"])
+    return known, sorted(repairs, key=lambda row: (
+        row["status"] != "failed", -row["events_failed"], row["name"]
+    ))
+
+
+def repair_queue(repairs, history, today):
+    queue = []
+    pending = []
+    for repair in repairs:
+        previous = history.get(repair["name"])
+        row = {**repair, "disposition": "investigate"}
+        if previous:
+            row["previous"] = previous
+        if previous and previous["status"] in ("drafted", "deferred"):
+            revisit = previous.get("revisit")
+            if "evidence" in previous:
+                changed = previous["evidence"] != repair["evidence"]
+            else:
+                # Older ledgers recorded only the run timestamp.
+                changed = previous.get("last_run_started_at") != repair["last_run_started_at"]
+            if changed:
+                row["disposition"] = "changed"
+            elif revisit and date.fromisoformat(revisit) <= today:
+                row["disposition"] = "revisit_due"
+            else:
+                row["disposition"] = "pending"
+                pending.append(row)
+                continue
+        queue.append(row)
+    return queue, pending
 
 
 def classify(candidate, known, today):
@@ -252,17 +287,15 @@ def main():
                 live, repairs = node_inventory(args.node_inventory)
                 known.update(live)
             repair_history = state.get("repairs", {})
-            for repair in repairs:
-                if repair["name"] in repair_history:
-                    repair["previous"] = repair_history[repair["name"]]
             today = date.today()
+            repairs, pending_repairs = repair_queue(repairs, repair_history, today)
             candidates = sorted(state["candidates"].values(),
                                 key=lambda row: (-row.get("priority", 0), row["url"]))
             for candidate in candidates:
                 candidate["disposition"] = classify(candidate, known, today)
             print(json.dumps({
                 "searched": state["searched"], "repairs": repairs, "candidates": candidates,
-                "repair_history": list(repair_history.values()),
+                "pending_repairs": pending_repairs, "repair_history": list(repair_history.values()),
             }, indent=2))
         elif args.mode == "validate":
             return validate(args.server, args.draft, args.limit)

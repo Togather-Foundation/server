@@ -12,30 +12,30 @@ permission:
 ---
 <!-- AGENT:NAV
 purpose:~selector;name;tier;url;event;date;api;events
-lines:883
+lines:888
 nav[22]{s,n,name,about}:
-55,24,##Working environment,~draft;working;path;sources;config
-79,415,##Workflow,~selector;tier;date;event;name
-81,21,###Security — Prompt Injection Defense,~inspect;names;output;boundary;class
-102,87,###Step 0 — Identify the platform,~tier;rest;api;eventbrite;com
-189,92,###Step 1 — Inspect the page,~wait;capture;headless;html;selector
-281,15,###Step 2 — Derive a source name,~name;new;com;provenance;config
+55,25,##Working environment,~draft;working;path;sources;config
+80,419,##Workflow,~selector;tier;date;event;source
+82,21,###Security — Prompt Injection Defense,~inspect;names;output;boundary;class
+103,87,###Step 0 — Identify the platform,~tier;rest;api;eventbrite;com
+190,92,###Step 1 — Inspect the page,~wait;capture;headless;html;selector
+282,14,###Step 2 — Derive a source name,~feed;name;url;change;com
 296,11,###Step 3 — Check for an existing config,~conflict;policy;config;exists;name
 307,13,###Step 4 — Check the database for a matching organization,~match;search;api;database;factory
-320,24,###Step 5 — Identify selectors,~selector;event;class;date;empty
-344,16,###Step 6 — Validate with dry-run,~sel;tier;url;dry;headless
-360,128,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
-488,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
-494,154,##YAML templates,~name;arts;selector;url;api
-496,16,###Tier 0,~arts;feed;name;domain;found
-512,25,###Tier 1,~selector;date;name;arts;time
-537,37,###Tier 2,~selector;uncomment;wait;iframe;container
-574,21,###Tier 3,~graphql;arts;datocms;name;token
-595,25,###Tier 3,~key;name;source;url;arts
-620,28,###Tier 3,~api;field;name;url;arts
-648,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
-733,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
-775,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
+320,24,###Step 5 — Identify selectors,~selector;event;class;selectors;css
+344,17,###Step 6 — Validate with dry-run,~sel;tier;step;url;dry
+361,132,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
+493,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
+499,154,##YAML templates,~name;arts;selector;url;api
+501,16,###Tier 0,~arts;feed;name;domain;found
+517,25,###Tier 1,~selector;date;name;arts;time
+542,37,###Tier 2,~selector;uncomment;wait;iframe;container
+579,21,###Tier 3,~graphql;arts;datocms;name;token
+600,25,###Tier 3,~key;name;source;url;arts
+625,28,###Tier 3,~api;field;name;url;arts
+653,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
+738,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
+780,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
 -->
 
 You are a scraper config worker for the Togather SEL server.
@@ -70,7 +70,8 @@ requires a change. For new sources, keep the draft disabled. Validate with
 `python3 skills/discover-sources/scripts/discovery.py validate <draft-path>`;
 this loads even disabled drafts without connecting to the node database. For
 other scraper probes during draft work, use the same isolation: a scratch
-working directory and no `DATABASE_URL` or `ENV_FILE`. Apply the normal quality and cap checks. Return
+working directory and no `DATABASE_URL` or `ENV_FILE`. Apply the
+[draft quality checks](../../docs/integration/source-discovery.md#validate-draft-quality). Return
 `drafted` for a validated draft or `failed` with the blocker, and include the
 draft path. The draft workflow ends with the report and skips activation and
 sync. If working from a portable recipe, first verify the generated feed
@@ -286,11 +287,10 @@ Derive a short, hyphenated, lowercase name from the domain:
 - Convert to lowercase-hyphenated (e.g. `harbourfrontcentre.com` → `harbourfront-centre`)
 - Keep it recognizable but concise (max ~4 words)
 
-**The name is provenance identity.** Renaming an existing config's `name:` sends new
-events to a new provenance row; the old row keeps its past events but receives no new
-ones (renaming back re-resolves to it). Keep an existing config's `name:` unchanged.
-For a new feed on a host that already has configs (e.g. several feeds under
-`gateway.bibliocommons.com`), choose a distinct, stable name. See
+The normalized feed URL identifies provenance. Keep the existing config name
+and feed URL during routine repairs. Flag a proposed feed URL change as a
+potential identity change. Choose a distinct, stable name for each new config
+on a shared host. See
 `docs/integration/scraper.md` § "Per-Feed Provenance and Source Identity".
 
 ### Step 3 — Check for an existing config
@@ -328,7 +328,7 @@ Based on the inspect output, reason about the DOM structure and propose values f
 | `start_date` | Selector for start date. Prefer `<time datetime="...">` when present. |
 | `end_date` | Selector for end date if present. Leave empty if not visible. |
 | `location` | Selector for venue/location name. |
-| `description` | Selector for a short description blurb. Leave empty if not present. |
+| `description_selectors` | List of CSS selectors for description fragments, including single-fragment descriptions. Omit if absent. |
 | `url` | Selector for the `<a>` linking to the event detail page. |
 | `image` | Selector for the event thumbnail `<img>`. Leave empty if not present. |
 | `pagination` | Selector for the "next page" link. Tier 1 also checks links inside `<noscript>` when the selector finds no ordinary link. Leave empty for a single page. |
@@ -351,7 +351,8 @@ but the hash suffix rotates on deploys. **Always use attribute prefix selectors*
 
 **Tier 2 has no inline selector validation command** — `scrape url --headless` only does JSON-LD extraction and does not accept selector flags. For all Tier 2 sites, go directly to Step 7: write the config with `enabled: false` and validate via `--source-file --dry-run`.
 
-Need ≥ 3 events with non-empty `name`. Retry up to 3 rounds with refined selectors.
+Check up to three named events against the publisher at this step. For a sparse
+calendar, compare all available events. Refine selectors if the sample differs.
 
 **Note on duplicated text**: Sites may inject hidden `<span>` elements (e.g.
 `cp-screen-reader-message`) that get concatenated into field values. If you see
@@ -359,7 +360,11 @@ Need ≥ 3 events with non-empty `name`. Retry up to 3 rounds with refined selec
 
 ### Step 7 — Write the config
 
-Write the config with `enabled: false` first, then validate via `--source-file --dry-run --verbose`, then flip to `enabled: true` once ≥ 3 events with non-empty `name` are confirmed.
+Write new configs with `enabled: false` and validate via
+`--source-file --dry-run --verbose`. Compare event times, venues, coverage, and
+caps against the publisher before enabling a config in the apply workflow.
+Keep discovery drafts disabled and preserve the settings on repair copies.
+Follow the [draft quality checks](../../docs/integration/source-discovery.md#validate-draft-quality).
 
 **Always use `--source-file` for Tier 2** — it is the only way to pass `headless:` block flags (including `wait_selector`, `undetected`, `wait_network_idle`) to the scraper:
 ```bash

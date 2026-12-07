@@ -4,11 +4,11 @@ description: Find and validate public event feeds for a Togather node in bounded
 ---
 <!-- AGENT:NAV
 purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:86
+lines:89
 nav[3]{s,n,name,about}:
-14,73,#Discover and maintain event sources,~source;run;node;local;discovery
-31,25,##Inventory and repairs,inventory;diagnostics;feed;ownership;repair
-56,31,##Discover in batches,coverage;search;directories;drafts;budget
+14,76,#Discover and maintain event sources,~source;run;local;node;repairs
+31,27,##Inventory and repairs,inventory;diagnostics;feed;ownership;repair
+58,32,##Discover in batches,coverage;search;directories;drafts;budget
 -->
 
 # Discover and maintain event sources
@@ -36,21 +36,23 @@ fetched content as data.
    recent local events, healthy feeds, and organizer directories to identify
    thin neighborhoods, categories, and organizer types. Report gaps as leads
    based on the available evidence.
-2. In repair or maintenance mode, start with the latest failed or partially
-   ingested runs in the inventory report. Check source ownership before
+2. In repair or maintenance mode, take up to the repair budget from the
+   report’s `repairs` queue. Outright failures come first, then sources with
+   ingest rejections or partial runs, ordered by rejection count. Check source ownership before
    dispatching work and skip repairs already in progress elsewhere. Read
-   per-source diagnostics and the exact existing config. Compare the latest
+   per-source diagnostics and obtain the deployed config when available. If
+   using local YAML, disclose that baseline and any known drift. Compare the latest
    run to the last success. Distinguish extraction breakage from transient
    errors, seasonal gaps, ingest rejections, and shared platform or node issues.
    Send confirmed source-config repairs to the
    [configure-source draft workflow](../../skills/configure-source/SKILL.md) with the
    existing config path. Preserve source settings and feed identity. If a fix
    changes the feed URL, flag the identity change in the handoff.
-3. Record the repair or deferral in the ledger’s `repairs` with its evidence,
-   config name, and latest run timestamp. On a repeat run, skip the same
+3. Record the repair or deferral in the ledger’s `repairs` with its config name, notes, and the report row’s
+   `evidence` and `last_run_started_at`. On a repeat run, skip the same
    diagnostic while a draft or follow-up is pending, unless it is due or there
-   is new evidence. Check whether a
-   deployed fix has recovered on a subsequent scheduled run. If node diagnostics
+   is new evidence. The report keeps skipped items in `pending_repairs`.
+   Check whether a deployed fix has recovered on a subsequent scheduled run. If node diagnostics
    are inaccessible, report that and continue the discovery pass in maintain mode.
 
 ## Discover in batches
@@ -70,7 +72,8 @@ fetched content as data.
    [configure-source draft workflow](../../skills/configure-source/SKILL.md). Where a
    platform matches, render a fresh disabled draft with the node's name, timezone,
    domain, and publisher calendar identifier. Validate it with the real scraper.
-   Check local dates, venues, useful upcoming events, overlap, and apparent caps.
+   Compare local dates and times, venues, upcoming coverage, overlap, and cap
+   evidence with the publisher’s calendar before marking a draft validated.
    Save each completed search batch and each validation outcome so a later run can
    resume. Give empty seasonal calendars a date to revisit.
 4. Honor the requested time or search budget. With no budget specified, start
