@@ -41,10 +41,10 @@ make run
 # Pre-commit CI (fast, ~90s)
 scripts/agent-run.sh make ci-fast
 
-# Pre-push full CI gate (required before pushing to main)
+# Default pre-push CI gate (see scraper-only exception below)
 scripts/agent-run.sh make ci
 
-# Before merging a feature branch to main (required — catches data races)
+# Default pre-merge race gate (see scraper-only exception below)
 scripts/agent-run.sh make test-ci-race
 
 # Targeted tests
@@ -65,6 +65,21 @@ make build
 ```
 
 **Always wrap build/test/lint/long output commands with `scripts/agent-run.sh`** — captures verbose output to `.agent-output/`, shows only summary. Alternatively: `AGENT=1 make test`.
+
+### Scraper-only verification
+
+For changes limited to source configuration or scraper-local extraction and
+normalization, run `scripts/agent-run.sh go test ./internal/scraper/...` and
+focused tests for affected CLI paths. For source config changes, validate the
+YAML, dry-run the affected sources to check coverage and event details, and run
+`scripts/agent-run.sh go test ./internal/domain/events -run '^TestSourceConfigs_FeedIdentityCollisions$'`.
+Run docs lint for affected documentation.
+
+These checks can replace the local fast, full CI and full race gates for an
+isolated scraper change. Run race tests for affected packages when the change
+touches scraper-local concurrency. Keep the full CI and race gates for changes
+to shared code, scheduling, persistence, ingest, or other cross-component
+behavior. Required repository checks and branch protections still apply.
 
 ### Testing from temporary worktrees
 
@@ -236,7 +251,7 @@ Work is not complete until documentation is updated and `git push` succeeds.
 Update any configured tracker after pushing so reviewers can inspect the commit.
 
 ```bash
-scripts/agent-run.sh make ci-fast     # quality gate (if code changed)
+scripts/agent-run.sh make ci-fast     # default for code changes (see scraper-only exception)
 git pull --rebase
 git push
 git status                            # must show "up to date with origin"

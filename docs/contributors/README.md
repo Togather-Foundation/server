@@ -60,7 +60,7 @@ git push
 ## Build & Test Commands
 
 ```bash
-# Full CI pipeline (ALWAYS run before pushing)
+# Default full CI gate (see AGENTS.md for scraper-only checks)
 make ci
 
 # Run tests

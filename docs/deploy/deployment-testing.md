@@ -20,7 +20,7 @@ if [ -f .deploy.conf.staging ]; then
     echo "Deploying to: $NODE_DOMAIN via $SSH_HOST"
 fi
 
-# 2. Validate the reviewed tree before pushing/merging
+# 2. Run the applicable merge gates (defaults shown)
 scripts/agent-run.sh make ci
 scripts/agent-run.sh make test-ci-race
 
@@ -32,7 +32,7 @@ scripts/agent-run.sh ./deploy/scripts/deploy.sh staging --version HEAD
   --expected-commit "$(git rev-parse HEAD)" > /tmp/staging-verification.json
 ```
 
-See `docs/deploy/deploy-conf.md` for complete .deploy.conf documentation.
+See [AGENTS.md](../../AGENTS.md#scraper-only-verification) for the scraper-only merge gates and `docs/deploy/deploy-conf.md` for deployment configuration.
 
 Run the full CI and race gates sequentially. The integration suites currently
 reuse database containers, so simultaneous gate processes can reset each other's

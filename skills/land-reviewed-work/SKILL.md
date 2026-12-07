@@ -6,10 +6,10 @@ description: Wait for already-submitted reviews and land approved Togather work 
 purpose:~review;merge;ticket;landing;return;reviewed;push;target
 lines:118
 nav[4]{s,n,name,about}:
-15,104,#Land reviewed work,~review;merge;landing;full;ticket
+15,104,#Land reviewed work,~review;merge;full;landing;ticket
 24,27,##Handoff,~checks;reviewed;authority;branch;group
 51,27,##Wait for verdicts,~full;ticket;verdict;wake;events
-78,41,##Land and verify,~merge;landing;target;run;sha
+78,41,##Land and verify,merge;target;verification;gates;sha
 -->
 
 # Land reviewed work
@@ -89,9 +89,9 @@ missing review details when the tracker cannot establish them unambiguously.
    before merging the approved revisions with the repository's merge method.
    A clean merge onto a newer target may proceed when its review is still valid.
    Return conflicts or proposed changes to the approved content to the orchestrator.
-3. Run required merge gates on the resulting tree. Togather requires
-   `scripts/agent-run.sh make ci` and `scripts/agent-run.sh make test-ci-race`
-   before landing a branch on `main`. Run these sequentially where their integration
+3. Run the [applicable merge gates](../../AGENTS.md#scraper-only-verification)
+   on the resulting tree. Match the checks to the scope of the change. When
+   running full CI and the full race suite, run them sequentially if their
    databases share container names. Reuse evidence only when it covers the exact
    resulting tree and meets repository policy. Correct routine test environment
    failures within scope. Return code failures or missing required capabilities.

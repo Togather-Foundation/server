@@ -143,9 +143,9 @@ If any workers reported issues, print them in a consolidated section:
 ```
 
 Then, if any configs were written:
-> Review the generated files in `configs/sources/`, then:
+> Review the generated files in `configs/sources/` and follow the [scraper-only checks](../../AGENTS.md#scraper-only-verification).
 > ```
-> make ci-fast
+> scripts/agent-run.sh go test ./internal/scraper/...
 > git add configs/sources/ && git commit -m "feat(scraper): add selectors for <names>"
 > ```
 > After the config lands, sync it to the running server:

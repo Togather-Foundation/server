@@ -1065,7 +1065,7 @@ For a faster pre-commit gate that still includes the SQLc drift check, use:
 make ci-fast
 ```
 
-This runs all CI checks locally before pushing.
+See [AGENTS.md](../../AGENTS.md#scraper-only-verification) for the focused scraper-only gates.
 
 ---
 
