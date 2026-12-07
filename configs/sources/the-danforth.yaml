@@ -3,17 +3,13 @@ name: "the-danforth"
 # returned a Vercel HTTP 429. Static cards expose starts in UTC and ticket links.
 # Organization lookup: local API unavailable.
 url: "https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events"
-# List both pages explicitly because Colly only extracted page one with the Next Page selector.
-urls:
-  - "https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events"
-  - "https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events/pg/2"
 tier: 1
 schedule: "daily"
 trust_level: 7
 license: "CC0-1.0"
 domain: music
 enabled: true
-max_pages: 1
+max_pages: 10
 exclude_title_pattern: '(?i)\bnot a concert ticket\b'
 selectors:
   event_list: 'div[role="group"]:has(h3):has(time[datetime])'
@@ -21,6 +17,7 @@ selectors:
   start_date: "time[datetime]"
   url: 'a[href*="ticketmaster.ca/"][href*="/event/"]'
   image: "img"
+  pagination: 'a[aria-label="Next Page"][href]'
 default_location:
   name: "The Danforth Music Hall"
   street_address: "147 Danforth Ave"

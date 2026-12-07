@@ -82,7 +82,7 @@ Platform details: `docs/integration/event-platforms.md` § "BiblioCommons (publi
 | coc | **enabled** | 7/page | coc.ca/tickets/2526-season; season URL — needs annual update |
 | national-ballet | **enabled** | 9/page | national.ballet.ca/performances/202627-season/; season URL |
 | rom | **enabled** | 120/page | rom.on.ca/whats-on/events; Drupal hidden-span duplication in names |
-| the-danforth | **enabled** | 63 across 2 pages (62 future) | Live Nation official venue listing. The 2026-12-06 dry run verified UTC start times and excluded two titles marked `NOT A CONCERT TICKET`. Check the explicit `urls` list if the venue adds another page. |
+| the-danforth | **enabled** | 63 across 2 pages (62 future) | Live Nation official venue listing. The 2026-12-06 dry run verified UTC start times and excluded two titles marked `NOT A CONCERT TICKET`. The scraper follows the venue's `Next Page` link inside `<noscript>`. A live dry run matched the explicit two-page inventory. |
 | dance-immersion | **enabled** | 10 | `/category/events/` WordPress archive; `article.post-entry` containers |
 | heritage-toronto | disabled | 0 (seasonal) | Selectors ready (`li.wp-block-post`); off-season, re-enable in spring |
 | east-end-arts | disabled | — | `article` containers present but no date elements in DOM |
