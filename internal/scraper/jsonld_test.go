@@ -1,6 +1,7 @@
 package scraper
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -110,11 +111,10 @@ func TestFetchAndExtractJSONLD_Fixtures(t *testing.T) {
 }
 
 func TestJSONLDEventSubtypes(t *testing.T) {
-	fixture, err := os.Open(filepath.Join("testdata", "event_subtypes.html"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", "event_subtypes.html"))
 	require.NoError(t, err)
-	defer fixture.Close()
 
-	doc, err := goquery.NewDocumentFromReader(fixture)
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(fixture))
 	require.NoError(t, err)
 	rawEvents, err := extractFromDocument(doc)
 	require.NoError(t, err)

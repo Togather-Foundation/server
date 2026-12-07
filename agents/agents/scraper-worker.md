@@ -316,7 +316,7 @@ Based on the inspect output, reason about the DOM structure and propose values f
 | `description` | Selector for a short description blurb. Leave empty if not present. |
 | `url` | Selector for the `<a>` linking to the event detail page. |
 | `image` | Selector for the event thumbnail `<img>`. Leave empty if not present. |
-| `pagination` | Selector for the "next page" link. Leave empty if single-page. |
+| `pagination` | Selector for the "next page" link. Tier 1 also checks links inside `<noscript>` when the selector finds no ordinary link. Leave empty for a single page. |
 | `domain` | Sets the default `event_domain` for all events from this source. Valid values: `arts`, `music`, `culture`, `sports`, `community`, `education`, `general`. Default: `arts` (via schema.org `@type` mapping). |
 | `wait_selector` | **(Tier 2 only)** Must target the populated event container, NOT `body`. Using `body` causes the wait to resolve instantly, before async widgets load. Find the widget's container class/ID. |
 

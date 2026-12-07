@@ -21,8 +21,8 @@ nav[90]{s,n,name,about}:
 423,21,###`server scrape sync`,~sources;sync;database;enabled;yaml
 444,12,###`server scrape export`,~database;export;sources;scrape;server
 456,95,###`server scrape failures`,~source;json;server;failed;admin
-551,108,##Tiered Extraction,~event;json;url;site;objects
-556,20,###Tier 0 — JSON-LD,~event;events;json;objects;url
+551,108,##Tiered Extraction,~event;json;url;site;arrays
+556,20,###Tier 0 — JSON-LD,~event;arrays;json;objects;url
 576,16,###Tier 1 — Colly CSS Selectors,colly;css;pagination;noscript;selectors
 592,13,###Tier 2 — Headless Browser,~headless;config;selectors;tier;block
 605,54,###Tier 3 — API: GraphQL or REST JSON,~event;field;json;arrays;objects>GraphQL variant;REST JSON variant
@@ -559,11 +559,11 @@ extraction method.
 2. Check `robots.txt` compliance
 3. Parse HTML with `goquery`
 4. Find all `<script type="application/ld+json">` blocks
-5. Filter for `@type: "Event"` including nested structures:
-   - Top-level `Event` objects
-   - `@graph` arrays containing Events
-   - `ItemList` with `Event` list items
-   - `EventSeries` parent containers
+5. Extract `Event`, `EventSeries`, and recognized Schema.org Event subtypes.
+   Check both string and array `@type` values in these structures.
+   - Top-level objects and arrays
+   - `@graph` arrays
+   - `ItemList` with event list items
 6. Handle multi-occurrence patterns:
    - **URL+Name grouping**: Multiple separate Event objects sharing the same URL and Name (Google's recommended pattern for recurring events) are consolidated into a single EventInput with multiple Occurrences
    - **subEvent unfolding**: `EventSeries` or `Event` objects with inline `subEvent` arrays have their sub-events extracted as Occurrences (URL-only string references are skipped)
