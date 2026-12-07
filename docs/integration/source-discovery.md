@@ -1,11 +1,12 @@
 <!-- AGENT:NAV
 purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:137
-nav[4]{s,n,name,about}:
-11,127,#Discover and maintain source feeds,~node;sources;source;json;run
-24,44,##Inventory,admin;api;sources;latest;failures
-68,40,##Save and resume a batch,ledger;record;feed;priority;revisit
-108,30,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
+lines:146
+nav[5]{s,n,name,about}:
+12,135,#Discover and maintain source feeds,~node;sources;url;source;feed
+25,44,##Inventory,admin;api;sources;latest;failures
+69,42,##Save and resume a batch,ledger;record;feed;priority;revisit
+111,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
+142,5,##Test the helper,unittest;python;validation
 -->
 
 # Discover and maintain source feeds
@@ -68,12 +69,14 @@ next scrape on that node. [Config validation and deployment](scraper.md#agentic-
 ## Save and resume a batch
 
 `record` merges JSON from stdin. Use `searched` for completed queries or
-directory lookups and `candidates` for feed observations, and `repairs` for per-source outcomes. Omit any collection that has no updates.
+directory lookups and `candidates` for feed observations, and `repairs` for per-source outcomes. Omit collections with no updates. Unknown collection names fail the batch.
 Candidate URLs should be the resolved feed URLs once known. Keep listing URLs,
 directory URLs, or other supporting observations in `evidence`. For an update,
 use the same URL key. The helper matches scheme, host, and path with trailing
 slashes ignored and strips query and fragment for comparisons, while keeping the
-fetch URL. [Feed identity](scraper.md#per-feed-provenance-and-source-identity)
+fetch URL. A fresh observation can refine a listing URL into a feed URL with
+the same key. For a validated feed, include an explicit status to update the
+fetch URL after testing it. [Feed identity](scraper.md#per-feed-provenance-and-source-identity)
 
 ```bash
 python3 "$helper" record "$state_dir/ledger.json" <<'JSON'
@@ -135,3 +138,9 @@ the feed and intended use. For BiblioCommons, use the RSS feed for extraction.
 Use [platform profiles](event-platforms.md) to identify extraction patterns,
 fallbacks, and per-platform caveats. Keep filters, local policy, credentials,
 and the candidate ledger outside shared recipes.
+
+## Test the helper
+
+```bash
+python3 -B -m unittest discover -s skills/discover-sources/scripts -v
+```

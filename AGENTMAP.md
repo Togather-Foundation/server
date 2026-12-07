@@ -13,7 +13,7 @@ docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/
 README.md,122,test;agents;development;tests;agent;guide;race;architecture
-agent-tooling.md,115,codex;agents;repository;mcp;configuration;skills;configure;files
+agent-tooling.md,116,codex;agents;repository;mcp;configuration;skills;configure;files
 architecture.md,1480,event;events;api;json;data;sel;artsdata;https
 development.md,552,validation;logger;server;pyshacl;ttl;log;shacl;event
 security.md,583,security;admin;rate;server;api;key;data;agent
@@ -25,7 +25,7 @@ docs/integration/
 ics-feeds.md,607,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 scraper.md,2310,source;url;event;events;scrape;sources;server;scraper
-source-discovery.md,137,node;discovery;maintenance;repair;inventory;ledger;platform;draft
+source-discovery.md,146,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity

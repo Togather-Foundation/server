@@ -46,6 +46,24 @@ class DiscoveryTest(unittest.TestCase):
                 record_batch(ledger, {"searched": ["new search"], "candidates": [{"url": "file:///tmp/test"}]})
             self.assertEqual(ledger.read_bytes(), saved)
 
+    def test_rejects_misspelled_or_malformed_batch_collections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = Path(directory) / "node.json"
+            with self.assertRaisesRegex(ValueError, "unknown batch keys: candidats"):
+                record_batch(ledger, {"candidats": []})
+            with self.assertRaisesRegex(ValueError, "expected a list for repairs"):
+                record_batch(ledger, {"repairs": {}})
+            self.assertFalse(ledger.exists())
+
+    def test_unverified_listing_can_be_updated_to_resolved_feed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = Path(directory) / "node.json"
+            listing = "https://example.org/calendar/"
+            resolved = listing + "?ical=1"
+            record_batch(ledger, {"candidates": [{"url": listing}]})
+            record_batch(ledger, {"candidates": [{"url": resolved, "evidence": [listing]}]})
+            self.assertEqual(read_state(ledger)["candidates"][feed_key(listing)]["url"], resolved)
+
     def test_matches_disabled_and_sitemap_inventory_but_keeps_sibling_feeds(self):
         with tempfile.TemporaryDirectory() as directory:
             configs = Path(directory)

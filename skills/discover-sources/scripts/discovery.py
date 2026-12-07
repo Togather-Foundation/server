@@ -49,6 +49,15 @@ def distinct_text(values):
 
 
 def record_batch(path, batch):
+    if not isinstance(batch, dict):
+        raise ValueError("expected a JSON object")
+    unknown = batch.keys() - {"searched", "candidates", "repairs"}
+    if unknown:
+        raise ValueError(f"unknown batch keys: {', '.join(sorted(unknown))}")
+    for key, values in batch.items():
+        if not isinstance(values, list):
+            raise ValueError(f"expected a list for {key}")
+
     state = read_state(path)
     state["searched"] = distinct_text(state["searched"] + distinct_text(batch.get("searched", [])))
     for item in batch.get("candidates", []):
@@ -59,7 +68,7 @@ def record_batch(path, batch):
             previous.get("evidence", []) + distinct_text(item.get("evidence", []))
         )
         # A rediscovery must preserve the validated fetch URL, including its query.
-        if previous and not item.get("status"):
+        if previous.get("status") == "validated" and "status" not in item:
             candidate["url"] = previous["url"]
         status = candidate.setdefault("status", "candidate")
         if status not in STATUSES:

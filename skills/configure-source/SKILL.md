@@ -33,8 +33,9 @@ inventory before dispatching, including separate feeds on a shared domain.
 Ask the worker to validate via
 `python3 skills/discover-sources/scripts/discovery.py validate <draft>`. Keep new
 drafts disabled. Preserve the deployed settings on repair copies and report
-any proposed identity or policy changes. Collect the worker’s `drafted` or `failed` result and report the draft path, event counts
-and sample quality, cap or truncation evidence, and unresolved issues. The
+any proposed identity or policy changes. Collect the worker's `drafted` or
+`failed` result and report the draft path, event counts and sample quality,
+cap or truncation evidence, and unresolved issues. The
 draft workflow ends after reporting and leaves the live node untouched.
 
 ## Orchestration
@@ -118,7 +119,8 @@ RESULT | <url> | <name> | <event_count> | <domain> | <status> | <notes>
 ```
 
 Where:
-- `status` is one of: `written`, `failed`, `skipped`, `js-rendered`, `blocked`, `downgraded`
+- `status` is one of `written`, `failed`, `skipped`, `js-rendered`, `blocked`,
+  `downgraded`, or `drafted` (validated temporary YAML)
 - `event_count` is a number, or `-` if not applicable
 - `domain` is the configured `event_domain`, or `-` if not applicable
 
@@ -144,7 +146,7 @@ After all batches complete, print:
 
 | URL | Name | Events | Domain | Suppression | max_pages | Cap | Status | Notes |
 |-----|------|--------|--------|-------------|-----------|-----|--------|-------|
-| ... | ...  | ...    | ...    | ...         | ...       | ... | ✓ written / ✗ failed / — skipped / ⚠ js-rendered | ... |
+| ... | ...  | ...    | ...    | ...         | ...       | ... | <status> | ... |
 ```
 
 `Suppression` is `none (new source)` or the existing source's list; `Cap` is
