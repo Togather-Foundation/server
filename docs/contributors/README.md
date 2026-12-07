@@ -50,7 +50,7 @@ service is required. See [AGENTS.md](../../AGENTS.md) for repository conventions
 # Coordinate ownership, create a feature branch, and implement with tests.
 make test
 
-# Run required checks, then push the reviewable revision.
+# Run applicable checks (see AGENTS.md), then push the reviewable revision.
 make ci
 git push
 # Request review with repo/branch/SHA and check evidence.

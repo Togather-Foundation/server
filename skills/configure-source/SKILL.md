@@ -143,7 +143,7 @@ If any workers reported issues, print them in a consolidated section:
 ```
 
 Then, if any configs were written:
-> Review the generated files in `configs/sources/` and follow the [scraper-only checks](../../AGENTS.md#scraper-only-verification).
+> Review the generated files in `configs/sources/` and follow the [scraper-only checks](../../AGENTS.md#scraper-only-verification), including the source feed identity test.
 > ```
 > scripts/agent-run.sh go test ./internal/scraper/...
 > git add configs/sources/ && git commit -m "feat(scraper): add selectors for <names>"

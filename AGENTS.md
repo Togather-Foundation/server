@@ -70,8 +70,9 @@ make build
 
 For changes limited to source configuration or scraper-local extraction and
 normalization, run `scripts/agent-run.sh go test ./internal/scraper/...` and
-focused tests for affected CLI paths. For source config changes, validate the
-YAML, dry-run the affected sources to check coverage and event details, and run
+focused tests for affected CLI paths. For source config changes, validate YAML
+through the scraper config loader, dry-run the affected sources to check coverage
+and event details, and run
 `scripts/agent-run.sh go test ./internal/domain/events -run '^TestSourceConfigs_FeedIdentityCollisions$'`.
 Run docs lint for affected documentation.
 
