@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -105,6 +106,47 @@ func TestFetchAndExtractJSONLD_Fixtures(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, events, tc.wantCount)
 		})
+	}
+}
+
+func TestJSONLDEventSubtypes(t *testing.T) {
+	fixture, err := os.Open(filepath.Join("testdata", "event_subtypes.html"))
+	require.NoError(t, err)
+	defer fixture.Close()
+
+	doc, err := goquery.NewDocumentFromReader(fixture)
+	require.NoError(t, err)
+	rawEvents, err := extractFromDocument(doc)
+	require.NoError(t, err)
+
+	want := []struct {
+		name       string
+		typeName   string
+		identifier string
+	}{
+		{"Evening Concert", "MusicEvent", "concert-1"},
+		{"Winter Play", "TheaterEvent", "stage-1"},
+		{"Winter Exhibition", "ExhibitionEvent", "gallery-1"},
+		{"Weekly Jazz", "EventSeries", "series-1"},
+		{"Winter Social", "Event", "general-1"},
+		{"Winter Festival", "Festival", "festival-1"},
+	}
+	require.Equal(t, len(want), len(rawEvents), "extracted events")
+
+	source := SourceConfig{Name: "local-calendar", URL: "https://example.org/calendar", License: "CC0-1.0"}
+	eventInputs, skipped := groupJSONLDEvents(rawEvents, source, 0, zerolog.Nop())
+	require.Zero(t, skipped)
+	require.Len(t, eventInputs, len(want))
+
+	for i, expected := range want {
+		got := eventInputs[i]
+		assert.Equal(t, expected.name, got.Name)
+		assert.Equal(t, expected.typeName, got.Type)
+		require.NotNil(t, got.Source)
+		assert.Equal(t, expected.identifier, got.Source.EventID)
+		assert.Equal(t, source.Name, got.Source.Name)
+		assert.Equal(t, source.URL, got.Source.URL)
+		assert.Equal(t, source.License, got.Source.License)
 	}
 }
 

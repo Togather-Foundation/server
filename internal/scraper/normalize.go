@@ -12,7 +12,7 @@ import (
 // rawEvent is an intermediate struct that can unmarshal all the variant
 // JSON-LD shapes emitted by schema.org structured data.
 type rawEvent struct {
-	AtType              string          `json:"@type"`
+	AtType              json.RawMessage `json:"@type"`
 	AtID                string          `json:"@id"`
 	Name                json.RawMessage `json:"name"`                // may be string or {"@value":"..."}
 	Description         json.RawMessage `json:"description"`         // may be string or {"@value":"..."}
@@ -61,10 +61,16 @@ func NormalizeJSONLDEvent(raw json.RawMessage, source SourceConfig) (events.Even
 
 	urlStr := extractStringValue(re.URL)
 
-	// Preserve schema.org subtype (MusicEvent, TheaterEvent, etc.) with "Event" as fallback.
-	eventType := re.AtType
+	types, err := jsonLDTypes(re.AtType)
+	if err != nil {
+		return events.EventInput{}, fmt.Errorf("unmarshal raw event @type: %w", err)
+	}
+	eventType := schemaEventType(types)
 	if eventType == "" {
 		eventType = "Event"
+		if len(types) > 0 && types[0] != "" {
+			eventType = types[0]
+		}
 	}
 
 	multiSessionThreshold, err := parseMultiSessionThreshold(source.MultiSessionDurationThreshold)

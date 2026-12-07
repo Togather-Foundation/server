@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Calendar fixture</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "MusicEvent",
+    "identifier": "concert-1",
+    "name": "Evening Concert",
+    "startDate": "2026-12-19T20:00:00-05:00"
+  }
+  </script>
+  <script type="application/ld+json">
+  [
+    {
+      "@context": "https://schema.org",
+      "@type": ["Event", "https://schema.org/TheaterEvent"],
+      "identifier": "stage-1",
+      "name": "Winter Play",
+      "startDate": "2026-12-20T19:00:00-05:00"
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": ["Organization", "CustomEvent"],
+      "name": "Community Centre",
+      "startDate": "2026-12-19"
+    }
+  ]
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": ["Thing", "ExhibitionEvent"],
+        "identifier": "gallery-1",
+        "name": "Winter Exhibition",
+        "startDate": "2026-12-22"
+      },
+      {
+        "@type": "EventSeries",
+        "identifier": "series-1",
+        "name": "Weekly Jazz",
+        "startDate": "2026-12-23"
+      }
+    ]
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "item": {
+          "@type": ["Event"],
+          "identifier": "general-1",
+          "name": "Winter Social",
+          "startDate": "2026-12-24"
+        }
+      },
+      {
+        "@type": "ListItem",
+        "item": {
+          "@type": ["Festival"],
+          "identifier": "festival-1",
+          "name": "Winter Festival",
+          "startDate": "2026-12-26"
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body></body>
+</html>

@@ -41,7 +41,7 @@ func robotsClientFrom(client *http.Client) *http.Client {
 }
 
 // FetchAndExtractJSONLD fetches the page at rawURL, parses all JSON-LD script
-// blocks, and returns every schema.org Event (or EventSeries) found within them.
+// blocks, and returns every recognized schema.org Event and subtype found within them.
 // client is the HTTP client to use; pass nil to use a default client with
 // fetchTimeout and redirect-disabled settings.
 func FetchAndExtractJSONLD(ctx context.Context, rawURL string, client *http.Client) ([]json.RawMessage, error) {
@@ -164,9 +164,9 @@ func extractFromDocument(doc *goquery.Document) ([]json.RawMessage, error) {
 }
 
 // extractEvents inspects a single JSON-LD block and returns all schema.org
-// Event / EventSeries objects found within it, handling the following shapes:
+// Event objects, including recognized subtypes, found within it:
 //
-//   - Single top-level Event or EventSeries object
+//   - Single top-level Event object or subtype
 //   - Top-level JSON array of objects
 //   - Object with an @graph array
 //   - ItemList with itemListElement containing ListItem→item Events
@@ -219,16 +219,18 @@ func extractFromObject(data []byte) ([]json.RawMessage, error) {
 		return extractFromGraphArray(envelope.Graph)
 	}
 
-	// Determine the @type value(s).
-	typStr := jsonTypeString(envelope.Type)
+	types, err := jsonLDTypes(envelope.Type)
+	if err != nil {
+		return nil, nil
+	}
 
 	// Shape 4: ItemList.
-	if typStr == "ItemList" && len(envelope.ItemListElement) > 0 {
+	if len(types) > 0 && stripSchemaPrefix(types[0]) == "ItemList" && len(envelope.ItemListElement) > 0 {
 		return extractFromItemList(envelope.ItemListElement)
 	}
 
-	// Shape 1: Single Event or EventSeries.
-	if isEventType(typStr) {
+	// Shape 1: Single Event or subtype.
+	if schemaEventType(types) != "" {
 		return []json.RawMessage{json.RawMessage(data)}, nil
 	}
 
@@ -271,24 +273,20 @@ func extractFromItemList(elements []json.RawMessage) ([]json.RawMessage, error) 
 	return events, nil
 }
 
-// jsonTypeString returns the string value of a @type field, handling both a
-// plain string ("Event") and a single-element JSON array (["Event"]).
-func jsonTypeString(raw json.RawMessage) string {
+// jsonLDTypes decodes the string and array forms of a JSON-LD @type field.
+func jsonLDTypes(raw json.RawMessage) ([]string, error) {
 	if len(raw) == 0 {
-		return ""
+		return nil, nil
 	}
-	// Try plain string first.
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		// Strip optional schema.org prefix.
-		return stripSchemaPrefix(s)
+	var single string
+	if err := json.Unmarshal(raw, &single); err == nil {
+		return []string{single}, nil
 	}
-	// Try array.
-	var arr []string
-	if err := json.Unmarshal(raw, &arr); err == nil && len(arr) > 0 {
-		return stripSchemaPrefix(arr[0])
+	var multiple []string
+	if err := json.Unmarshal(raw, &multiple); err != nil {
+		return nil, err
 	}
-	return ""
+	return multiple, nil
 }
 
 // stripSchemaPrefix removes an optional "https://schema.org/" or
@@ -302,9 +300,26 @@ func stripSchemaPrefix(s string) string {
 	return s
 }
 
-// isEventType reports whether typStr represents a schema.org Event or EventSeries.
-func isEventType(typStr string) bool {
-	return typStr == "Event" || typStr == "EventSeries"
+// schemaEventType chooses the first recognized schema.org Event subtype,
+// with the generic Event as a fallback.
+func schemaEventType(types []string) string {
+	var event string
+	for _, candidate := range types {
+		typ := stripSchemaPrefix(candidate)
+		switch typ {
+		case "Event":
+			event = typ
+		// https://schema.org/Event and the descendants of PublicationEvent.
+		case "BroadcastEvent", "BusinessEvent", "ChildrensEvent", "ComedyEvent",
+			"ConferenceEvent", "CourseInstance", "DanceEvent", "DeliveryEvent",
+			"EducationEvent", "EventSeries", "ExhibitionEvent", "Festival",
+			"FoodEvent", "Hackathon", "LiteraryEvent", "MusicEvent", "OnDemandEvent",
+			"PerformingArtsEvent", "PublicationEvent", "SaleEvent", "ScreeningEvent",
+			"SocialEvent", "SportsEvent", "TheaterEvent", "VisualArtsEvent":
+			return typ
+		}
+	}
+	return event
 }
 
 // tribeEventsDescriptionSelectors lists CSS selectors tried in order when

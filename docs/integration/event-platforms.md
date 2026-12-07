@@ -52,11 +52,15 @@ Quick lookup by DOM signal. Find the first matching row; go to the named section
 
 **Detection signals:**
 - `<script type="application/ld+json">` in `<head>` or `<body>`
-- `"@type": "Event"` inside a JSON blob
+- An event type such as `"Event"` or `"MusicEvent"` in the JSON-LD `@type` field
 - `inspect` output shows "JSON-LD events found: N"
 
 **Recommended approach:** Use tier `0`. No selectors needed. The scraper extracts
 `name`, `startDate`, `endDate`, `location`, `description`, `image`, `url` automatically.
+The extractor accepts `Event`, `EventSeries`, and recognized [schema.org Event
+subtypes](https://schema.org/Event) as strings or in `@type` arrays. When an
+array includes a recognized subtype and `Event`, the normalized event uses
+the subtype.
 
 **Known good patterns:**
 - WordPress + The Events Calendar (Tribe) — emits one JSON-LD block per event
@@ -76,7 +80,12 @@ follow_event_urls: false   # set true + event_url_pattern if listing is JS-rende
 - `cabbagetown-south-bia.yaml` — WordPress + Tribe, JSON-LD on list page
 - `bloor-west-village-bia.yaml` — JSON-LD Event array on list page
 - `jazz-bistro.yaml` — Tribe WordPress, 60 events
-- `mod-club.yaml`, `the-danforth.yaml`, `rbc-amphitheatre.yaml` — Next.js SSR sites
+- `mod-club.yaml`, `rbc-amphitheatre.yaml` — Next.js SSR sites
+
+**Live Nation venue listings:** The [Danforth Music Hall operator
+listing](https://www.livenation.com/en-ca/venue/KovZpa3yBe/the-danforth-music-hall-events)
+publishes `MusicEvent` JSON-LD. Compare the Tier 0 dry run with the visible
+listings across pages before choosing an extraction tier.
 
 **Known issue — Next.js compression:** Some Next.js sites return gzip/brotli that
 the T0 extractor does not decompress, causing "No events found" even though JSON-LD
