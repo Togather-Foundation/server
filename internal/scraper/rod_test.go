@@ -26,6 +26,112 @@ func headlessEnabled() bool {
 	return os.Getenv("SCRAPER_HEADLESS_ENABLED") == "true"
 }
 
+func TestScrapeSinglePage_LoadMore(t *testing.T) {
+	if !headlessEnabled() {
+		t.Skip("set SCRAPER_HEADLESS_ENABLED=true to run headless browser tests")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		disabled := ""
+		if r.URL.Query().Get("disabled") == "1" {
+			disabled = "disabled"
+		}
+		_, _ = fmt.Fprintf(w, `<div id="cards"><div class="event"><b>One</b><time>2027-01-01</time></div></div>
+		<button id="more" %s onclick="setTimeout(() => { let d=document.createElement('div'); d.innerHTML='<div class=event><b>One</b><time>2027-01-01</time></div><div class=event><b>Two</b><time>2027-01-02</time></div>'; document.querySelector('#cards').append(...d.children); }, 150)">More</button>`, disabled)
+	}))
+	defer server.Close()
+	ext := newTestExtractorAllowLocalhost(zerolog.Nop())
+	browser, cleanup := newTestBrowser(t, ext)
+	defer cleanup()
+	base := SourceConfig{Name: "load-more", URL: server.URL, Tier: 2, MaxPages: 3,
+		Headless:  HeadlessConfig{PaginationBtn: "#more", RateLimitMs: 1},
+		Selectors: SelectorConfig{EventList: ".event", Name: "b", StartDate: "time", LoadMore: &LoadMoreConfig{MaxEvents: 10}}}
+	for _, tc := range []struct {
+		name             string
+		pages, cap, want int
+		disabled         bool
+	}{
+		{"asynchronous append and no growth", 3, 10, 2, false},
+		{"page cap", 1, 10, 1, false},
+		{"event cap", 3, 1, 1, false},
+		{"disabled button", 3, 10, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := base
+			cfg.MaxPages = tc.pages
+			cfg.Selectors.LoadMore = &LoadMoreConfig{MaxEvents: tc.cap}
+			pageURL := server.URL
+			if tc.disabled {
+				pageURL += "?disabled=1"
+			}
+			events, _, _, err := ext.scrapeSinglePage(context.Background(), browser, cfg, pageURL, "body", 500*time.Millisecond)
+			require.NoError(t, err)
+			require.Len(t, events, tc.want)
+			assert.Equal(t, "One", events[0].Name)
+			if tc.want == 2 {
+				assert.Equal(t, "Two", events[1].Name)
+			}
+		})
+	}
+}
+
+func TestLoadMoreConfigValidation(t *testing.T) {
+	base := SourceConfig{Name: "load-more", URL: "https://example.org/events", Tier: 2,
+		Headless:  HeadlessConfig{PaginationBtn: "button"},
+		Selectors: SelectorConfig{EventList: ".event", LoadMore: &LoadMoreConfig{MaxEvents: 100}}}
+	require.NoError(t, ValidateConfig(base))
+	for _, tc := range []struct {
+		name   string
+		change func(*SourceConfig)
+	}{
+		{"missing button", func(c *SourceConfig) { c.Headless.PaginationBtn = "" }},
+		{"wrong tier", func(c *SourceConfig) { c.Tier = 1 }},
+		{"missing cap", func(c *SourceConfig) { c.Selectors.LoadMore = &LoadMoreConfig{} }},
+		{"iframe", func(c *SourceConfig) { c.Headless.Iframe = &IframeConfig{} }},
+		{"expand without wait", func(c *SourceConfig) { c.Selectors.LoadMore = &LoadMoreConfig{MaxEvents: 10, ExpandButton: "button"} }},
+		{"close without expand", func(c *SourceConfig) {
+			c.Selectors.LoadMore = &LoadMoreConfig{MaxEvents: 10, ExpandCloseButton: "button"}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) { cfg := base; tc.change(&cfg); require.Error(t, ValidateConfig(cfg)) })
+	}
+}
+
+func TestLoadMoreCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	ext := newTestExtractorAllowLocalhost(zerolog.Nop())
+	cfg := SourceConfig{MaxPages: 2, Selectors: SelectorConfig{LoadMore: &LoadMoreConfig{MaxEvents: 10}}}
+	events, err := ext.collectLoadMore(ctx, nil, cfg, "", []RawEvent{{Name: "One"}}, time.Second)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Len(t, events, 1)
+}
+
+func TestScrapeSinglePage_ExpandCards(t *testing.T) {
+	if !headlessEnabled() {
+		t.Skip("set SCRAPER_HEADLESS_ENABLED=true to run headless browser tests")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `<div class="event"><b>One</b><button class="expand" onclick="setTimeout(()=>this.insertAdjacentHTML('afterend','<time>2027-01-01T19:00:00-05:00</time>'),100)">More</button></div>
+		<div class="event"><b>Two</b><button class="expand" onclick="setTimeout(()=>this.insertAdjacentHTML('afterend','<time>2027-01-02T20:00:00-05:00</time>'),100)">More</button></div>`)
+	}))
+	defer server.Close()
+	ext := newTestExtractorAllowLocalhost(zerolog.Nop())
+	browser, cleanup := newTestBrowser(t, ext)
+	defer cleanup()
+	cfg := SourceConfig{Name: "expand", URL: server.URL, Tier: 2, MaxPages: 1,
+		Headless:  HeadlessConfig{PaginationBtn: "#more"},
+		Selectors: SelectorConfig{EventList: ".event", Name: "b", StartDate: "time", LoadMore: &LoadMoreConfig{MaxEvents: 10, ExpandButton: ".expand", ExpandWaitSelector: "time"}}}
+	events, _, _, err := ext.scrapeSinglePage(context.Background(), browser, cfg, server.URL, "body", time.Second)
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	assert.Equal(t, "2027-01-01T19:00:00-05:00", events[0].StartDate)
+	assert.Equal(t, "2027-01-02T20:00:00-05:00", events[1].StartDate)
+	// Missing detail must fail closed instead of returning the date-only listing.
+	cfg.Selectors.LoadMore.ExpandWaitSelector = ".missing"
+	_, _, _, err = ext.scrapeSinglePage(context.Background(), browser, cfg, server.URL, "body", 200*time.Millisecond)
+	require.Error(t, err)
+}
+
 // --- extractEventsFromHTML tests ---
 
 func TestExtractEventsFromHTML_Basic(t *testing.T) {

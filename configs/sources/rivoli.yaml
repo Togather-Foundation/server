@@ -1,0 +1,37 @@
+# Wix Events initially renders 18 cards; Load More appends later listings.
+# Each card's More info expands the publisher's complete date and time.
+# Organization match: not checked (API unavailable during validation).
+name: "rivoli"
+url: "https://www.rivolitoronto.com/shows"
+tier: 2
+schedule: "daily"
+trust_level: 5
+license: "CC0-1.0"
+domain: music
+timezone: "America/Toronto"
+enabled: true
+max_pages: 4
+default_location:
+  name: "Rivoli"
+  street_address: "334 Queen St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5V 2A2"
+  address_country: "CA"
+headless:
+  wait_selector: "[data-hook='events-card']"
+  wait_timeout_ms: 10000
+  wait_network_idle: true
+  undetected: true
+  pagination_button: "[data-hook='load-more-button']"
+selectors:
+  event_list: "[data-hook='events-card']"
+  name: "[data-hook='title']"
+  url: "[data-hook='title']"
+  date_selectors:
+    - "[data-hook='ev-full-date-location'] [data-hook='date']"
+  load_more:
+    max_events: 100
+    expand_button: "[data-hook^='more-info-link-']"
+    expand_wait_selector: "[data-hook='ev-full-date-location'] [data-hook='date']"
+    expand_close_button: "button[aria-label='Close']"

@@ -44,6 +44,9 @@ func rodHardTimeout(config SourceConfig) time.Duration {
 	pages := 1
 	if config.MaxPages > 1 {
 		pages = config.MaxPages
+	} else if config.MaxPages <= 0 && config.Selectors.LoadMore != nil {
+		// Match the default page limit used by scrapePages and collectLoadMore.
+		pages = 10
 	}
 
 	rateLimit := rodDefaultRateLimit
@@ -54,6 +57,9 @@ func rodHardTimeout(config SourceConfig) time.Duration {
 	// Per-page budget: wait timeout + rate limit between pages.
 	perPage := waitTimeout + rateLimit
 	total := perPage*time.Duration(pages) + rodTimeoutOverhead
+	if lm := config.Selectors.LoadMore; lm != nil && lm.ExpandButton != "" && lm.MaxEvents > 0 {
+		total += waitTimeout * time.Duration(lm.MaxEvents)
+	}
 
 	// Never go below the default timeout.
 	if total < rodDefaultTimeout {
@@ -344,7 +350,13 @@ func (e *RodExtractor) scrapeSinglePage(
 	}()
 
 	// Set page timeout.
-	page = page.Timeout(rodDefaultTimeout)
+	pageTimeout := rodDefaultTimeout
+	if config.Selectors.LoadMore != nil {
+		// Unlike URL pagination, every click uses the same page and its timer.
+		// Budget for all configured waits; the scrape context remains the cap.
+		pageTimeout = rodHardTimeout(config)
+	}
+	page = page.Timeout(pageTimeout)
 
 	// Override the browser's default user-agent with the scraper UA.
 	if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{
@@ -465,12 +477,26 @@ func (e *RodExtractor) scrapeSinglePage(
 
 	// Extract events from rendered HTML using goquery + selectors.
 	pageEvents, pageProbes, extractErr := extractEventsFromHTML(html, config, pageURL)
-	if extractErr != nil {
+	if extractErr != nil && (config.Selectors.LoadMore == nil || config.Selectors.LoadMore.ExpandButton == "") {
 		logLevel := e.logger.Warn()
 		if strings.Contains(extractErr.Error(), "FATAL") {
 			logLevel = e.logger.Error()
 		}
 		logLevel.Err(extractErr).Str("source", config.Name).Msg("rod: event extraction diagnostic")
+	}
+
+	if config.Selectors.LoadMore != nil {
+		pageEvents, err = e.collectLoadMore(ctx, page, config, pageURL, pageEvents, waitTimeout)
+		if err != nil {
+			return pageEvents, pageProbes, "", err
+		}
+		if config.Selectors.LoadMore.ExpandButton != "" {
+			pageEvents, pageProbes, err = e.extractExpandedCards(ctx, page, config, pageURL, waitTimeout)
+			if err != nil {
+				return nil, pageProbes, "", err
+			}
+		}
+		return pageEvents, pageProbes, "", nil
 	}
 
 	// If intercept is configured, parse captured JSON responses and merge events.
@@ -513,6 +539,205 @@ func (e *RodExtractor) scrapeSinglePage(
 	}
 
 	return pageEvents, pageProbes, nextURL, nil
+}
+
+// extractExpandedCards opens each bounded card individually and reads its
+// expanded content before closing it. Fail rather than emit incomplete dates.
+func (e *RodExtractor) extractExpandedCards(ctx context.Context, page *rod.Page, config SourceConfig, pageURL string, wait time.Duration) ([]RawEvent, []DateSelectorProbe, error) {
+	lm := config.Selectors.LoadMore
+	cards, err := page.Elements(config.Selectors.EventList)
+	if err != nil {
+		return nil, nil, fmt.Errorf("rod: find cards to expand: %w", err)
+	}
+	var events []RawEvent
+	var firstProbes []DateSelectorProbe
+	seen := make(map[string]bool)
+	for i := 0; i < len(cards) && i < lm.MaxEvents; i++ {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		// Reacquire the card because expanding a React widget may replace nodes.
+		cards, err = page.Elements(config.Selectors.EventList)
+		if err != nil {
+			return nil, nil, fmt.Errorf("rod: find cards while expanding: %w", err)
+		}
+		if i >= len(cards) {
+			return nil, nil, fmt.Errorf("rod: cards changed while expanding card %d", i+1)
+		}
+		card := cards[i]
+		button, err := card.Timeout(wait).Element(lm.ExpandButton)
+		if err != nil {
+			return nil, nil, fmt.Errorf("rod: find expand button on card %d: %w", i+1, err)
+		}
+		// The publisher's cookie banner can obscure cards from mouse clicks;
+		// invoking the configured button directly still runs its normal handler.
+		if _, err = button.Eval(`function() { this.click() }`); err != nil {
+			return nil, nil, fmt.Errorf("rod: expand card %d: %w", i+1, err)
+		}
+		deadline := time.NewTimer(wait)
+		ticker := time.NewTicker(100 * time.Millisecond)
+		ready := false
+		for !ready {
+			matches, findErr := card.Elements(lm.ExpandWaitSelector)
+			if findErr != nil {
+				ticker.Stop()
+				deadline.Stop()
+				return nil, nil, fmt.Errorf("rod: inspect expanded card %d: %w", i+1, findErr)
+			}
+			ready = len(matches) > 0
+			if ready {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				ticker.Stop()
+				deadline.Stop()
+				return nil, nil, ctx.Err()
+			case <-deadline.C:
+				ticker.Stop()
+				return nil, nil, fmt.Errorf("rod: wait for expanded card %d: timed out", i+1)
+			case <-ticker.C:
+			}
+		}
+		ticker.Stop()
+		deadline.Stop()
+		html, err := card.HTML()
+		if err != nil {
+			return nil, nil, fmt.Errorf("rod: read expanded card %d: %w", i+1, err)
+		}
+		clone := config
+		clone.Selectors.EventList = ".togather-expanded-card"
+		batch, probes, extractErr := extractEventsFromHTML(`<div class="togather-expanded-card">`+html+`</div>`, clone, pageURL)
+		if extractErr != nil || len(batch) != 1 {
+			return nil, nil, fmt.Errorf("rod: extract expanded card %d: %v", i+1, extractErr)
+		}
+		if i == 0 {
+			firstProbes = probes
+		}
+		key, _ := json.Marshal(batch[0])
+		if !seen[string(key)] {
+			events = append(events, batch[0])
+			seen[string(key)] = true
+		}
+		if lm.ExpandCloseButton != "" {
+			closeButton, err := card.Timeout(wait).Element(lm.ExpandCloseButton)
+			if err != nil {
+				return nil, nil, fmt.Errorf("rod: find close button on card %d: %w", i+1, err)
+			}
+			if _, err := closeButton.Eval(`function() { this.click() }`); err != nil {
+				return nil, nil, fmt.Errorf("rod: close card %d: %w", i+1, err)
+			}
+		}
+	}
+	return events, firstProbes, nil
+}
+
+// collectLoadMore keeps the same page alive while a site appends cards. The
+// page limit includes the initial listing; the event limit applies to distinct
+// extracted cards. A click that adds no distinct cards ends pagination.
+func (e *RodExtractor) collectLoadMore(ctx context.Context, page *rod.Page, config SourceConfig, pageURL string, initial []RawEvent, wait time.Duration) ([]RawEvent, error) {
+	limit := config.Selectors.LoadMore.MaxEvents
+	maxPages := config.MaxPages
+	if maxPages <= 0 {
+		maxPages = 10
+	}
+	seen := make(map[string]bool)
+	var events []RawEvent
+	add := func(batch []RawEvent) {
+		for _, event := range batch {
+			// Include all extracted fields so separate occurrences sharing a URL
+			// remain distinct and exact repeated cards are discarded.
+			key, _ := json.Marshal(event)
+			if !seen[string(key)] && len(events) < limit {
+				seen[string(key)] = true
+				events = append(events, event)
+			}
+		}
+	}
+	add(initial)
+	for n := 1; n < maxPages && len(events) < limit; n++ {
+		if err := ctx.Err(); err != nil {
+			return events, err
+		}
+		button, err := page.Timeout(250 * time.Millisecond).Element(config.Headless.PaginationBtn)
+		if err != nil {
+			if ctx.Err() != nil {
+				return events, ctx.Err()
+			}
+			e.logger.Debug().Err(err).Str("source", config.Name).Msg("rod: load more button not found")
+			break
+		}
+		disabled, err := button.Attribute("disabled")
+		if err != nil {
+			return events, fmt.Errorf("rod: inspect load more button: %w", err)
+		}
+		ariaDisabled, err := button.Attribute("aria-disabled")
+		if err != nil {
+			return events, fmt.Errorf("rod: inspect load more button: %w", err)
+		}
+		if disabled != nil || (ariaDisabled != nil && strings.EqualFold(*ariaDisabled, "true")) {
+			e.logger.Debug().Str("source", config.Name).Msg("rod: load more button disabled")
+			break
+		}
+		if err := button.Click(proto.InputMouseButtonLeft, 1); err != nil {
+			if ctx.Err() != nil {
+				return events, ctx.Err()
+			}
+			e.logger.Debug().Err(err).Str("source", config.Name).Msg("rod: load more click failed")
+			break
+		}
+		e.logger.Debug().Str("source", config.Name).Int("events", len(events)).Msg("rod: clicked load more")
+		before := len(events)
+		deadline := time.NewTimer(wait)
+		ticker := time.NewTicker(100 * time.Millisecond)
+		grew := false
+		var lastExtractErr error
+		lastBatchSize := 0
+		for !grew {
+			select {
+			case <-ctx.Done():
+				ticker.Stop()
+				deadline.Stop()
+				return events, ctx.Err()
+			case <-deadline.C:
+				ticker.Stop()
+				e.logger.Debug().Str("source", config.Name).Int("events", len(events)).Int("extracted", lastBatchSize).Msg("rod: load more produced no new cards")
+				if lastExtractErr != nil && config.Selectors.LoadMore.ExpandButton == "" {
+					e.logger.Warn().Err(lastExtractErr).Str("source", config.Name).Msg("rod: load more extraction diagnostic")
+				}
+				return events, nil
+			case <-ticker.C:
+				html, err := page.HTML()
+				if err != nil {
+					ticker.Stop()
+					deadline.Stop()
+					return events, fmt.Errorf("rod: read load more page: %w", err)
+				}
+				batch, _, extractErr := extractEventsFromHTML(html, config, pageURL)
+				lastExtractErr = extractErr
+				lastBatchSize = len(batch)
+				add(batch)
+				grew = len(events) > before
+				if grew {
+					e.logger.Debug().Str("source", config.Name).Int("events", len(events)).Msg("rod: load more added cards")
+				}
+			}
+		}
+		ticker.Stop()
+		deadline.Stop()
+		if n+1 < maxPages && len(events) < limit {
+			delay := rodDefaultRateLimit
+			if config.Headless.RateLimitMs > 0 {
+				delay = time.Duration(config.Headless.RateLimitMs) * time.Millisecond
+			}
+			select {
+			case <-ctx.Done():
+				return events, ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+	}
+	return events, nil
 }
 
 // captureScreenshot saves a PNG screenshot to the OS temp dir for debugging.
@@ -693,6 +918,9 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 	doc.Find(config.Selectors.EventList).Each(func(_ int, s *goquery.Selection) {
 		totalContainers++
 		raw := RawEvent{}
+		if config.Selectors.OccurrenceID != "" {
+			raw.OccurrenceID = extractTextOrAttrFromSelection(s, config.Selectors.OccurrenceID)
+		}
 
 		if config.Selectors.Name != "" {
 			raw.Name = extractTextOrAttrFromSelection(s, config.Selectors.Name)
@@ -700,7 +928,9 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 
 		// Date extraction: prefer date_selectors (smart assembler) over
 		// start_date/end_date (single-selector legacy path).
-		if len(config.Selectors.DateSelectors) > 0 {
+		if config.Selectors.ExplicitDate != nil {
+			raw.ExplicitDate = extractExplicitDate(s, config.Selectors.ExplicitDate)
+		} else if len(config.Selectors.DateSelectors) > 0 {
 			captureProbes := totalContainers == 1 // only for the first container
 			for _, sel := range config.Selectors.DateSelectors {
 				el := s.Find(sel).First()
@@ -749,6 +979,9 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 
 		if config.Selectors.URL != "" {
 			href, exists := s.Find(config.Selectors.URL).First().Attr("href")
+			if (!exists || href == "") && s.Is(config.Selectors.URL) {
+				href, exists = s.Attr("href")
+			}
 			if exists && href != "" {
 				raw.URL = resolveURL(pageURL, href)
 			}
@@ -767,7 +1000,7 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 		}
 		// DateParts with always-indexed entries: a non-empty DateParts slice
 		// only counts as "has date" if at least one entry is non-empty.
-		hasDate := raw.StartDate != "" || raw.EndDate != ""
+		hasDate := raw.StartDate != "" || raw.EndDate != "" || (raw.ExplicitDate != nil && raw.ExplicitDate.Date != "")
 		if !hasDate {
 			for _, dp := range raw.DateParts {
 				if dp != "" {

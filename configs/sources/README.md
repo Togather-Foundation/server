@@ -42,8 +42,23 @@ Platform details: `docs/integration/event-platforms.md` § "BiblioCommons (publi
 | `headless.wait_network_idle` | bool | false | After `wait_selector` resolves, also wait for XHR/fetch requests to settle (500 ms idle window). Use for async widget embeds that populate the DOM after the initial selector appears. |
 | `headless.undetected` | bool | false | Enable stealth evasions (patches `navigator.webdriver`, fake plugins) for sites that block headless Chrome. |
 | `headless.pagination_button` | string | — | CSS selector for a JS "next page" button. If the site uses URL-based pagination, use `selectors.pagination` instead. |
+| `selectors.load_more.max_events` | int | — | Opt into same-page Load More for Tier 2; positive cap on distinct extracted cards. Requires `headless.pagination_button`. |
+| `selectors.load_more.expand_button` | string | — | Card-scoped selector to reveal details on each card after pagination. |
+| `selectors.load_more.expand_wait_selector` | string | — | Card-scoped selector for the loaded details; required with `expand_button`. |
+| `selectors.load_more.expand_close_button` | string | — | Optional card-scoped selector to close details before opening the next card. |
 | `headless.rate_limit_ms` | int | 1000 | Delay between page loads in ms. |
 | `headless.headers` | map[string]string | — | Extra HTTP headers to inject (e.g. `Accept-Language`). |
+
+For same-page Load More, `max_pages` counts the initial listing plus clicks;
+`headless.wait_timeout_ms` bounds the wait for new distinct cards after each
+click. The scraper stops when the button is absent or disabled, no distinct card
+appears before the timeout, or either cap is reached. Iframe and network
+interception extraction cannot be combined with this mode. Compare the dry-run
+count with both caps and the publisher's listings: reaching a cap can silently
+omit later events. The scheduled job's `max_batch_size` is a separate cap.
+When expansion is configured, extraction waits up to `wait_timeout_ms` for
+each card and fails the scrape if its required details cannot be opened or
+found. Select dates from the expanded content, and verify them on the live page.
 
 ## Top-Level Fields
 
@@ -205,6 +220,35 @@ Toronto Bach Festival 18386248073, Toronto Concert Band 12016971059, The 519
 Tablao Flamenco 9902789664.
 
 ## Selector Syntax
+
+### Publisher occurrence IDs
+
+For CSS sources whose event URLs are recycled, `selectors.occurrence_id` can
+extract a stable publisher occurrence ID as text or with `::attribute` syntax,
+for example `.ticket::data-occurrence-id`. Confirm that the identifier is unique
+per show, including separate sets on the same day, and remains stable when a
+show is rescheduled. Missing IDs cause the event to be skipped. This option changes
+source IDs, so enabling it for an existing source requires an ingest migration
+plan to avoid duplicates.
+
+If no stable occurrence ID is available for a confirmed recycled URL,
+`selectors.occurrence_id_from_start: true` instead derives an ID from the
+detail URL and the published start timestamp. An explicit year and time are
+required; missing values cause the event to be skipped. Separate sets at
+different times have different IDs, while sets sharing the same URL and start
+cannot be distinguished. A reschedule changes the ID and creates a new event;
+reconcile the old occurrence separately. Do not set both identity options.
+
+### Explicit calendar and clock fields
+
+CSS tiers can opt into `selectors.explicit_date` for separate calendar date,
+start, end, and doors fields. Each field has a `selector` and optional `pattern`
+with exactly one capture group; attribute selectors use `::attribute`. Doors
+are preserved separately and become the start only with `use_doors_as_start`.
+See [Explicit date and time fields](../../docs/integration/scraper.md#explicit-date-and-time-fields)
+for an example and precedence rules.
+
+For listing pages with stale dates, see [Dates from listing detail pages](../../docs/integration/scraper.md#dates-from-listing-detail-pages) for the bounded `selectors.detail_pages` option.
 
 ### Standard CSS selectors
 

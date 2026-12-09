@@ -542,7 +542,26 @@ func normalizeRawEvents(rawEvents []RawEvent, source SourceConfig, limit int, lo
 	ungroupedIdx := 0
 	for _, raw := range rawEvents {
 		var key string
-		if raw.URL != "" {
+		if source.Selectors.OccurrenceIDFromStart {
+			start, _, inferred := normalizeStartDate(raw, source.GetTimezone(), now)
+			id, err := occurrenceIDFromStart(raw, start, inferred)
+			if err != nil {
+				key = fmt.Sprintf("__missing_occurrence_%d", ungroupedIdx)
+				ungroupedIdx++
+			} else {
+				raw.OccurrenceID = id
+				key = "occurrence|||" + id
+			}
+		} else if source.Selectors.OccurrenceID != "" {
+			// IDs, rather than recycled display URLs, define groups in this mode.
+			// Missing IDs are isolated so normalization can reject them.
+			if raw.OccurrenceID == "" {
+				key = fmt.Sprintf("__missing_occurrence_%d", ungroupedIdx)
+				ungroupedIdx++
+			} else {
+				key = "occurrence|||" + raw.OccurrenceID
+			}
+		} else if raw.URL != "" {
 			// URL present — group by URL+Name (multi-occurrence detection).
 			key = fmt.Sprintf("%s|||%s", raw.URL, raw.sourceIdentityName())
 		} else {
@@ -641,6 +660,11 @@ func (s *Scraper) scrapeTier1(ctx context.Context, source SourceConfig, opts Scr
 		// Quality check: date_selectors partial match detection.
 		var warnings []string
 		warnings = append(warnings, checkDateSelectorQuality(rawEvents, source, firstProbes)...)
+		rawEvents, detailWarnings, detailErr := fetchDetailDates(ctx, source, rawEvents, opts, s.logger)
+		if detailErr != nil {
+			return 0, nil, warnings, detailErr
+		}
+		warnings = append(warnings, detailWarnings...)
 
 		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, time.Now())
 		if skipped > 0 {
@@ -696,6 +720,11 @@ func (s *Scraper) scrapeTier2(ctx context.Context, source SourceConfig, opts Scr
 		// Quality check: date_selectors partial match detection.
 		var warnings []string
 		warnings = append(warnings, checkDateSelectorQuality(rawEvents, source, firstProbes)...)
+		rawEvents, detailWarnings, detailErr := fetchDetailDates(ctx, source, rawEvents, opts, s.logger)
+		if detailErr != nil {
+			return 0, nil, warnings, detailErr
+		}
+		warnings = append(warnings, detailWarnings...)
 
 		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, time.Now())
 		if skipped > 0 {

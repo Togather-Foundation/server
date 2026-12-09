@@ -216,13 +216,15 @@ func occurrencesFromRawMessages(raws []json.RawMessage) []events.OccurrenceInput
 
 // RawEvent holds extracted fields, including plain text from HTML selectors.
 type RawEvent struct {
-	Name        string
-	StartDate   string
-	EndDate     string
-	Location    string
-	Description string
-	URL         string
-	Image       string
+	OccurrenceID string
+	ExplicitDate *ExplicitDateValues
+	Name         string
+	StartDate    string
+	EndDate      string
+	Location     string
+	Description  string
+	URL          string
+	Image        string
 	// DateParts holds text extracted from date_selectors (one entry per
 	// selector). When populated, the smart date assembler combines these
 	// into RFC 3339 start/end dates, replacing StartDate/EndDate.
@@ -250,6 +252,9 @@ func (raw RawEvent) sourceIdentityName() string {
 // StartDate/EndDate are normalized from human-readable text to RFC 3339 as
 // a fallback. If the date is already RFC 3339, it passes through unchanged.
 func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events.EventInput, error) {
+	if source.Selectors.OccurrenceID != "" && raw.OccurrenceID == "" {
+		return events.EventInput{}, fmt.Errorf("raw event has no configured occurrence ID")
+	}
 	if raw.Name == "" {
 		return events.EventInput{}, fmt.Errorf("raw event has no name")
 	}
@@ -259,6 +264,13 @@ func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events
 
 	if startDate == "" {
 		return events.EventInput{}, fmt.Errorf("raw event has no startDate: %q", raw.StartDate)
+	}
+	if source.Selectors.OccurrenceIDFromStart {
+		id, err := occurrenceIDFromStart(raw, startDate, yearWasInferred)
+		if err != nil {
+			return events.EventInput{}, err
+		}
+		raw.OccurrenceID = id
 	}
 
 	multiSessionThreshold, err := parseMultiSessionThreshold(source.MultiSessionDurationThreshold)
@@ -279,6 +291,7 @@ func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events
 		Name:                          raw.Name,
 		StartDate:                     startDate,
 		EndDate:                       endDate,
+		DoorTime:                      explicitDoorTime(raw, source.GetTimezone(), now),
 		AllDay:                        rawEventIsAllDay(raw),
 		Description:                   raw.Description,
 		URL:                           raw.URL,
@@ -302,6 +315,9 @@ func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events
 // rawEventIsAllDay reports whether a raw source event should be marked all-day:
 // either its DateParts or its StartDate carry no time component.
 func rawEventIsAllDay(raw RawEvent) bool {
+	if raw.ExplicitDate != nil {
+		return raw.ExplicitDate.StartTime == "" && !(raw.ExplicitDate.UseDoorsAsStart && raw.ExplicitDate.DoorsTime != "")
+	}
 	if len(raw.DateParts) > 0 {
 		return datePartsAreAllDay(raw.DateParts)
 	}
@@ -341,6 +357,7 @@ func consolidateOccurrences(raws []RawEvent, source SourceConfig, now time.Time)
 		occ := events.OccurrenceInput{
 			StartDate:       startDate,
 			EndDate:         endDate,
+			DoorTime:        explicitDoorTime(raw, tz, now),
 			AllDay:          rawEventIsAllDay(raw),
 			YearWasInferred: yearInferred,
 		}
@@ -442,6 +459,9 @@ func eventIDForJSONLD(raw json.RawMessage, urlStr, pageURL string) string {
 // eventIDFromRaw returns a stable dedup key for a Tier 1 scraped event.
 // Prefers the event URL. Falls back to a hash of name+startDate+sourceName.
 func eventIDFromRaw(raw RawEvent, source SourceConfig) string {
+	if source.Selectors.OccurrenceID != "" || source.Selectors.OccurrenceIDFromStart {
+		return "occurrence:" + raw.OccurrenceID
+	}
 	if raw.URL != "" {
 		return raw.URL
 	}
