@@ -116,6 +116,10 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 		// Extract static fields (Name, Location, Description, URL, Image)
 		// that appear once per event container.
 		staticName := ""
+		staticOccurrenceID := ""
+		if config.Selectors.OccurrenceID != "" {
+			staticOccurrenceID = extractTextOrAttr(h, config.Selectors.OccurrenceID)
+		}
 		if config.Selectors.Name != "" {
 			staticName = extractTextOrAttr(h, config.Selectors.Name)
 		}
@@ -141,6 +145,9 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 		staticURL := ""
 		if config.Selectors.URL != "" {
 			href := h.ChildAttr(config.Selectors.URL, "href")
+			if href == "" && h.DOM.Is(config.Selectors.URL) {
+				href = h.Attr("href")
+			}
 			if href != "" {
 				staticURL = h.Request.AbsoluteURL(href)
 			}
@@ -161,7 +168,12 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 
 		// Date extraction: prefer date_selectors (smart assembler) over
 		// start_date/end_date (single-selector legacy path).
-		if len(config.Selectors.DateSelectors) > 0 {
+		if config.Selectors.ExplicitDate != nil {
+			raw := RawEvent{Name: staticName, OccurrenceID: staticOccurrenceID, Location: staticLocation, Description: staticDescription, URL: staticURL, Image: staticImage, ExplicitDate: extractExplicitDate(h.DOM, config.Selectors.ExplicitDate)}
+			mu.Lock()
+			results = append(results, raw)
+			mu.Unlock()
+		} else if len(config.Selectors.DateSelectors) > 0 {
 			// Try multi-row extraction first.
 			dateRows := extractDateSelectorPartsPerRow(h, config.Selectors.DateSelectors)
 
@@ -197,12 +209,13 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 				// Multi-row case: emit one RawEvent per row.
 				for _, row := range dateRows {
 					raw := RawEvent{
-						Name:        staticName,
-						Location:    staticLocation,
-						Description: staticDescription,
-						URL:         staticURL,
-						Image:       staticImage,
-						DateParts:   row, // Each row's parts
+						OccurrenceID: staticOccurrenceID,
+						Name:         staticName,
+						Location:     staticLocation,
+						Description:  staticDescription,
+						URL:          staticURL,
+						Image:        staticImage,
+						DateParts:    row, // Each row's parts
 					}
 					mu.Lock()
 					results = append(results, raw)
@@ -211,12 +224,13 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 			} else if len(dateRows) == 1 {
 				// Single-row case: emit one RawEvent.
 				raw := RawEvent{
-					Name:        staticName,
-					Location:    staticLocation,
-					Description: staticDescription,
-					URL:         staticURL,
-					Image:       staticImage,
-					DateParts:   dateRows[0],
+					OccurrenceID: staticOccurrenceID,
+					Name:         staticName,
+					Location:     staticLocation,
+					Description:  staticDescription,
+					URL:          staticURL,
+					Image:        staticImage,
+					DateParts:    dateRows[0],
 				}
 				mu.Lock()
 				results = append(results, raw)
@@ -224,11 +238,12 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 			} else {
 				// No rows matched; try fallback single-text-per-selector approach (backward compat).
 				raw := RawEvent{
-					Name:        staticName,
-					Location:    staticLocation,
-					Description: staticDescription,
-					URL:         staticURL,
-					Image:       staticImage,
+					OccurrenceID: staticOccurrenceID,
+					Name:         staticName,
+					Location:     staticLocation,
+					Description:  staticDescription,
+					URL:          staticURL,
+					Image:        staticImage,
 				}
 				for _, sel := range config.Selectors.DateSelectors {
 					text := strings.TrimSpace(h.ChildText(sel))
@@ -241,11 +256,12 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 		} else {
 			// Legacy start_date/end_date selectors.
 			raw := RawEvent{
-				Name:        staticName,
-				Location:    staticLocation,
-				Description: staticDescription,
-				URL:         staticURL,
-				Image:       staticImage,
+				OccurrenceID: staticOccurrenceID,
+				Name:         staticName,
+				Location:     staticLocation,
+				Description:  staticDescription,
+				URL:          staticURL,
+				Image:        staticImage,
 			}
 
 			if config.Selectors.StartDate != "" {

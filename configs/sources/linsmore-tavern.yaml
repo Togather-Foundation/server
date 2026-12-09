@@ -1,0 +1,35 @@
+# Tickera reuses event posts for later shows. Include the published start in
+# occurrence identity; rescheduling creates a new ID and requires reconciliation.
+# The extracted URL must remain byte-stable or the ID also changes.
+# The operator accepts overlap with TOREVENT and the resulting duplicate reviews.
+# A reused URL and the same start identify one occurrence; reschedules create
+# a new ID, and two separate shows at the same URL and start cannot be separated.
+# Organization match: API unavailable during validation.
+name: "linsmore-tavern"
+url: "https://www.linsmoretavern.com/tc-events/"
+tier: 1
+schedule: "daily"
+trust_level: 5
+license: "CC0-1.0"
+domain: music
+timezone: "America/Toronto"
+enabled: true
+max_pages: 1
+default_location:
+  name: "Linsmore Tavern"
+  street_address: "1298 Danforth Ave"
+  address_locality: "Toronto"
+  address_region: "ON"
+  address_country: "CA"
+sitemap:
+  url: "https://www.linsmoretavern.com/wp-sitemap-posts-tc_events-1.xml"
+  filter_pattern: "/tc-events/"
+  max_urls: 100
+  rate_limit_ms: 200
+selectors:
+  event_list: "html"
+  name: "article.tc_events h1.entry-title"
+  start_date: ".tc_event_date_title_front"
+  url: "link[rel='canonical']"
+  image: ".post-thumbnail img"
+  occurrence_id_from_start: true

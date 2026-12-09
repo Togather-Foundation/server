@@ -168,6 +168,11 @@ type SourceConfig struct {
 	normalized bool `yaml:"-" json:"-"`
 }
 
+type DetailPagesConfig struct {
+	MaxPages  int            `yaml:"max_pages" json:"max_pages"`
+	Selectors SelectorConfig `yaml:"selectors" json:"selectors"`
+}
+
 // SitemapConfig holds sitemap-based URL discovery options. When set on a
 // SourceConfig, the scraper fetches the sitemap XML, filters URLs by
 // FilterPattern (and optionally ExcludePattern), and scrapes each matching
@@ -234,15 +239,24 @@ func (d *DefaultLocationConfig) ToPlaceInput() *events.PlaceInput {
 // (Rod headless) scraping. All fields map to their YAML and JSONB column
 // names via the yaml/json struct tags.
 type SelectorConfig struct {
-	EventList   string `yaml:"event_list" json:"event_list"`
-	Name        string `yaml:"name" json:"name"`
-	StartDate   string `yaml:"start_date" json:"start_date"`
-	EndDate     string `yaml:"end_date" json:"end_date"`
-	Location    string `yaml:"location" json:"location"`
-	Description string `yaml:"description" json:"description"`
-	URL         string `yaml:"url" json:"url"`
-	Image       string `yaml:"image" json:"image"`
-	Pagination  string `yaml:"pagination" json:"pagination"`
+	// DetailPages fetches dates from same-origin listing detail URLs.
+	DetailPages *DetailPagesConfig `yaml:"detail_pages,omitempty" json:"detail_pages,omitempty"`
+	// OccurrenceIDFromStart derives an ID from the event URL and published start.
+	OccurrenceIDFromStart bool            `yaml:"occurrence_id_from_start,omitempty" json:"occurrence_id_from_start,omitempty"`
+	LoadMore              *LoadMoreConfig `yaml:"load_more,omitempty" json:"load_more,omitempty"`
+	// OccurrenceID extracts a publisher's stable occurrence identifier from
+	// each event card. When configured, an empty value rejects that event.
+	OccurrenceID string              `yaml:"occurrence_id,omitempty" json:"occurrence_id,omitempty"`
+	ExplicitDate *ExplicitDateConfig `yaml:"explicit_date,omitempty" json:"explicit_date,omitempty"`
+	EventList    string              `yaml:"event_list" json:"event_list"`
+	Name         string              `yaml:"name" json:"name"`
+	StartDate    string              `yaml:"start_date" json:"start_date"`
+	EndDate      string              `yaml:"end_date" json:"end_date"`
+	Location     string              `yaml:"location" json:"location"`
+	Description  string              `yaml:"description" json:"description"`
+	URL          string              `yaml:"url" json:"url"`
+	Image        string              `yaml:"image" json:"image"`
+	Pagination   string              `yaml:"pagination" json:"pagination"`
 	// DateSelectors is a list of CSS selectors that each extract a text
 	// fragment containing part of the event date/time information (e.g.
 	// one selector for the date, another for the time). The scraper
@@ -276,6 +290,14 @@ type SelectorConfig struct {
 	//     - ".full-description"  # Expanded content
 	//     - ".more-info"         # Additional details
 	DescriptionSelectors []string `yaml:"description_selectors,omitempty" json:"description_selectors,omitempty"`
+}
+
+// LoadMoreConfig enables in-place pagination in a Tier 2 listing.
+type LoadMoreConfig struct {
+	MaxEvents          int    `yaml:"max_events" json:"max_events"`
+	ExpandButton       string `yaml:"expand_button,omitempty" json:"expand_button,omitempty"`
+	ExpandWaitSelector string `yaml:"expand_wait_selector,omitempty" json:"expand_wait_selector,omitempty"`
+	ExpandCloseButton  string `yaml:"expand_close_button,omitempty" json:"expand_close_button,omitempty"`
 }
 
 // HeadlessConfig holds Tier 2 headless-browser-specific options.
@@ -581,6 +603,35 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 	if cfg.Tier < 0 || cfg.Tier > 3 {
 		errs = append(errs, fmt.Sprintf("tier: must be 0, 1, 2, or 3, got %d", cfg.Tier))
 	}
+	errs = append(errs, validateExplicitDate(cfg.Selectors.ExplicitDate)...)
+	if cfg.Selectors.DetailPages != nil {
+		d := cfg.Selectors.DetailPages
+		if cfg.Tier != 1 && cfg.Tier != 2 {
+			errs = append(errs, "detail_pages: only supported for tier 1 or 2")
+		}
+		if cfg.Sitemap != nil {
+			errs = append(errs, "detail_pages: cannot be combined with sitemap")
+		}
+		if d.MaxPages < 1 || d.MaxPages > 1000 {
+			errs = append(errs, "detail_pages.max_pages: must be between 1 and 1000")
+		}
+		if strings.TrimSpace(cfg.Selectors.URL) == "" {
+			errs = append(errs, "detail_pages: selectors.url is required")
+		}
+		if strings.TrimSpace(d.Selectors.EventList) == "" || strings.TrimSpace(d.Selectors.Name) == "" {
+			errs = append(errs, "detail_pages.selectors: event_list and name are required")
+		}
+		if d.Selectors.Pagination != "" {
+			errs = append(errs, "detail_pages.selectors.pagination: not supported")
+		}
+		errs = append(errs, validateExplicitDate(d.Selectors.ExplicitDate)...)
+	}
+	if cfg.Selectors.OccurrenceIDFromStart && cfg.Selectors.OccurrenceID != "" {
+		errs = append(errs, "selectors.occurrence_id_from_start and selectors.occurrence_id cannot both be set")
+	}
+	if cfg.Selectors.OccurrenceIDFromStart && strings.TrimSpace(cfg.Selectors.URL) == "" {
+		errs = append(errs, "selectors.url: required when occurrence_id_from_start is set")
+	}
 
 	if cfg.TrustLevel != 0 && (cfg.TrustLevel < 1 || cfg.TrustLevel > 10) {
 		errs = append(errs, fmt.Sprintf("trust_level: must be 1-10, got %d", cfg.TrustLevel))
@@ -592,6 +643,26 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 
 	if cfg.Tier == 2 && !isICS && strings.TrimSpace(cfg.Selectors.EventList) == "" {
 		errs = append(errs, "selectors.event_list: required for tier 2")
+	}
+	if cfg.Selectors.LoadMore != nil {
+		if cfg.Tier != 2 {
+			errs = append(errs, "selectors.load_more requires tier 2")
+		}
+		if strings.TrimSpace(cfg.Headless.PaginationBtn) == "" {
+			errs = append(errs, "selectors.load_more requires headless.pagination_button")
+		}
+		if cfg.Selectors.LoadMore.MaxEvents <= 0 {
+			errs = append(errs, "selectors.load_more.max_events must be positive")
+		}
+		if (cfg.Selectors.LoadMore.ExpandButton == "") != (cfg.Selectors.LoadMore.ExpandWaitSelector == "") {
+			errs = append(errs, "selectors.load_more.expand_button and expand_wait_selector must be set together")
+		}
+		if cfg.Selectors.LoadMore.ExpandCloseButton != "" && cfg.Selectors.LoadMore.ExpandButton == "" {
+			errs = append(errs, "selectors.load_more.expand_close_button requires expand_button")
+		}
+		if cfg.Headless.Iframe != nil || cfg.Headless.Intercept != nil {
+			errs = append(errs, "selectors.load_more cannot be combined with headless iframe or intercept")
+		}
 	}
 
 	if cfg.Headless.Iframe != nil {

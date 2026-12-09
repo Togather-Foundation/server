@@ -1,0 +1,35 @@
+# Poster filenames contain the calendar date, including the year. Some links
+# point to generic pages, so occurrence identity combines URL and published doors.
+# A reschedule creates a new ID; same-URL shows with identical starts collide.
+# Organization lookup: local API unavailable during validation.
+name: "baby-g"
+url: "https://thebabyg.com/"
+tier: 1
+schedule: "daily"
+trust_level: 5
+license: "CC0-1.0"
+domain: music
+timezone: "America/Toronto"
+enabled: true
+max_pages: 1
+default_location:
+  name: "The Baby G"
+  street_address: "1608 Dundas St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M6K 1T8"
+  address_country: "CA"
+selectors:
+  occurrence_id_from_start: true
+  event_list: "#calendar_wrap"
+  name: "#calendar_info_headliner"
+  url: "#calendar_info_headliner a"
+  image: "#calendar_image img"
+  explicit_date:
+    date:
+      selector: "#calendar_image img::src"
+      pattern: '/(\d{8})-'
+    doors_time:
+      selector: ".calendar_info_doors_cover"
+      pattern: '(?i)(\d{1,2}:\s*[ap]m)'
+    use_doors_as_start: true

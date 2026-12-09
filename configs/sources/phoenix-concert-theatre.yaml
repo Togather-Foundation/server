@@ -1,0 +1,31 @@
+# Phoenix publishes doors rather than show times; start uses the published doors time.
+# Organization lookup: local API unavailable during validation.
+name: "phoenix-concert-theatre"
+url: "https://thephoenixconcerttheatre.com/events/"
+tier: 1
+schedule: "daily"
+trust_level: 5
+license: "CC0-1.0"
+domain: music
+timezone: "America/Toronto"
+enabled: true
+max_pages: 1
+default_location:
+  name: "The Phoenix Concert Theatre"
+  street_address: "410 Sherbourne St"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M4X 1K2"
+  address_country: "CA"
+selectors:
+  event_list: "article.event-item"
+  name: ".event-title a"
+  url: ".event-title a"
+  explicit_date:
+    date:
+      selector: "header.event-date"
+      pattern: '(?i)^\s*(?:[a-z]+,\s*)?([a-z]+\s+\d{1,2})'
+    doors_time:
+      selector: "header.event-date"
+      pattern: '(?i)doors:\s*(\d{1,2}(?::\d{2})?\s*[ap]m)'
+    use_doors_as_start: true
