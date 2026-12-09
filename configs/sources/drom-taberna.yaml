@@ -1,0 +1,32 @@
+name: "drom-taberna"
+# Webflow posts each set as a separate timestamped event URL.
+# Tier 1 uses the listing's dates and times before the browser groups
+# after-midnight sets under the previous evening. Detail JSON-LD has dates only.
+# Organization lookup: no match found on Toronto staging.
+url: "https://www.dromtaberna.com/"
+tier: 1
+schedule: "daily"
+trust_level: 5
+license: "CC0-1.0"
+domain: "music"
+timezone: "America/Toronto"
+enabled: true
+max_pages: 1
+exclude_title_pattern: "(?i)^(live music|to be announced|tba)$"
+default_location:
+  name: "DROM Taberna"
+  street_address: "458 Queen Street West"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5V 2A8"
+  address_country: "CA"
+selectors:
+  event_list: ".home_events-list_item"
+  name: ".home-events-list-artist"
+  date_selectors:
+    - ".home-date-list-content"
+    - ".home-events_time"
+  description_selectors:
+    - ".short-description"
+    - ".wrapper-tag-latenight .tag .text-block-16"
+  url: "a.link-block[href^='/events/']"

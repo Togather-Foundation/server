@@ -1,0 +1,33 @@
+# Wix renders a rolling, chronological group of 18 upcoming shows as HTML.
+# Load More appends later shows in place, beyond the window this config reads.
+# The date-specific links identify individual residency occurrences.
+# Preserve the published room label and residency badge in the description while
+# mapping every event to the venue address.
+# Organization match: none in the Toronto staging directory.
+name: "cameron-house"
+url: "https://www.thecameron.com/"
+tier: 1
+schedule: "daily"
+trust_level: 5
+license: "CC0-1.0"
+domain: music
+timezone: "America/Toronto"
+enabled: true
+max_pages: 1
+exclude_title_pattern: "(?i)^closed$"
+default_location:
+  name: "The Cameron House"
+  street_address: "408 Queen St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5V 2A7"
+  address_country: "CA"
+selectors:
+  event_list: "[data-hook='event-list-item']"
+  name: "[data-hook='ev-list-item-title']"
+  date_selectors:
+    - "[data-hook='date']"
+  url: "a[data-hook='ev-rsvp-button']"
+  description_selectors:
+    - "[data-hook='ev-list-item-location']"
+    - "[data-hook='ribbon']"

@@ -1600,17 +1600,17 @@ by a River background worker (`ScrapeSourceWorker`) registered at server startup
 
 | `schedule` value | Behaviour |
 |-----------------|-----------|
-| `daily` | Runs once per day (midnight UTC) |
-| `weekly` | Runs once per week (Sunday midnight UTC) |
+| `daily` | Runs once per UTC day, staggered across the first two hours |
+| `weekly` | Runs once per seven-day period, staggered across the first four hours |
 | `manual` | Never run automatically; CLI-only |
 
 Periodic jobs are registered via `NewPeriodicJobsFromSources(sources)` during
-`server serve` startup. Sources are loaded from the database first (for dynamic
-source management without restart); if the DB is unavailable, YAML configs are
-used as fallback. An empty DB result is authoritative — no YAML fallback is used
-in this case. Only sources where `enabled: true` and
-`schedule` is `daily` or `weekly` are registered.
-Job runs are recorded in `scraper_runs` (same as manual scrapes).
+`server serve` startup. The server loads the registered sources from the database,
+with YAML as a fallback when the database is unavailable. An empty database result
+is authoritative. The server registers enabled daily and weekly sources only.
+If deployment syncs new sources after the worker starts, start a fresh worker
+after sync so they are registered. Check scraper run history for a periodic
+run after the source's first scheduled time.
 
 Automatic scheduling is gated by the `auto_scrape` flag in the global scraper
 config (see [Scraper Global Config](#scraper-global-config)). When `auto_scrape`

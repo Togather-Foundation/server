@@ -192,5 +192,5 @@ Then, if any configs were written:
 > On staging/production, deploy first — the YAML is baked into the image and
 > `deploy.sh` runs `scrape sync --json` automatically in the new container. Only run
 > `scripts/remote.sh staging "scrape sync"` manually when you are sure the running
-> image already contains the YAML you want; from an undeployed tree it would upsert the
-> old image's configs. YAML changes are ignored at runtime until synced.
+> image already contains the intended YAML. Register and verify new daily or weekly
+> sources after sync using [Periodic Scheduling](../../docs/integration/scraper.md#periodic-scheduling).
