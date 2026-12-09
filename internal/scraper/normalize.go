@@ -316,7 +316,7 @@ func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events
 // either its DateParts or its StartDate carry no time component.
 func rawEventIsAllDay(raw RawEvent) bool {
 	if raw.ExplicitDate != nil {
-		return raw.ExplicitDate.StartTime == "" && !(raw.ExplicitDate.UseDoorsAsStart && raw.ExplicitDate.DoorsTime != "")
+		return raw.ExplicitDate.StartTime == "" && (!raw.ExplicitDate.UseDoorsAsStart || raw.ExplicitDate.DoorsTime == "")
 	}
 	if len(raw.DateParts) > 0 {
 		return datePartsAreAllDay(raw.DateParts)

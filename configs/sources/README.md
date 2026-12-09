@@ -233,8 +233,9 @@ plan to avoid duplicates.
 
 If no stable occurrence ID is available for a confirmed recycled URL,
 `selectors.occurrence_id_from_start: true` instead derives an ID from the
-detail URL and the published start timestamp. An explicit year and time are
-required; missing values cause the event to be skipped. Separate sets at
+detail URL and the published start timestamp. A URL selector and an explicit year
+and time are required. The URL must remain byte-stable: changing its scheme,
+slash, query, or spelling changes the ID and requires reconciliation. Separate sets at
 different times have different IDs, while sets sharing the same URL and start
 cannot be distinguished. A reschedule changes the ID and creates a new event;
 reconcile the old occurrence separately. Do not set both identity options.

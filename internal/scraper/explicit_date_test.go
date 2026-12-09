@@ -8,8 +8,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPublishedVenueDateSelectors(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	phoenix, err := LoadSourceConfig("../../configs/sources/phoenix-concert-theatre.yaml", zerolog.Nop())
+	require.NoError(t, err)
+	rows, _, err := extractEventsFromHTML(`<article class="event-item"><header class="event-date">Wednesday, Dec 9, Doors: 7pm</header><h2 class="event-title"><a href="/show">Show</a></h2></article>`, phoenix, phoenix.URL)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	event, err := NormalizeRawEvent(rows[0], phoenix, now)
+	require.NoError(t, err)
+	require.Equal(t, "2026-12-09T19:00:00-05:00", event.StartDate)
+	require.Equal(t, event.StartDate, event.DoorTime)
+	require.Empty(t, event.EndDate)
+
+	bsmt, err := LoadSourceConfig("../../configs/sources/bsmt254.yaml", zerolog.Nop())
+	require.NoError(t, err)
+	bsmt.Selectors = bsmt.Selectors.DetailPages.Selectors
+	rows, _, err = extractEventsFromHTML(`<html><body><div class="eventSingleTitle"><h1>TORRE</h1></div><div class="datePull">December 17, 2026 / 1:04pm</div><div class="eventMeta">Doors 7pm</div></body></html>`, bsmt, bsmt.URL)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	event, err = NormalizeRawEvent(rows[0], bsmt, now)
+	require.NoError(t, err)
+	require.Equal(t, "2026-12-17T19:00:00-05:00", event.StartDate)
+	require.Empty(t, event.EndDate)
+}
 
 func TestExplicitDatesBothTiers(t *testing.T) {
 	html := `<div class="event"><h2>Baby G</h2><img src="/posters/20270103-show.jpg"><span>7:PM</span></div>`
@@ -53,6 +79,16 @@ func TestExplicitDateValidation(t *testing.T) {
 	require.NotEmpty(t, validateExplicitDate(&ExplicitDateConfig{Date: DateFieldSelector{Selector: ".date", Pattern: "(a)(b)"}}))
 	require.NotEmpty(t, validateExplicitDate(&ExplicitDateConfig{Date: DateFieldSelector{Selector: ".date", Pattern: "("}}))
 	require.Empty(t, validateExplicitDate(&ExplicitDateConfig{Date: DateFieldSelector{Selector: ".date", Pattern: "(a)"}}))
+}
+
+func TestOccurrenceFromStartRequiresURLSelector(t *testing.T) {
+	cfg := SourceConfig{Name: "test", URL: "https://example.test/events", Tier: 1, Selectors: SelectorConfig{EventList: ".event", OccurrenceIDFromStart: true}}
+	require.ErrorContains(t, ValidateConfig(cfg), "selectors.url: required when occurrence_id_from_start is set")
+	cfg.Selectors.URL = "a"
+	err := ValidateConfig(cfg)
+	if err != nil {
+		require.NotContains(t, err.Error(), "selectors.url: required when occurrence_id_from_start is set")
+	}
 }
 
 func TestExplicitDateDottedClock(t *testing.T) {

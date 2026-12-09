@@ -1,5 +1,5 @@
 # Wix renders a rolling, chronological group of 18 upcoming shows as HTML.
-# Load More appends later shows in place, beyond the window this config reads.
+# Load More did not append cards in headless checks; retain this rolling window.
 # The date-specific links identify individual residency occurrences.
 # Preserve the published room label and residency badge in the description while
 # mapping every event to the venue address.

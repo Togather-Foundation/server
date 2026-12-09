@@ -629,6 +629,9 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 	if cfg.Selectors.OccurrenceIDFromStart && cfg.Selectors.OccurrenceID != "" {
 		errs = append(errs, "selectors.occurrence_id_from_start and selectors.occurrence_id cannot both be set")
 	}
+	if cfg.Selectors.OccurrenceIDFromStart && strings.TrimSpace(cfg.Selectors.URL) == "" {
+		errs = append(errs, "selectors.url: required when occurrence_id_from_start is set")
+	}
 
 	if cfg.TrustLevel != 0 && (cfg.TrustLevel < 1 || cfg.TrustLevel > 10) {
 		errs = append(errs, fmt.Sprintf("trust_level: must be 1-10, got %d", cfg.TrustLevel))
