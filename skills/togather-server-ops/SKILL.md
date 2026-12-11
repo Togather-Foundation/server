@@ -120,6 +120,9 @@ relying on proximity filters, especially on older nodes.
 | `include_snapshot` | true | Include full event data |
 | `limit` | 200 max | Per-page limit |
 
+Federation v1 includes records with CC0 terms and no required contributor
+notices. Use the public Events API for an event’s current terms and credit.
+
 Response includes `changes[]` with `snapshot` (full JSON-LD event) and
 `next_cursor` for pagination.
 
@@ -139,7 +142,9 @@ Response includes `changes[]` with `snapshot` (full JSON-LD event) and
 ## MCP vs REST — Capability Gap
 
 The MCP `events` tool is intentionally sparse (public-facing). It returns
-only: `@context`, `@id`, `@type`, `location`, `name`, `startDate`.
+basic event fields and any available `license`, `sel:licenseStatus`, and
+`sel:attributions`. A mixed event carries its contributors' terms in
+`sel:attributions`. Retain each applicable credit and link when reusing data.
 
 It does NOT return: `lifecycle_state`, `eventStatus`, `description`, `url`,
 `source`, or `quality_warnings`.
