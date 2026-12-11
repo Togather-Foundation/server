@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~source;url;event;events;scrape;sources;server;scraper
-lines:2419
+lines:2420
 nav[92]{s,n,name,about}:
-99,2321,#Integrated Event Scraper,~source;url;event;events;scrape
+99,2322,#Integrated Event Scraper,~source;url;event;events;scrape
 114,19,##Table of Contents,~config;database;workflow;adding;agentic
 133,69,##Config Storage: YAML + Database,~source;yaml;configs;file;scrape
 142,10,###How the scraper resolves configs at runtime,~source;scraper;configs;database;file
@@ -59,41 +59,41 @@ nav[92]{s,n,name,about}:
 1679,16,###Validation Rules,~sitemap;url;non;urls;valid
 1695,9,###Database Storage,~config;export;scrape;server;sitemap
 1704,25,##Periodic Scheduling,~sources;periodic;registered;schedule;scraper
-1729,63,##Scraper Global Config,~admin;scraper;api;job;scrape
+1729,64,##Scraper Global Config,~admin;scraper;api;job;scrape
 1743,9,###Admin API,~admin;api;config;key;scraper
-1752,21,###Admin SSE Push,~job;admin;events;scraper;cookie
-1773,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
-1792,46,##Database Run Tracking,~default;events;int;scrape;completed
-1798,21,###Schema,~default;int;events;text;completed
-1819,19,###Lifecycle,~scrape;completed;events;runs;started
-1838,55,##Environment Variables,~scraper;event;timeout;api;day
-1847,14,###Polling Configuration,~scraper;timeout;chain;poll;source
-1861,32,###Past-Event Filtering,~event;day;2026;dates;enddate
-1893,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
-1899,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
-1921,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
-1974,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
-1998,19,###Makefile Targets,~scrape;staging;sources;reset;add
-2017,28,###Manual Commands,~key;run;server;scrape;source
-2045,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
-2106,31,###Verifying Results,~api;admin;events;curl;domain
-2137,76,##Adding New Sources,~source;events;sources;com;configure
-2139,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
-2169,17,###Manual path,~file;scrape;server;source;config
-2186,15,###Currently Configured Sources,~whats;events;season;com;url
-2201,12,###Currently Configured Sources,~sources;disabled;events;api;com
-2213,28,##Observability,~label;scraper;source;tier;togather
-2215,26,###Prometheus Metrics,~label;scraper;source;tier;togather
-2241,82,##Public URL Submission,~url;status;urls;admin;api
-2248,9,###Endpoint,~per;urls;api;authentication;days
-2257,14,###Request,~https;another;api;application;calendar
-2271,28,###Response,~url;status;accepted;days;duplicate
-2299,24,###Admin Endpoints,~admin;status;patch;submissions;api
-2323,90,##Agentic Scraping Workflow,~source;scraper;sources;yaml;configs
-2329,11,###Tool comparison,~url;agent;configure;git;skill
-2340,14,###How they relate,~worker;scraper;com;configs;https
-2354,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
-2413,7,##Security Design,~api;checks;mib;redirect;responses
+1752,22,###Admin SSE Push,~admin;job;events;scraper;cookie
+1774,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
+1793,46,##Database Run Tracking,~default;events;int;scrape;completed
+1799,21,###Schema,~default;int;events;text;completed
+1820,19,###Lifecycle,~scrape;completed;events;runs;started
+1839,55,##Environment Variables,~scraper;event;timeout;api;day
+1848,14,###Polling Configuration,~scraper;timeout;chain;poll;source
+1862,32,###Past-Event Filtering,~event;day;2026;dates;enddate
+1894,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
+1900,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
+1922,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
+1975,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
+1999,19,###Makefile Targets,~scrape;staging;sources;reset;add
+2018,28,###Manual Commands,~key;run;server;scrape;source
+2046,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
+2107,31,###Verifying Results,~api;admin;events;curl;domain
+2138,76,##Adding New Sources,~source;events;sources;com;configure
+2140,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
+2170,17,###Manual path,~file;scrape;server;source;config
+2187,15,###Currently Configured Sources,~whats;events;season;com;url
+2202,12,###Currently Configured Sources,~sources;disabled;events;api;com
+2214,28,##Observability,~label;scraper;source;tier;togather
+2216,26,###Prometheus Metrics,~label;scraper;source;tier;togather
+2242,82,##Public URL Submission,~url;status;urls;admin;api
+2249,9,###Endpoint,~per;urls;api;authentication;days
+2258,14,###Request,~https;another;api;application;calendar
+2272,28,###Response,~url;status;accepted;days;duplicate
+2300,24,###Admin Endpoints,~admin;status;patch;submissions;api
+2324,90,##Agentic Scraping Workflow,~source;scraper;sources;yaml;configs
+2330,11,###Tool comparison,~url;agent;configure;git;skill
+2341,14,###How they relate,~worker;scraper;com;configs;https
+2355,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
+2414,7,##Security Design,~api;checks;mib;redirect;responses
 -->
 
 # Integrated Event Scraper
@@ -1756,6 +1756,7 @@ GET /api/v1/admin/scraper/events   — SSE stream of River job progress events
 ```
 
 Requires an active admin session (cookie auth — `auth_token` HttpOnly cookie). The
+session must have the admin role; viewer and editor cookies receive HTTP 403. The
 stream fans out River job lifecycle events (`job_update`) to all connected clients in
 real time. The scraper admin UI uses this to update run status without polling.
 

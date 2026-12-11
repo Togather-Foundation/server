@@ -69,6 +69,7 @@ func TestFeedsHandlerListChangesSuccess(t *testing.T) {
 	change, ok := changesValue[0].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, map[string]any{}, change["changed_fields"])
+	require.Equal(t, now.Add(-time.Hour).Format(time.RFC3339Nano), change["source_timestamp"])
 	snapshot, ok := change["snapshot"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, "Event", snapshot["@type"])
@@ -145,6 +146,16 @@ func TestFeedsHandlerListChangesFinalPage(t *testing.T) {
 	require.True(t, ok, "has_more must be present and boolean")
 	require.False(t, hasMore)
 	require.Empty(t, payload["next_cursor"])
+	change := payload["changes"].([]any)[0].(map[string]any)
+	require.NotContains(t, change, "source_timestamp")
+}
+
+func TestChangeEntryOmitsZeroSourceTimestamp(t *testing.T) {
+	encoded, err := json.Marshal(federation.ChangeEntry{})
+	require.NoError(t, err)
+	var entry map[string]any
+	require.NoError(t, json.Unmarshal(encoded, &entry))
+	require.NotContains(t, entry, "source_timestamp")
 }
 
 func TestFeedsHandlerListChangesInvalidLimit(t *testing.T) {

@@ -1,3 +1,30 @@
+<!-- AGENT:NAV
+purpose:~event;json;type;events;api;string;https;name
+lines:680
+nav[21]{s,n,name,about}:
+28,653,#SEL API Contract v1.0-DRAFT,~event;json;type;events;api
+40,14,##Executive Summary,~api;core;federation;data;formats
+54,11,##Table of Contents,~export;api;bulk;change;contracts
+65,110,##1. Public Read API,~events;search;string;api;event>1.2 Error Envelope;1.3 Query Parameters;1.1 Response Envelope
+175,55,##2. OpenAPI Specification,~api;json;openapi;catalog;document
+230,51,##3. Export Formats,~json;planned;application;https;triples>3.2 Format-Specific Rules;3.1 Content Negotiation
+281,50,##4. Bulk Dataset Export,~events;event;planned;2025;date>4.1 Query Parameters;4.2 NDJSON Structure;4.3 Compressed Dumps
+331,209,##5. Change Feed,~event;cursor;snapshot;string;action
+341,23,###5.1 Response Envelope,~cursor;next;page;changes;empty
+364,23,###5.2 Change Entry,~event;string;uri;change;optional
+387,18,###5.3 `changed_fields` by action,~json;changed;fields;action;array
+405,33,###5.4 `snapshot` by action,~event;sel;snapshot;https;action
+438,19,###5.5 Snapshot projection,~snapshot;detail;occurrence;dates;endpoint
+457,14,###5.6 Query parameters,~snapshot;string;none;value;200
+471,9,###5.7 Cursor rules,~cursor;opaque;per;400;4648
+480,8,###5.8 Known deviations tracked,~known;tracked;acceptable;changed;creation
+488,45,###5.9 Usage example,~https;2026;foundation;togather;changes
+533,7,###5.10 Federation sync,~federation;sync;algorithm;consumes;feed
+540,122,##6. Reconciliation Contracts,~type;candidates;match;name;auto>6.4 Minting Rule;6.3 Confidence Thresholds;6.5 Reconciliation Cache Rules;6.6 Endpoint Location;6.1 Request Contract;6.2 Response Contract
+662,10,##7. Version History,~draft;2026;version;2025;api
+672,9,##8. Related Documents,~core;federation;knowledge;profile;graphs
+-->
+
 # SEL API Contract v1.0-DRAFT
 
 **Status:** Proposed for Community Review  
@@ -352,7 +379,7 @@ both appeared in earlier drafts of this contract and were never implemented.
 | `federation_uri` | String (URI) | OPTIONAL | Origin URI for a federated event. Omitted when the event was minted locally. |
 | `license_url` | String (URI) | MUST | Always present. May be an empty string when the event has no recorded licence. |
 | `license_status` | String | MUST | Always present. One of `cc0`, `cc-by`, `proprietary`, `unknown`, or empty. |
-| `source_timestamp` | String (RFC 3339) | MUST | Latest `retrieved_at` across the event's sources. The reference node emits `0001-01-01T00:00:00Z` when the event has no source rows. Treat this zero time as unknown. |
+| `source_timestamp` | String (RFC 3339) | OPTIONAL | Latest `retrieved_at` across the event's sources. Omitted when no source timestamp is available. |
 | `received_timestamp` | String (RFC 3339) | MUST | The **event row's** `created_at`, not the time this change was received. See §5.7. |
 
 Consumers MUST ignore unknown fields per JSON-LD extensibility.
@@ -452,13 +479,11 @@ send `include_snapshot=true` explicitly. This is the single most common cause of
 
 ### 5.8 Known deviations, tracked
 
-Two properties are known to misbehave and are tracked as defects rather than
+One property is known to misbehave and is tracked as a defect rather than
 documented as acceptable:
 
 - `received_timestamp` reports the event row's creation time, so for an `update` it can
   precede `changed_at` substantially. Do not sort a feed by it.
-- `source_timestamp` is emitted as the zero time `0001-01-01T00:00:00Z` when an event has
-  no source rows, because `omitempty` does not suppress a zero `time.Time`.
 
 ### 5.9 Usage example
 

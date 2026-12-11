@@ -14,6 +14,8 @@ type usageResponseWriter struct {
 	statusCode int
 }
 
+func (w *usageResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *usageResponseWriter) WriteHeader(statusCode int) {
 	w.statusCode = statusCode
 	w.ResponseWriter.WriteHeader(statusCode)
