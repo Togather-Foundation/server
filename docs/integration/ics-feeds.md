@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~ics;event;feed;series;source;url;run;events
-lines:607
+lines:611
 nav[20]{s,n,name,about}:
-27,581,#ICS Feed Operations Runbook,~ics;event;feed;series;source
-50,10,##Table of Contents,~checklist;checks;common;config;database
-60,80,##1. Source Config Setup,~ics;default;url;yaml;days>Toronto examples
-77,13,###Example YAML Config,~ics;yaml;america;cc0;com
-90,50,###Config Fields for ICS Sources,~ics;default;days;string;address
-140,31,##2. Syncing to the Database,~scraper;source;yaml;enabled;sources
-171,41,##3. Triggering a Scrape Run,~run;scrape;sources;server;source
-173,15,###Test before committing,~dry;run;source;verbose;bash
-212,50,##4. Diagnostics,~run;latest;admin;api;events>All-source diagnostics;Per-source diagnostics
-240,22,###Key response fields,~run;latest;events;failed;recent
-262,163,##5. Common Warning Types and Remediation,~location;event;boundary;uid;venue
-282,127,###Location Resolution Order,~location;boundary;event;fallback;address
-409,16,###Virtual Signal Keywords,~keywords;meeting;teams;virtual;zoom
-425,64,##6. Recurrence Sanity Checks,~series;event;date;time;start>Check event_series rows
-439,50,###JSON-LD eventSchedule requirements,~series;event;date;time;end
-489,50,##7. Troubleshooting Checklist,~ics;series;url;admin;api
-539,64,##8. community-calendar: Reference & Troubleshooting Aid,~feed;toronto;calendar;community;github>Known discrepancies vs. our manifest;What it provides
-554,30,###When to use it,~toronto;feed;feeds;json;meetup
-590,13,###Cautionary notes,~actions;github;calendar;community;feed
-603,5,##See Also,~scraper;api;discovery;event;ics
+27,585,#ICS Feed Operations Runbook,~ics;event;feed;series;source
+54,10,##Table of Contents,~checklist;checks;common;config;database
+64,80,##1. Source Config Setup,~ics;default;url;yaml;days>Toronto examples
+81,13,###Example YAML Config,~ics;yaml;america;cc0;com
+94,50,###Config Fields for ICS Sources,~ics;default;days;string;address
+144,31,##2. Syncing to the Database,~scraper;source;yaml;enabled;sources
+175,41,##3. Triggering a Scrape Run,~run;scrape;sources;server;source
+177,15,###Test before committing,~dry;run;source;verbose;bash
+216,50,##4. Diagnostics,~run;latest;admin;api;events>All-source diagnostics;Per-source diagnostics
+244,22,###Key response fields,~run;latest;events;failed;recent
+266,163,##5. Common Warning Types and Remediation,~location;event;boundary;uid;venue
+286,127,###Location Resolution Order,~location;boundary;event;fallback;address
+413,16,###Virtual Signal Keywords,~keywords;meeting;teams;virtual;zoom
+429,64,##6. Recurrence Sanity Checks,~series;event;date;time;start>Check event_series rows
+443,50,###JSON-LD eventSchedule requirements,~series;event;date;time;end
+493,50,##7. Troubleshooting Checklist,~ics;series;url;admin;api
+543,64,##8. community-calendar: Reference & Troubleshooting Aid,~feed;toronto;calendar;community;github>Known discrepancies vs. our manifest;What it provides
+558,30,###When to use it,~toronto;feed;feeds;json;meetup
+594,13,###Cautionary notes,~actions;github;calendar;community;feed
+607,5,##See Also,~scraper;api;discovery;event;ics
 -->
 
 # ICS Feed Operations Runbook

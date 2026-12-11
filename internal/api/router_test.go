@@ -7,14 +7,52 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Togather-Foundation/server/internal/api/middleware"
 	"github.com/Togather-Foundation/server/internal/api/problem"
+	"github.com/Togather-Foundation/server/internal/auth"
 	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/geocoding"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 )
+
+func TestRouterAdminScraperEventsStreaming(t *testing.T) {
+	router := newOfflineRouter(t)
+	key, err := auth.DeriveAdminJWTKey([]byte("test-key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := auth.NewJWTManagerFromKey(key, time.Hour, "sel.events")
+	for _, role := range []string{"admin", "viewer", "editor"} {
+		t.Run(role, func(t *testing.T) {
+			token, err := manager.Generate("test", role)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/admin/scraper/events", nil)
+			req.AddCookie(&http.Cookie{Name: middleware.AdminAuthCookieName, Value: token})
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if role != "admin" {
+				if rec.Code != http.StatusForbidden {
+					t.Fatalf("status = %d, want 403", rec.Code)
+				}
+				return
+			}
+			if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/event-stream" || !rec.Flushed || rec.Body.String() != "retry: 5000\n\n" {
+				t.Fatalf("stream response: status=%d headers=%v flushed=%v body=%q", rec.Code, rec.Header(), rec.Flushed, rec.Body.String())
+			}
+			if !strings.Contains(rec.Header().Get("Link"), `rel="service-desc"`) {
+				t.Error("missing service description Link")
+			}
+		})
+	}
+}
 
 // stubForwardGeocoder counts calls and answers with a Toronto address.
 type stubForwardGeocoder struct {

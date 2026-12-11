@@ -99,7 +99,7 @@ type ChangeEntry struct {
 	FederationURI     string          `json:"federation_uri,omitempty"`
 	LicenseURL        string          `json:"license_url"`
 	LicenseStatus     string          `json:"license_status"`
-	SourceTimestamp   time.Time       `json:"source_timestamp,omitempty"`
+	SourceTimestamp   time.Time       `json:"source_timestamp,omitzero"`
 	ReceivedTimestamp time.Time       `json:"received_timestamp"`
 }
 

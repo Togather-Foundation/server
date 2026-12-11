@@ -15,6 +15,7 @@ import (
 
 	"github.com/Togather-Foundation/server/internal/api/handlers"
 	"github.com/Togather-Foundation/server/internal/api/middleware"
+	"github.com/Togather-Foundation/server/internal/api/problem"
 	"github.com/Togather-Foundation/server/internal/audit"
 	"github.com/Togather-Foundation/server/internal/auth"
 	"github.com/Togather-Foundation/server/internal/auth/oauth"
@@ -980,7 +981,13 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	// SSE stream of River job events for the scraper admin page (srv-lahwo).
 	// Uses cookie auth (no CSRF needed — GET, no state mutation, same-origin EventSource).
 	adminEventsSSEHandler := handlers.NewAdminEventsSSEHandler(broker, cfg.Environment, logger.With().Str("component", "sse").Logger())
-	adminScraperEvents := adminCookieAuthNoRedirect(http.HandlerFunc(adminEventsSSEHandler.ServeHTTP))
+	adminScraperEvents := adminCookieAuthNoRedirect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if claims := middleware.AdminClaims(r); claims == nil || claims.Role != "admin" {
+			problem.Write(w, r, http.StatusForbidden, "https://sel.events/problems/forbidden", "Insufficient permissions", nil, cfg.Environment)
+			return
+		}
+		adminEventsSSEHandler.ServeHTTP(w, r)
+	}))
 	mux.Handle("GET /api/v1/admin/scraper/events", adminScraperEvents)
 
 	// Redirect /admin and /admin/ to dashboard

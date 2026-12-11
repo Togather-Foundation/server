@@ -8,6 +8,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOpenAPILinkFlushBeforeWrite(t *testing.T) {
+	h := OpenAPILink("https://example.org")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Link", `</events.ics>; rel="alternate"`)
+		w.(http.Flusher).Flush()
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/events", nil))
+	require.True(t, rec.Flushed)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Len(t, rec.Result().Header.Values("Link"), 2)
+	require.Contains(t, rec.Result().Header.Values("Link")[1], `rel="service-desc"`)
+}
+
+type nonFlushingWriter struct{ http.ResponseWriter }
+
+func TestOpenAPILinkDoesNotInventFlusher(t *testing.T) {
+	h := OpenAPILink("https://example.org")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, ok := w.(http.Flusher)
+		require.False(t, ok)
+	}))
+	h.ServeHTTP(nonFlushingWriter{httptest.NewRecorder()}, httptest.NewRequest(http.MethodGet, "/api/v1/events", nil))
+}
+
 func TestOpenAPILinkSetsHeaderOnAPIResponses(t *testing.T) {
 	h := OpenAPILink("http://sel.example.com")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

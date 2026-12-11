@@ -61,7 +61,11 @@ func Tracing(next http.Handler) http.Handler {
 		}
 
 		// Process request
-		next.ServeHTTP(ww, r.WithContext(ctx))
+		if _, ok := w.(http.Flusher); ok {
+			next.ServeHTTP(&flushingTracingResponseWriter{tracingResponseWriter: ww}, r.WithContext(ctx))
+		} else {
+			next.ServeHTTP(ww, r.WithContext(ctx))
+		}
 
 		// Record response status code
 		span.SetAttributes(semconv.HTTPStatusCode(ww.statusCode))
@@ -79,6 +83,14 @@ func Tracing(next http.Handler) http.Handler {
 type tracingResponseWriter struct {
 	http.ResponseWriter
 	statusCode int
+}
+
+func (w *tracingResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+type flushingTracingResponseWriter struct{ *tracingResponseWriter }
+
+func (w *flushingTracingResponseWriter) Flush() {
+	w.ResponseWriter.(http.Flusher).Flush()
 }
 
 func (w *tracingResponseWriter) WriteHeader(statusCode int) {

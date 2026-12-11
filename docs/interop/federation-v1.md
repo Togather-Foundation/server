@@ -1,3 +1,29 @@
+<!-- AGENT:NAV
+purpose:~federation;event;sync;node;api;events;uri;key
+lines:642
+nav[20]{s,n,name,about}:
+27,616,#Federation Architecture - Phase 8 Implementation,~federation;event;sync;node;api
+35,4,##Overview,~nodes;sel;backend;changes;data
+39,78,##Change Feed Architecture,~event;snapshot;change;cursor;sequence>Action Filtering;Cursor Format Separation;Sequence-Based Cursors;Snapshot Inclusion
+70,32,###Tombstone Integration,~tombstone;event;https;sel;delete
+117,150,##Federation Sync Protocol,~federation;node;sync;uri;api
+121,19,###URI Preservation,~node;events;federation;nodea;org
+140,9,###Origin Tracking,~node;origin;tracking;across;attribution
+149,19,###Idempotency by URI,~uri;federation;synthetic;name;classification
+168,58,###Authentication,~federation;node;key;api;sync
+226,30,###JSON-LD Validation,~json;validation;error;field;400
+256,11,###Trust-Based Conflict Resolution,~trust;desc;level;sources;confidence
+267,44,##Implementation Patterns,~federation;internal;repository;cursor;domain
+311,167,##API Endpoints,~event;public;delete;api;events
+313,108,###Change Feed,~event;public;delete;license;timestamp
+421,57,###Federation Sync,~event;federation;json;org;sync
+478,28,##Testing Strategy,~tests;test;integration;federation;auth
+506,47,##Key Design Decisions,~federation;node;sequence;events;local
+553,62,##Future Enhancements,~sync;federation;https;per;toronto>Partial Sync;Webhook Delivery;Conflict UI;Sync Metrics;Well-Known Discovery
+615,7,##Related Documentation,~architecture;contributors;core;database;design
+622,21,##Implementation Status,~change;federation;feed;status;tests
+-->
+
 # Federation Architecture - Phase 8 Implementation
 
 **Version:** 1.0  
@@ -386,7 +412,7 @@ The authoritative field table is
 - `snapshot` (object, optional): JSON-LD projection, or tombstone payload on delete — only when requested
 - `license_url` (string): License URL (typically CC0), possibly empty
 - `license_status` (string): `cc0` for events eligible for this feed
-- `source_timestamp` (timestamp): Latest `retrieved_at` across the event's sources; `0001-01-01T00:00:00Z` means unknown
+- `source_timestamp` (timestamp, optional): Latest `retrieved_at` across the event's sources; omitted when unavailable
 - `received_timestamp` (timestamp): The event row's `created_at`, not the time this change was received
 - `federation_uri` (string, optional): Origin URI, omitted for locally minted events
 

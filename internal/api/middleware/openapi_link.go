@@ -24,9 +24,25 @@ func OpenAPILink(baseURL string) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			next.ServeHTTP(&linkHeaderWriter{ResponseWriter: w, specURL: specURL}, r)
+			wrapped := &linkHeaderWriter{ResponseWriter: w, specURL: specURL}
+			if _, ok := w.(http.Flusher); ok {
+				next.ServeHTTP(&flushingLinkHeaderWriter{linkHeaderWriter: wrapped}, r)
+				return
+			}
+			next.ServeHTTP(wrapped, r)
 		})
 	}
+}
+
+func (w *linkHeaderWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+type flushingLinkHeaderWriter struct{ *linkHeaderWriter }
+
+func (w *flushingLinkHeaderWriter) Flush() {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	w.ResponseWriter.(http.Flusher).Flush()
 }
 
 // linkHeaderWriter adds the service-desc Link header just before the response

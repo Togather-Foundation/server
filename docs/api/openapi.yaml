@@ -4019,7 +4019,7 @@ paths:
         Server-Sent Events stream of River job lifecycle events for scraper jobs.
         Clients receive events when scrape_source jobs complete, fail, or are cancelled.
         Maintains a keepalive comment every 15 seconds to prevent proxy timeouts.
-        Protected by admin cookie auth (same-origin EventSource sends cookies automatically).
+        Requires an admin-role cookie (same-origin EventSource sends cookies automatically).
       tags: [Admin]
       x-internal: true
       security:
@@ -4040,6 +4040,8 @@ paths:
                   A `retry: 5000` directive is sent on connection.
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           description: Streaming not supported
 
@@ -7080,7 +7082,6 @@ components:
         - sequence_number
         - license_url
         - license_status
-        - source_timestamp
         - received_timestamp
       properties:
         id:
@@ -7132,7 +7133,7 @@ components:
         source_timestamp:
           type: string
           format: date-time
-          description: Latest source retrieval timestamp, or the zero time when unknown.
+          description: Latest source retrieval timestamp; omitted when unknown.
         received_timestamp:
           type: string
           format: date-time
