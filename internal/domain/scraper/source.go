@@ -14,14 +14,16 @@ var ErrNotFound = errors.New("scraper source not found")
 // Source is the domain type for a scraper source configuration stored in the DB.
 // It mirrors the scraper_sources table and maps to/from SourceConfig YAML files.
 type Source struct {
-	ID         int64
-	Name       string
-	URL        string
-	URLs       []string
-	Tier       int
-	Schedule   string
-	TrustLevel int
-	License    string
+	ID              int64
+	Name            string
+	URL             string
+	URLs            []string
+	Tier            int
+	Schedule        string
+	TrustLevel      int
+	License         string
+	AttributionText string
+	AttributionURL  string
 	// Domain is the default event_domain for events scraped from this source. Valid values: arts, music, culture, sports, community, education, general. Empty means no override; events fall back to schema.org @type-to-domain mapping (defaulting to 'arts').
 	Domain                        string
 	TLSFingerprint                string
@@ -79,6 +81,8 @@ type UpsertParams struct {
 	Schedule                      string
 	TrustLevel                    int
 	License                       string
+	AttributionText               string
+	AttributionURL                string
 	Domain                        string
 	TLSFingerprint                string
 	Enabled                       bool

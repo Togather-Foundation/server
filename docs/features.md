@@ -190,7 +190,7 @@ Operator tools for managing the node.
 - **SHACL validation** — validate event/place/org shapes against `shapes/*.ttl` definitions
 - **Linked Data contexts** — publish reusable JSON-LD contexts at `contexts/`
 - **Content negotiation** — serve `application/ld+json` or `application/json` based on `Accept` header
-- **CC0 licensing** — default open-data license applied to all exported records per SEL spec
+- **Open-data licensing** — CC0 by default, with contributor attribution for compatible licensed event data
 
 ---
 

@@ -92,13 +92,33 @@ Populated properties, each omitted when empty:
 | `eventSchedule` | Series events only; carries the recurrence window. |
 | `location` | Embedded Place or VirtualLocation, when resolvable. |
 | `sel:synthetic` | Present only on synthetic events. |
+| `license` | Canonical URL when one known licence applies to every contribution. |
+| `sel:licenseStatus` | `cc0`, `attribution_required` or `mixed` for supported terms. |
+| `sel:attributions` | Per-contribution licence, credit and optional credit and source links. |
 
 **Not present in a list item:** `subEvent`, `organizer`, `offers`, `sameAs`,
-`license`, occurrence-level `doorTime`. A consumer that needs any of those must fetch
+occurrence-level `doorTime`. A consumer that needs any of those must fetch
 `GET /api/v1/events/{ulid}`.
 
 **Dates in a list are rendered in the node's local offset** (`...-05:00`), not UTC.
 This differs from the change feed; see [§5.5](#55-snapshot-projection).
+
+The same licence fields appear in individual event responses. A mixed event has
+no top-level `license`. Read its `sel:attributions` and retain every applicable
+notice, including `sel:attributionText` and links, when reusing contributions.
+Each entry identifies its licence through `sel:licenseId` and `license`. The
+public HTML views at `/events` and `/events/{ulid}` render the recorded credits
+and available links alongside the events. When optional provenance is requested,
+each feed's terms come from its recorded event contributions where available.
+Older CC0 records without contribution snapshots may carry a matching CC0
+registry declaration in their optional provenance. When a legacy record has
+conflicting licence data, the response omits the unsupported licence URL.
+
+The response properties `sel:licenseStatus` and `sel:attributions` describe
+the published record. Submit `license`, `attributionText`, and
+`attributionURL` at the event or source level when ingesting a contribution.
+Submissions with a response status other than `cc0`, or a nonempty
+projected contribution array, return a validation error.
 
 **Pagination Defaults:**
 - Default `limit`: 50
@@ -351,7 +371,7 @@ both appeared in earlier drafts of this contract and were never implemented.
 | `snapshot` | Object | OPTIONAL | See §5.4 and §5.5. Only present when requested **and** available. |
 | `federation_uri` | String (URI) | OPTIONAL | Origin URI for a federated event. Omitted when the event was minted locally. |
 | `license_url` | String (URI) | MUST | Always present. May be an empty string when the event has no recorded licence. |
-| `license_status` | String | MUST | Always present. One of `cc0`, `cc-by`, `proprietary`, `unknown`, or empty. |
+| `license_status` | String | MUST | Always present. The reference federation feed publishes only `cc0` events. |
 | `source_timestamp` | String (RFC 3339) | MUST | Latest `retrieved_at` across the event's sources. The reference node emits `0001-01-01T00:00:00Z` when the event has no source rows. Treat this zero time as unknown. |
 | `received_timestamp` | String (RFC 3339) | MUST | The **event row's** `created_at`, not the time this change was received. See §5.7. |
 

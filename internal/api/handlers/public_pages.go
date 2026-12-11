@@ -351,6 +351,7 @@ func buildEventPayload(event *events.Event, baseURL string, loc *time.Location) 
 	ev.Description = event.Description
 	ev.URL = event.PublicURL
 	ev.Synthetic = event.Synthetic
+	ev.EventLicensing = schema.EventLicensingFromEvent(event)
 
 	// Extract startDate from first occurrence if available.
 	// All-day occurrences render date-only and carry the allDay marker, mirroring

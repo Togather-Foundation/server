@@ -62,10 +62,12 @@ func TestICSExtractor_BasicEvent(t *testing.T) {
 
 	extractor := NewICSExtractor(http.DefaultClient, 0, false, zerolog.Nop())
 	cfg := SourceConfig{
-		Name:       "test-ics",
-		URL:        srv.URL,
-		TrustLevel: 5,
-		License:    "CC0-1.0",
+		Name:            "test-ics",
+		URL:             srv.URL,
+		TrustLevel:      5,
+		License:         "CC-BY-4.0",
+		AttributionText: "Calendar supplied by Toronto Public Library.",
+		AttributionURL:  "https://example.org/calendar/credits",
 	}
 	icsCfg := config.ICSConfig{
 		HorizonDays:    90,
@@ -82,6 +84,12 @@ func TestICSExtractor_BasicEvent(t *testing.T) {
 	}
 
 	evt := results[0]
+	if evt.License != cfg.License || evt.AttributionText != cfg.AttributionText || evt.AttributionURL != cfg.AttributionURL {
+		t.Errorf("event lost configured attribution: licence=%q credit=%q URL=%q", evt.License, evt.AttributionText, evt.AttributionURL)
+	}
+	if evt.Source == nil || evt.Source.License != cfg.License || evt.Source.AttributionText != cfg.AttributionText || evt.Source.AttributionURL != cfg.AttributionURL {
+		t.Errorf("source lost configured attribution: %+v", evt.Source)
+	}
 	if evt.Name != "Community Meetup" {
 		t.Errorf("name = %q, want %q", evt.Name, "Community Meetup")
 	}

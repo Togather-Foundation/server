@@ -105,11 +105,12 @@ Events split into two tables:
 ### 5. License Clarity
 
 Every event tracks its license:
-- `license_url`: License URI (default: CC0)
-- `license_status`: Enum ('cc0', 'cc-by', 'proprietary', 'unknown')
+- `license_url`: Canonical license URI for a uniform license (default: CC0)
+- `license_status`: `cc0`, `attribution_required`, or `mixed`. Historical classifications `cc-by`, `proprietary`, and `unknown` can also exist.
+- `license_attributions`: JSONB snapshot of contributor terms, credit and links. Merging an event adds its obligations to the canonical event.
 - `takedown_requested`: Boolean flag for DMCA/takedown requests
 
-**SEL Requirement**: Only CC0-licensed descriptions can be shared via federation. Proprietary content is retained locally with provenance but not exported.
+Federation v1 filters to CC0 events. Public listings and the Events API carry contributor terms for supported attribution licenses.
 
 ---
 

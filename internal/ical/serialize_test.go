@@ -2,6 +2,7 @@ package ical
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"os"
 	"strings"
@@ -703,5 +704,122 @@ func TestExportFixturesRRule(t *testing.T) {
 
 	if !bytes.Equal(resultData, expectedData) {
 		t.Errorf("fixture mismatch\ngot:\n%s\nexpected:\n%s", resultData, expectedData)
+	}
+}
+
+func TestSerializeAttributionInOccurrenceAndRecurrenceDescriptions(t *testing.T) {
+	const cityCredit = "Contains information licensed under the Open Government Licence – Toronto."
+	const cityLicence = "https://open.toronto.ca/open-data-licence/"
+	const artistSite = "https://example.org/artists"
+	const artistLicence = "https://creativecommons.org/licenses/by/4.0/"
+	event := events.Event{
+		ULID:        "01HYX7QVATM8PZK6J7X7PZK6J7",
+		Name:        "Weekly garden showcase",
+		Description: "Local gardeners meet weekly.",
+		Occurrences: []events.Occurrence{
+			{ID: "first", StartTime: time.Date(2026, 4, 1, 19, 0, 0, 0, time.UTC)},
+			{ID: "second", StartTime: time.Date(2026, 4, 8, 19, 0, 0, 0, time.UTC)},
+		},
+		Recurrence:    &events.RecurrenceRule{RRule: "FREQ=WEEKLY"},
+		LicenseStatus: "mixed",
+		Attributions: []events.LicenseAttribution{
+			{License: "CC0-1.0", LicenseURL: "https://creativecommons.org/publicdomain/zero/1.0/"},
+			{License: "OGL-Toronto", AttributionText: cityCredit, LicenseURL: cityLicence},
+			{License: "CC-BY-4.0", AttributionText: "Gardeners' Association", AttributionURL: artistSite, LicenseURL: artistLicence},
+		},
+	}
+
+	for _, tt := range []struct {
+		name         string
+		includeRRule bool
+		count        int
+	}{
+		{"expanded occurrences", false, 2},
+		{"recurrence rule", true, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := SerializeEvents([]events.Event{event}, SerializeOptions{IncludeRRule: tt.includeRRule})
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := Parse(result.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(parsed.Events) != tt.count {
+				t.Fatalf("exported %d VEVENTs, want %d", len(parsed.Events), tt.count)
+			}
+			for _, item := range parsed.Events {
+				for _, want := range []string{event.Description, cityCredit, cityLicence, "Gardeners' Association", artistSite, artistLicence} {
+					if !strings.Contains(item.Description, want) {
+						t.Errorf("missing %q from calendar description %q", want, item.Description)
+					}
+				}
+				if strings.Contains(item.Description, "publicdomain/zero") {
+					t.Errorf("mixed calendar description implies CC0: %q", item.Description)
+				}
+			}
+		})
+	}
+}
+
+func TestSerializeWithholdsUnresolvedLicenceTerms(t *testing.T) {
+	event := events.Event{
+		ULID:          "01HYX7QVATM8PZK6J7X7PZK6J7",
+		Name:          "Calendar event with unresolved terms",
+		LicenseStatus: "mixed",
+		Attributions: []events.LicenseAttribution{
+			{License: events.LicenseCC0, LicenseURL: "https://creativecommons.org/publicdomain/zero/1.0/"},
+			{License: "unknown"},
+		},
+		Occurrences: []events.Occurrence{
+			{StartTime: time.Date(2026, 4, 1, 19, 0, 0, 0, time.UTC)},
+		},
+	}
+	result, err := SerializeEvents([]events.Event{event}, SerializeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(result.Data, []byte("BEGIN:VEVENT")) {
+		t.Fatalf("calendar unexpectedly exports unresolved terms: %s", result.Data)
+	}
+	if _, err := SerializeSingleEvent(event, SerializeOptions{}); !errors.Is(err, ErrUnavailableLicense) {
+		t.Fatalf("single event error = %v, want %v", err, ErrUnavailableLicense)
+	}
+}
+
+func TestSerializeRejectsConflictingLegacyLicencesAndOmitsUnsafeLinks(t *testing.T) {
+	evt := events.Event{
+		ULID:          "01HYX7QVATM8PZK6J7X7PZK6J7",
+		Name:          "Garden concert",
+		LicenseStatus: "cc0",
+		LicenseURL:    "https://creativecommons.org/licenses/by/4.0/",
+		Occurrences: []events.Occurrence{
+			{StartTime: time.Date(2026, 4, 1, 19, 0, 0, 0, time.UTC)},
+		},
+	}
+	if _, err := SerializeSingleEvent(evt, SerializeOptions{}); !errors.Is(err, ErrUnavailableLicense) {
+		t.Fatalf("single event error = %v, want %v", err, ErrUnavailableLicense)
+	}
+	evt.LicenseStatus = "attribution_required"
+	evt.Attributions = []events.LicenseAttribution{{
+		License:         events.LicenseCCBY,
+		LicenseURL:      evt.LicenseURL,
+		AttributionText: "Community Gardens",
+		AttributionURL:  "javascript:alert(1)",
+		SourceURL:       "https://username:password@calendar.example/",
+	}}
+	result, err := SerializeSingleEvent(evt, SerializeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := Parse(result.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	description := parsed.Events[0].Description
+	if !strings.Contains(description, evt.LicenseURL) || !strings.Contains(description, "Community Gardens") ||
+		strings.Contains(description, "javascript:") || strings.Contains(description, "username") {
+		t.Fatalf("unexpected export description %q", description)
 	}
 }

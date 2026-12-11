@@ -96,6 +96,8 @@ func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, e
 		Schedule:                      cfg.Schedule,
 		TrustLevel:                    cfg.TrustLevel,
 		License:                       cfg.License,
+		AttributionText:               cfg.AttributionText,
+		AttributionURL:                cfg.AttributionURL,
 		Domain:                        cfg.Domain,
 		TLSFingerprint:                cfg.TLSFingerprint,
 		Enabled:                       cfg.Enabled,

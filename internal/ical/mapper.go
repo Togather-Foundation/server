@@ -57,10 +57,12 @@ const DefaultDiscreteHorizonDays = 120
 
 // MapperOptions controls how parsed ICS events are converted to EventInputs.
 type MapperOptions struct {
-	SourceURL         string             // Feed URL for provenance (→ Source.URL)
-	SourceName        string             // Source config name (→ Source.Name)
-	TrustLevel        int                // Assigned trust level
-	License           string             // Default "CC0-1.0"
+	SourceURL         string // Feed URL for provenance (→ Source.URL)
+	SourceName        string // Source config name (→ Source.Name)
+	TrustLevel        int    // Assigned trust level
+	License           string // Default "CC0-1.0"
+	AttributionText   string
+	AttributionURL    string
 	Timezone          string             // Fallback TZ for floating times (IANA name)
 	CountryCode       string             // Default country code for address decomposition (default: "CA")
 	DefaultLocation   *events.PlaceInput // Fallback location when VEVENT LOCATION is empty
@@ -336,10 +338,12 @@ func mapSingleEvent(ev ParsedEvent, startTime, endTime time.Time, fallbackLoc *t
 
 	// Source provenance.
 	source := &events.SourceInput{
-		URL:     opts.SourceURL,
-		EventID: ev.UID,
-		Name:    opts.SourceName,
-		License: opts.License,
+		URL:             opts.SourceURL,
+		EventID:         ev.UID,
+		Name:            opts.SourceName,
+		License:         opts.License,
+		AttributionText: opts.AttributionText,
+		AttributionURL:  opts.AttributionURL,
 	}
 
 	return &events.EventInput{
@@ -354,6 +358,8 @@ func mapSingleEvent(ev ParsedEvent, startTime, endTime time.Time, fallbackLoc *t
 		Organizer:              organizer,
 		Keywords:               keywords,
 		License:                opts.License,
+		AttributionText:        opts.AttributionText,
+		AttributionURL:         opts.AttributionURL,
 		SuppressReviewWarnings: opts.SuppressReviewWarnings,
 		Source:                 source,
 	}, warnings

@@ -67,13 +67,19 @@ var (
 )
 
 func eventFields() map[string]outputSchema {
+	attribution := objectSchema(map[string]outputSchema{
+		"sel:licenseId": textValue, "license": textValue,
+		"sel:attributionText": textValue, "sel:attributionURL": textValue, "sel:sourceUrl": textValue,
+	}, "sel:licenseId")
 	return map[string]outputSchema{
 		"@type": stringValue("Event"),
 		"@id":   textValue, "name": textValue, "url": textValue,
 		"startDate": textValue, "endDate": textValue, "allDay": boolValue,
 		"sel:synthetic": boolValue,
-		"location":      {"oneOf": []outputSchema{textValue, objectSchema(placeFields(), "@type", "name"), virtualLocation}},
-		"organizer":     {"oneOf": []outputSchema{textValue, embeddedOrganization}},
+		"license":       textValue, "sel:licenseStatus": textValue,
+		"sel:attributions": arraySchema(attribution),
+		"location":         {"oneOf": []outputSchema{textValue, objectSchema(placeFields(), "@type", "name"), virtualLocation}},
+		"organizer":        {"oneOf": []outputSchema{textValue, embeddedOrganization}},
 	}
 }
 
@@ -118,7 +124,6 @@ func eventsOutput() outputSchema {
 	detail["@context"] = contextValue
 	detail["timeZone"] = textValue
 	detail["description"] = textValue
-	detail["license"] = textValue
 	detail["sameAs"] = textValue
 
 	item := eventFields()
@@ -136,7 +141,7 @@ func eventsOutput() outputSchema {
 	}, "items", "next_cursor", "@context")
 
 	return objectVariants(
-		objectSchema(detail, "@type", "@context", "@id", "name", "license"),
+		objectSchema(detail, "@type", "@context", "@id", "name"),
 		itemMode, documentMode, tombstoneSchema("Event"),
 	)
 }

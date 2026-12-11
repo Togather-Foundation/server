@@ -274,6 +274,9 @@ paths:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/EventListResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventListResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '429':
@@ -390,6 +393,9 @@ paths:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/Event'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
         '404':
           $ref: '#/components/responses/NotFound'
         '410':
@@ -496,6 +502,11 @@ paths:
         The feed contains only publicly visible events (`published`, `postponed`,
         `rescheduled`, `sold_out`, `cancelled`, `completed`). `draft`,
         `pending_review` and `deleted` events are excluded.
+
+        Each calendar entry carries any required contributor notices and their
+        links in its human-readable `DESCRIPTION`. Events with unknown terms or
+        missing required notices are omitted, so a page may be empty and
+        still include a next-page link.
       tags: [Events]
       security: []
       parameters:
@@ -555,6 +566,10 @@ paths:
       description: |
         Retrieve a single event by its ULID as an iCalendar (ICS) download.
         Useful for importing a specific event into calendar applications.
+
+        The calendar entry carries any required contributor notices and their
+        links in its human-readable `DESCRIPTION`. Events with unknown terms or
+        missing required notices return `404 Not Found` for this representation.
 
         Only publicly visible events are served. `draft` and `pending_review`
         events return `404 Not Found`. Deleted events that were publicly visible
@@ -1617,6 +1632,12 @@ paths:
       description: |
         Ordered stream of changes for federation sync. Changes include an action
         and can carry a snapshot when requested.
+
+        Federation v1 carries only events and snapshots whose license status is
+        CC0 and which carry no contributor notices. Attribution-licensed, mixed,
+        and unknown-license data are omitted before pagination. A license change can withdraw an event from the feed
+        without emitting a delete row. Partners holding a copy must check the
+        current public event's license before continuing to expose it.
 
         This is the unconditional public feed. `draft` and `pending_review`
         changes are omitted entirely. A delete row is exposed only if
@@ -3273,6 +3294,87 @@ paths:
               schema:
                 type: string
 
+  /events:
+    get:
+      operationId: browsePublicEvents
+      summary: Browse public events
+      description: |
+        Human-readable event listings with required attribution and licence links.
+        The filters, public visibility rules and pagination match GET /api/v1/events.
+        Request `Accept: application/ld+json` or `Accept: application/json` for a machine-readable response.
+      tags: [Events]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/city'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/venueId'
+        - $ref: '#/components/parameters/organizerId'
+        - $ref: '#/components/parameters/lifecycleState'
+        - $ref: '#/components/parameters/eventDomain'
+        - $ref: '#/components/parameters/query'
+        - $ref: '#/components/parameters/keywords'
+        - $ref: '#/components/parameters/eventNearLat'
+        - $ref: '#/components/parameters/eventNearLon'
+        - $ref: '#/components/parameters/eventRadius'
+        - $ref: '#/components/parameters/after'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/context'
+      responses:
+        '200':
+          description: Paginated public events
+          content:
+            text/html:
+              schema:
+                type: string
+            application/ld+json:
+              schema:
+                $ref: '#/components/schemas/EventListResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/EventSearchTimeout'
+
+  /events/{id}:
+    get:
+      operationId: dereferencePublicEvent
+      summary: Get a canonical public event page
+      description: |
+        Resolve a canonical event URL. HTML shows required attribution and links.
+        Requests for `application/json` receive `application/ld+json`.
+        JSON-LD and Turtle include the contribution notices as structured data.
+      tags: [Events]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/eventId'
+      responses:
+        '200':
+          description: Public event
+          content:
+            text/html:
+              schema:
+                type: string
+            application/ld+json:
+              schema:
+                $ref: '#/components/schemas/Event'
+            text/turtle:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          description: Previously public event has been deleted.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /index.md:
     get:
       operationId: getNodeHomepageMarkdown
@@ -4238,6 +4340,10 @@ paths:
         original URI as the canonical `@id`. Requires an API key. Supports
         idempotent retries via `Idempotency-Key`.
 
+        Federation v1 accepts a flat CC0 Event with the Schema.org or SEL v0.1
+        context. A missing license retains the CC0 default. Explicit non-CC0
+        terms, custom context aliases, or contributor notices return `400`.
+
         The optional `sel:synthetic` field must be a Boolean; absence means
         false. Null and other types return `400`. The marker is retained on
         import and emitted only when true. An existing canonical URI cannot
@@ -4276,6 +4382,12 @@ paths:
               type: object
               description: JSON-LD Event payload (`@context`, `@type`, `@id`, `name`, `startDate`, ...).
               properties:
+                license:
+                  type: string
+                  description: CC0 license identifier or canonical URL. Defaults to CC0 when omitted.
+                'sel:licenseStatus':
+                  type: string
+                  const: cc0
                 'sel:synthetic':
                   type: boolean
                   default: false
@@ -4284,6 +4396,12 @@ paths:
             schema:
               type: object
               properties:
+                license:
+                  type: string
+                  description: CC0 license identifier or canonical URL. Defaults to CC0 when omitted.
+                'sel:licenseStatus':
+                  type: string
+                  const: cc0
                 'sel:synthetic':
                   type: boolean
                   default: false
@@ -6244,6 +6362,18 @@ components:
         license:
           type: string
           format: uri
+          description: Canonical URL when one supported licence applies to every recorded contribution and agrees with the licence status.
+        'sel:licenseStatus':
+          type: string
+          readOnly: true
+          description: Event-level licence classification. Mixed events require reading each contribution's terms. Older records may carry a legacy classification without a verified licence URL.
+          example: attribution_required
+        'sel:attributions':
+          type: array
+          readOnly: true
+          description: Terms and credit recorded for individual contributions. Preserve every applicable notice when reusing event data.
+          items:
+            $ref: '#/components/schemas/EventAttribution'
         eventSchedule:
           $ref: '#/components/schemas/Schedule'
           description: |
@@ -6263,6 +6393,30 @@ components:
             mixed-zone occurrence whose stored per-occurrence zone differs from the
             node zone. The top-level event startDate/endDate/doorTime and the list
             envelope `timeZone` instead use the node's civil timezone.
+
+    EventAttribution:
+      type: object
+      description: Licence and attribution notice for one contribution to an event.
+      required: ['sel:licenseId']
+      properties:
+        'sel:licenseId':
+          type: string
+          enum: [CC0-1.0, CC-BY-4.0, OGL-Toronto, unknown]
+        license:
+          type: string
+          format: uri
+          description: Canonical URL of the licence for this contribution. Omitted when the terms are unknown.
+        'sel:attributionText':
+          type: string
+          description: Credit and any supplied notices to display when sharing the contribution.
+        'sel:attributionURL':
+          type: string
+          format: uri
+          description: Link associated with the credit.
+        'sel:sourceUrl':
+          type: string
+          format: uri
+          description: Provenance feed URL, when known.
 
     Schedule:
       type: object
@@ -6315,7 +6469,12 @@ components:
 
     EventInput:
       type: object
-      description: Input schema for creating or updating an event. Minimal required fields with optional Schema.org properties
+      description: |
+        Input schema for creating or updating an event with supported Schema.org
+        properties. Submit the event and source licence declarations and credit
+        when applicable. The projected `sel:licenseStatus` and `sel:attributions`
+        fields are read-only. Ingest rejects nonempty projected contributions
+        and mixed or unresolved projected licence statuses.
       required: [name, startDate]
       properties:
         'sel:synthetic':
@@ -6385,6 +6544,22 @@ components:
           type: boolean
         offers:
           $ref: '#/components/schemas/OfferInput'
+        license:
+          type: string
+          description: |
+            Supported licences are CC0-1.0, CC-BY-4.0 and OGL-Toronto. Canonical
+            licence URLs are also accepted. When the event and source omit
+            licence declarations and no registered source policy requires
+            attribution, the default is CC0-1.0. Registered feed or API-key source
+            terms can apply to the source contribution independently of the
+            event declaration. Unsupported terms fail validation.
+        attributionText:
+          type: string
+          description: Credit and relevant notices supplied by the licensor. Required for CC-BY-4.0. OGL-Toronto uses the official default statement when omitted.
+        attributionURL:
+          type: string
+          format: uri
+          description: Optional absolute HTTP or HTTPS credit link without embedded credentials.
         source:
           $ref: '#/components/schemas/SourceInput'
         yearWasInferred:
@@ -6672,6 +6847,32 @@ components:
             and fragments are removed during validation; identity comparisons
             ignore trailing slashes. Different paths on one host identify
             separate feeds. A source name is a label and does not change this key.
+        license:
+          type: string
+          description: |
+            Supported licences are CC0-1.0, CC-BY-4.0 and OGL-Toronto. Canonical
+            licence URLs are also accepted. A registered non-CC0 policy for
+            this feed, or for the API key's associated source when the request
+            omits the feed URL, supplies the source licence and any registered
+            attribution. Conflicting explicit source terms fail validation.
+            Otherwise an omitted source licence inherits the event licence,
+            defaulting to CC0-1.0 when both are absent. Unsupported terms
+            fail validation.
+        attributionText:
+          type: string
+          description: |
+            Credit and relevant notices supplied by the licensor. Required for
+            CC-BY-4.0. When the source and event licences match, the source can
+            inherit the event credit. Registered source credit takes precedence
+            and conflicting explicit credit fails validation. OGL-Toronto uses
+            the official default statement when no credit is supplied.
+        attributionURL:
+          type: string
+          format: uri
+          description: |
+            Optional absolute HTTP or HTTPS credit link without embedded
+            credentials. A conflicting explicit link fails validation when
+            the registered source policy supplies a link.
         eventId:
           type: string
           description: External system's event ID, scoped to the feed URL rather than a source registry row.
@@ -6711,6 +6912,21 @@ components:
         'sel:synthetic':
           type: boolean
           description: True for explicitly marked synthetic fixture events. Omitted when false; consumers can exclude items where this field is true. This is a fixture marker, not a verification or trust rating.
+        license:
+          type: string
+          format: uri
+          description: Canonical URL when one supported licence applies to every recorded contribution and agrees with the licence status.
+        'sel:licenseStatus':
+          type: string
+          readOnly: true
+          description: Event-level licence classification. Mixed events require reading each contribution's terms. Older records may carry a legacy classification without a verified licence URL.
+          example: attribution_required
+        'sel:attributions':
+          type: array
+          readOnly: true
+          description: Terms and credit recorded for individual contributions. Preserve every applicable notice when reusing event data.
+          items:
+            $ref: '#/components/schemas/EventAttribution'
         keywords:
           type: array
           items:
@@ -6912,7 +7128,7 @@ components:
           description: Event license URL. May be empty.
         license_status:
           type: string
-          description: Event license status. May be empty.
+          description: Federation sharing eligibility for this event. Federation v1 emits only `cc0`.
         source_timestamp:
           type: string
           format: date-time

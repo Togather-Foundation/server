@@ -861,8 +861,11 @@ trap_exit() {
     
     if [[ $exit_code -ne 0 ]]; then
         log "ERROR" "Deployment failed with exit code: $exit_code"
+        if [[ -n "${TORONTO_TRANSITION_PHASE:-}" ]]; then
+            log "ERROR" "Licence transition interrupted (${TORONTO_TRANSITION_PHASE}). Follow the migration 000066 recovery procedure before starting the outgoing slot."
+        fi
     fi
-    
+
     # Release lock
     release_lock
     
@@ -2711,7 +2714,7 @@ main_rollback() {
 # Check incoming checkout configs with the existing image, before building its
 # replacement. Unsupported old images fail explicitly rather than skipping policy.
 preflight_sources() {
-    local env="$1" container image env_file database_url
+    local env="$1" sources_dir="${2:-${PROJECT_ROOT}/configs/sources}" container image env_file database_url
     container="togather-server-$(get_active_slot)"
     env_file=$(discover_env_file "$env")
     if [[ -z "$env_file" ]]; then
@@ -2733,7 +2736,7 @@ preflight_sources() {
     log "INFO" "Checking incoming source policies before image build"
     if ! DATABASE_URL="$database_url" docker run --rm --network "container:${container}" --env-file "$env_file" \
         --env DATABASE_URL \
-        --mount "type=bind,src=${PROJECT_ROOT}/configs/sources,dst=/app/configs/sources,readonly" \
+        --mount "type=bind,src=${sources_dir},dst=/app/configs/sources,readonly" \
         "$image" source preflight --sources /app/configs/sources --json; then
         log "ERROR" "Source policy preflight failed; resolve reported policy/ownership conflicts before deployment"
         log "ERROR" "The existing image must support 'source preflight'; older images require the documented first-rollout procedure"
@@ -2741,10 +2744,46 @@ preflight_sources() {
     fi
 }
 
+# Migration 000066 repairs this exact feed's previous CC0 declaration. Give
+# the outgoing CLI the pre-migration policy for that one feed and keep every
+# other incoming config and validation check intact.
+preflight_toronto_license_transition() (
+    local env="$1" overlay config
+    local feed='https://www.toronto.ca/explore-enjoy/festivals-events/festivals-events-calendar/'
+    local credit='Contains information licensed under the Open Government Licence – Toronto.'
+    local catalogue='https://open.toronto.ca/dataset/festivals-events/'
+    overlay=$(mktemp -d) || return 1
+    trap 'rm -rf -- "$overlay"' EXIT
+    cp -a "${PROJECT_ROOT}/configs/sources/." "$overlay/" || return 1
+    config="$overlay/city-of-toronto-events.yaml"
+    if [[ ! -f "$config" || -L "$config" ]] || ! awk -v feed="$feed" -v credit="$credit" -v catalogue="$catalogue" '
+        /^name:/ { if ($0 != "name: city-of-toronto-events") exit 1; names++ }
+        /^url:/ { if ($0 != "url: \"" feed "\"") exit 1; urls++ }
+        /^license:/ {
+            if ($0 != "license: \"OGL-Toronto\"") exit 1
+            licenses++
+            print "license: \"CC0-1.0\""
+            next
+        }
+        /^attribution_text:/ { if ($0 != "attribution_text: \"" credit "\"") exit 1; credits++; next }
+        /^attribution_url:/ { if ($0 != "attribution_url: \"" catalogue "\"") exit 1; links++; next }
+        { print }
+        END { if (names != 1 || urls != 1 || licenses != 1 || credits != 1 || links != 1) exit 1 }
+    ' "$config" > "$overlay/toronto-transition.tmp"; then
+        log "ERROR" "Toronto source configuration does not match the audited migration 000066 licence transition"
+        return 1
+    fi
+    mv -- "$overlay/toronto-transition.tmp" "$config" || return 1
+    # The app user in the one-shot image must be able to read public configs.
+    chmod a+rx "$overlay" && chmod a+r "$config" || return 1
+    preflight_sources "$env" "$overlay"
+)
+
 deploy() {
     local env="$1"
     local skip_migrations="${2:-false}"
     local force_deploy="${3:-false}"
+    local toronto_license_transition="${4:-false}"
     
     log "INFO" "Starting deployment to ${env}"
     log "INFO" "Operator: ${DEPLOYED_BY}"
@@ -2757,6 +2796,11 @@ deploy() {
         log "WARN" "Force deployment mode enabled (--force flag)"
     fi
     
+    if [[ "$toronto_license_transition" == "true" && ( "$force_deploy" == "true" || "$skip_migrations" == "true" ) ]]; then
+        log "ERROR" "The Toronto licence transition requires the deployment lock, backup and migrations"
+        return 1
+    fi
+
     # T014, T014a, T014b: Validation phase
     validate_config "$env" || return 1
     validate_tool_versions || return 1
@@ -2771,7 +2815,11 @@ deploy() {
     fi
     
     preflight_config "$env" "$skip_migrations" || return 1
-    preflight_sources "$env" || return 1
+    if [[ "$toronto_license_transition" == "true" ]]; then
+        preflight_toronto_license_transition "$env" || return 1
+    else
+        preflight_sources "$env" || return 1
+    fi
 
     # Pre-deploy disk check and cache prune
     check_disk_space 5 || true
@@ -2792,24 +2840,42 @@ deploy() {
         log "INFO" "Migrations directory validated: ${migrations_dir}"
     fi
     
+    # Migration 000066 backfills public licensing. Quiesce the outgoing
+    # workers and traffic before the backup so it includes all accepted writes.
+    local old_slot=$(get_active_slot)
+    if [[ "$toronto_license_transition" == "true" ]]; then
+        log "WARN" "Stopping the outgoing slot for the licence transition; downtime starts now"
+        TORONTO_TRANSITION_PHASE="stopping outgoing slot"
+        docker stop -t "${SLOT_STOP_TIMEOUT_SECONDS}" "togather-server-${old_slot}" || return 1
+        TORONTO_TRANSITION_PHASE="before migration"
+    fi
+
     # T017: Create database snapshot (skip if --skip-migrations)
     if [[ "$skip_migrations" != "true" ]]; then
-        create_db_snapshot "$env" || return 1
+        if ! create_db_snapshot "$env"; then
+            # No migration has run; the outgoing app is still schema-compatible.
+            if [[ "$toronto_license_transition" == "true" ]] &&
+                docker start "togather-server-${old_slot}"; then
+                TORONTO_TRANSITION_PHASE=""
+            fi
+            return 1
+        fi
     else
         log "WARN" "Skipping database snapshot (no migrations to run)"
     fi
-    
+
     # T018: Run database migrations (skip if --skip-migrations)
     if [[ "$skip_migrations" != "true" ]]; then
+        if [[ "$toronto_license_transition" == "true" ]]; then
+            TORONTO_TRANSITION_PHASE="migration or candidate cutover"
+        fi
         run_migrations "$env" || return 1
     else
         log "WARN" "Skipping database migrations (--skip-migrations flag)"
     fi
-    
+
     # Determine target slot once to avoid race conditions
     local target_slot=$(get_inactive_slot)
-    # Capture old slot now, before state is updated, so we can stop it after traffic switches
-    local old_slot=$(get_active_slot)
     log "INFO" "Target deployment slot: ${target_slot}"
     log "INFO" "Old (outgoing) slot: ${old_slot}"
     
@@ -2819,6 +2885,14 @@ deploy() {
     # T020: Validate health checks
     validate_health "$env" "$target_slot" || return 1
     
+    if [[ "$toronto_license_transition" == "true" ]]; then
+        log "INFO" "Checking complete incoming source policies against the migrated database"
+        if ! docker exec "togather-server-${target_slot}" /app/server source preflight --sources /app/configs/sources --json; then
+            log "ERROR" "Candidate source preflight failed. Keep the outgoing slot stopped and follow the licence transition recovery procedure."
+            return 1
+        fi
+    fi
+
     # T021a: Sync scraper source configs to database BEFORE traffic switch
     # This ensures the new container has updated configs before serving traffic.
     # If sync fails, we can safely rollback without affecting user traffic.
@@ -2837,15 +2911,19 @@ deploy() {
     # NOTE: This is only reached on the success path — if switch_traffic or
     # update_deployment_state fails, we return early and the old container keeps
     # running, preserving service continuity until the operator intervenes.
-    local old_container_name="togather-server-${old_slot}"
-    log "INFO" "Stopping old container to prevent dual River worker execution: ${old_container_name}"
-    if docker stop -t "${SLOT_STOP_TIMEOUT_SECONDS}" "${old_container_name}" 2>/dev/null; then
-        log "SUCCESS" "Stopped old container: ${old_container_name}"
+    if [[ "$toronto_license_transition" == "true" ]]; then
+        TORONTO_TRANSITION_PHASE=""
     else
-        # Non-fatal: container may already be stopped or may not exist
-        log "WARN" "Could not stop old container ${old_container_name} (may already be stopped or not exist)"
+        local old_container_name="togather-server-${old_slot}"
+        log "INFO" "Stopping old container to prevent dual River worker execution: ${old_container_name}"
+        if docker stop -t "${SLOT_STOP_TIMEOUT_SECONDS}" "${old_container_name}" 2>/dev/null; then
+            log "SUCCESS" "Stopped old container: ${old_container_name}"
+        else
+            # Non-fatal: container may already be stopped or may not exist
+            log "WARN" "Could not stop old container ${old_container_name} (may already be stopped or not exist)"
+        fi
     fi
-    
+
     log "SUCCESS" "Deployment completed successfully"
     log "INFO" "Deployment ID: ${DEPLOYMENT_ID}"
     log "INFO" "Version: ${GIT_SHORT_COMMIT}"
@@ -2865,6 +2943,7 @@ deploy_remote() {
     local env="$1"
     local remote_host="$2"
     local target_commit="${3:-${GIT_COMMIT}}"
+    local toronto_license_transition="${4:-false}"
     local repo_dir="/opt/togather/src"
     
     log "INFO" "Remote deployment to ${remote_host}"
@@ -2901,6 +2980,7 @@ REPO_DIR="/opt/togather/src"
 REPO_URL="__REPO_URL__"
 TARGET_COMMIT="__TARGET_COMMIT__"
 ENVIRONMENT="__ENVIRONMENT__"
+TORONTO_LICENSE_TRANSITION="__TORONTO_LICENSE_TRANSITION__"
 
 echo "→ Remote deployment starting..."
 echo "  Environment: ${ENVIRONMENT}"
@@ -2973,7 +3053,11 @@ echo "  Linked ${PERSISTENT_ENV} → ${CONFIG_DIR}/.env.${ENVIRONMENT}"
 
 echo "→ Running deploy.sh on remote server..."
 echo ""
-./deploy/scripts/deploy.sh "${ENVIRONMENT}"
+deploy_args=("${ENVIRONMENT}")
+if [[ "$TORONTO_LICENSE_TRANSITION" == "true" ]]; then
+    deploy_args+=(--toronto-license-transition)
+fi
+./deploy/scripts/deploy.sh "${deploy_args[@]}"
 REMOTE_EOF
 )
     
@@ -2981,6 +3065,7 @@ REMOTE_EOF
     remote_cmd="${remote_cmd//__REPO_URL__/${repo_url}}"
     remote_cmd="${remote_cmd//__TARGET_COMMIT__/${target_commit}}"
     remote_cmd="${remote_cmd//__ENVIRONMENT__/${env}}"
+    remote_cmd="${remote_cmd//__TORONTO_LICENSE_TRANSITION__/${toronto_license_transition}}"
     
     # Execute remotely via SSH
     log "INFO" "Connecting to ${remote_host}..."
@@ -3136,6 +3221,7 @@ Options:
   --dry-run           Validate configuration without deploying
   --env-diff          Run environment variable audit only (compare .env vs template)
   --skip-migrations   Skip database migration execution (use with caution)
+  --toronto-license-transition  Use the migration 000066 maintenance rollout
   --force             Force deployment even if lock exists or validations fail
   --help              Show this help message
 
@@ -3183,6 +3269,7 @@ main() {
     # Parse arguments
     local dry_run=false
     local skip_migrations=false
+    local toronto_license_transition=false
     local force_deploy=false
     local env_diff_only=false
     local environment=""
@@ -3198,6 +3285,10 @@ main() {
                 ;;
             --skip-migrations)
                 skip_migrations=true
+                shift
+                ;;
+            --toronto-license-transition)
+                toronto_license_transition=true
                 shift
                 ;;
             --force)
@@ -3261,6 +3352,11 @@ main() {
     fi
     
     # Check for conflicting options
+    if [[ "$toronto_license_transition" == "true" && ( "$force_deploy" == "true" || "$skip_migrations" == "true" ||
+        "$env_diff_only" == "true" || "$dry_run" == "true" ) ]]; then
+        echo "ERROR: --toronto-license-transition requires a locked full deployment with migrations" >&2
+        exit 1
+    fi
     if [[ -n "$target_version" && -n "$target_branch" ]]; then
         echo "ERROR: Cannot specify both --version and --branch" >&2
         exit 1
@@ -3350,7 +3446,7 @@ main() {
             log "INFO" "Version override: ${target_version} -> ${target_commit}"
         fi
         
-        deploy_remote "$environment" "$remote_host" "$target_commit"
+        deploy_remote "$environment" "$remote_host" "$target_commit" "$toronto_license_transition"
         exit $?
     fi
     
@@ -3368,7 +3464,7 @@ main() {
     fi
     
     # Run deployment
-    deploy "$environment" "$skip_migrations" "$force_deploy"
+    deploy "$environment" "$skip_migrations" "$force_deploy" "$toronto_license_transition"
 }
 
 # Run main if script is executed directly

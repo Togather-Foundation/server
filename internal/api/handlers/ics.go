@@ -113,6 +113,10 @@ func (h *ICSHandler) SingleEventHandler(w http.ResponseWriter, r *http.Request) 
 		CalendarName: "Togather Events",
 	})
 	if err != nil {
+		if errors.Is(err, ical.ErrUnavailableLicense) {
+			problem.Write(w, r, http.StatusNotFound, "https://sel.events/problems/not-found", "iCalendar export unavailable", err, h.Env)
+			return
+		}
 		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.Env)
 		return
 	}

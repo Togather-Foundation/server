@@ -44,6 +44,32 @@ SELECT ec.id,
   WHERE (sqlc.narg('after_sequence')::bigint IS NULL OR ec.sequence_number > sqlc.narg('after_sequence')::bigint)
     AND (sqlc.narg('after_timestamp')::timestamptz IS NULL OR ec.changed_at >= sqlc.narg('after_timestamp')::timestamptz)
     AND (sqlc.narg('action')::text IS NULL OR ec.action = sqlc.narg('action')::text)
+    -- Federation v1 consumers expect CC0 and cannot import contributor obligations.
+    -- Apply eligibility before pagination and check historical snapshots as well.
+    AND e.license_status = 'cc0'
+    AND COALESCE(ec.snapshot->>'license_status', e.license_status) = 'cc0'
+    -- Legacy imports can disagree with their status column. Check both URLs
+    -- and allow an absent declaration to retain the historical CC0 default.
+    AND NOT EXISTS (
+      SELECT 1
+      FROM unnest(ARRAY[e.license_url, ec.snapshot->>'license_url']) AS declarations(url)
+      WHERE COALESCE(trim(url), '') <> ''
+        AND lower(rtrim(trim(url), '/')) NOT IN (
+          'cc0', 'cc0-1.0',
+          'http://creativecommons.org/publicdomain/zero/1.0',
+          'https://creativecommons.org/publicdomain/zero/1.0'
+        )
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(
+        e.license_attributions || COALESCE(ec.snapshot->'license_attributions', '[]'::jsonb)
+      ) AS contribution(entry)
+      WHERE (entry->>'license') IS DISTINCT FROM 'CC0-1.0'
+         OR entry->>'licenseURL' IS DISTINCT FROM 'https://creativecommons.org/publicdomain/zero/1.0/'
+         OR COALESCE(entry->>'attributionText', '') <> ''
+         OR COALESCE(entry->>'attributionURL', '') <> ''
+    )
     -- Public change feed visibility. Create/update rows are visible only when
     -- both the event and the recorded snapshot are in the public allowlist.
     -- Delete rows are visible only when the event was publicly visible before

@@ -78,6 +78,7 @@ type Event struct {
 	ULID                string
 	Name                string
 	Description         string
+	Attributions        []LicenseAttribution
 	LicenseURL          string
 	LicenseStatus       string
 	DedupHash           string
@@ -167,6 +168,7 @@ type EventCreateParams struct {
 	Keywords            []string
 	InLanguage          []string
 	IsAccessibleForFree *bool
+	Attributions        []LicenseAttribution
 	LicenseURL          string
 	LicenseStatus       string
 	DedupHash           string

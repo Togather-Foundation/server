@@ -35,7 +35,7 @@ This document defines the **binding contract** between Shared Events Library (SE
 - **Linked Data Native:** Every entity has a dereferenceable URI; relationships use URIs not strings
 - **Provenance as First-Class:** Every fact traces to a source with confidence and timestamp
 - **Federation by Design:** URIs encode origin; sync protocols assume no central authority
-- **License Clarity:** Only CC0-compatible data enters the public graph
+- **License Clarity:** Public events carry the license and attribution terms of their contributors
 
 ---
 
@@ -784,7 +784,7 @@ func TestCanonicalJSONLD(t *testing.T) {
         t.Errorf("Invalid @id scheme")
     }
 
-    // Rule: Must have license
+    // This fixture declares CC0.
     if jsonld["license"] != "https://creativecommons.org/publicdomain/zero/1.0/" {
         t.Errorf("Missing CC0 license")
     }
@@ -1000,46 +1000,15 @@ field_claims (
 
 ### 7.1 Ingestion Policy
 
-SEL accepts data under these terms:
-
-1. **Public Facts:** Name, Date, Location, Price (facts are not copyrightable)
-2. **Licensed Content:** Descriptions/Images MUST be compatible with **CC0** or **CC-BY**
-
-**If source has restrictive license:**
-- Ingest facts
-- Descriptions MAY be retained **with explicit takedown flags** and provenance
-- Implementers MUST support removal on request
-
-**License Flags (MVP):**
-- `sel:licenseStatus` values: `cc0`, `cc-by`, `proprietary`, `unknown`
-- `sel:takedownRequested` boolean (default false)
-- `sel:takedownRequestedAt` when applicable
+SEL accepts CC0 1.0 (`CC0-1.0`), CC BY 4.0 (`CC-BY-4.0`), and the Open Government Licence – Toronto (`OGL-Toronto`). An omitted license defaults to CC0 where no explicit source terms apply. Ingestion rejects unsupported explicit licenses.
 
 ### 7.2 Publication Policy
 
-All data emitted by SEL API is **CC0 1.0 Universal** (Public Domain Dedication).
-
-**License URI:** `https://creativecommons.org/publicdomain/zero/1.0/`
-
-This MUST appear in:
-- Every exported JSON-LD document
-- Dataset-level metadata
+Public event records report the applicable license and preserve contributor attribution. A record with contributions under different licenses has a mixed classification and carries the licenses with their respective contributions. A dataset-wide CC0 declaration applies only to collections restricted to CC0 events. Sharing channels that cannot carry the terms exclude attribution-required and mixed events.
 
 ### 7.3 Attribution
 
-While CC0 doesn't legally require attribution, SEL requests downstream users credit:
-
-**Attribution String:** "Shared Events Library - {City Node}"
-
-Example:
-```json
-"sel:provenance": {
-  "sel:source": "https://toronto.togather.foundation/sources/ticketing-scraper",
-  "sel:retrievedAt": "2026-07-10T10:00:00Z",
-  "sel:sourceName": "Ticketmaster API",
-  "sel:license": "https://creativecommons.org/publicdomain/zero/1.0/"
-}
-```
+Display the supplied attribution text and its source and license links when available. Preserve terms from all contributing sources when records are merged. For Toronto submissions without a source-specific statement, use “Contains information licensed under the Open Government Licence – Toronto.” Link to the Toronto license where possible. CC BY 4.0 submissions require credit text. Include the license link, retain applicable notices supplied by the licensor, and indicate modifications when applicable. Provide that information with the contribution. [Toronto license](https://open.toronto.ca/open-data-licence/) · [CC BY 4.0 legal code](https://creativecommons.org/licenses/by/4.0/legalcode)
 
 ---
 

@@ -69,7 +69,7 @@ Build a Model Context Protocol (MCP) server that exposes the Togather SEL API to
 |-------------|--------|----------|
 | JSON-LD input/output | 🟡 PENDING | Tools accept/return JSON-LD payloads |
 | Schema.org compliance | 🟡 PENDING | Validation through existing services |
-| License enforcement | 🟡 PENDING | CC0 rejection at tool boundary |
+| License enforcement | 🟡 PENDING | Use shared event license validation and return contributor terms |
 | URI preservation | 🟡 PENDING | Never re-mint URIs from other nodes |
 
 ## Architecture Overview

@@ -44,8 +44,12 @@ knowledge base.
 > excluded; a single-event request for a `draft`/`pending_review` event returns
 > `404`. A deleted event that was publicly visible returns `410 Gone` with a
 > tombstone; a deleted event that was never public also returns `404` (no
-> tombstone, existence not leaked). This is separate from **ingesting** an upstream
-> ICS feed, which is what the rest of this runbook covers.
+> tombstone, existence not leaked). Each exported calendar entry carries
+> any required contributor notices and links in `DESCRIPTION`. Keep those
+> notices with any redistributed calendar entries. Events with unknown terms
+> or missing required notices are omitted from the feed and return `404`
+> when requested as a single calendar download. The rest of this runbook
+> covers ingesting upstream ICS feeds.
 
 ## Table of Contents
 

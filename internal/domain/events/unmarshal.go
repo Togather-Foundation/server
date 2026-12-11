@@ -25,6 +25,10 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 	// Use a raw intermediate to handle flexible fields
 	type rawEvent struct {
 		Synthetic                     json.RawMessage       `json:"sel:synthetic,omitempty"`
+		ProjectedLicenseStatus        json.RawMessage       `json:"sel:licenseStatus,omitempty"`
+		ProjectedAttributions         json.RawMessage       `json:"sel:attributions,omitempty"`
+		ExpandedLicenseStatus         json.RawMessage       `json:"https://schema.togather.foundation/ns#licenseStatus,omitempty"`
+		ExpandedAttributions          json.RawMessage       `json:"https://schema.togather.foundation/ns#attributions,omitempty"`
 		Context                       json.RawMessage       `json:"@context,omitempty"`
 		ID                            string                `json:"@id,omitempty"`
 		Type                          string                `json:"@type,omitempty"`
@@ -45,6 +49,8 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 		IsAccessibleForFree           *bool                 `json:"isAccessibleForFree,omitempty"`
 		Offers                        json.RawMessage       `json:"offers,omitempty"`
 		SameAs                        []string              `json:"sameAs,omitempty"`
+		AttributionText               string                `json:"attributionText,omitempty"`
+		AttributionURL                string                `json:"attributionURL,omitempty"`
 		License                       string                `json:"license,omitempty"`
 		Source                        *SourceInput          `json:"source,omitempty"`
 		Occurrences                   []OccurrenceInput     `json:"occurrences,omitempty"`
@@ -58,6 +64,23 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 	var raw rawEvent
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return fmt.Errorf("unmarshal event input: %w", err)
+	}
+
+	// Public projections can describe multiple independent contributions. The
+	// write model cannot represent that array without discarding obligations.
+	for _, status := range []json.RawMessage{raw.ProjectedLicenseStatus, raw.ExpandedLicenseStatus} {
+		if len(status) > 0 && string(status) != `"cc0"` {
+			return fmt.Errorf("projected license status cannot be ingested; submit license and attribution fields explicitly")
+		}
+	}
+	for _, entries := range []json.RawMessage{raw.ProjectedAttributions, raw.ExpandedAttributions} {
+		if len(entries) == 0 {
+			continue
+		}
+		var contributions []json.RawMessage
+		if err := json.Unmarshal(entries, &contributions); err != nil || len(contributions) > 0 || contributions == nil {
+			return fmt.Errorf("projected attributions cannot be ingested; submit license and attribution fields explicitly")
+		}
 	}
 
 	// Copy direct fields
@@ -85,6 +108,8 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 	e.IsAccessibleForFree = raw.IsAccessibleForFree
 	e.SameAs = raw.SameAs
 	e.License = raw.License
+	e.AttributionText = raw.AttributionText
+	e.AttributionURL = raw.AttributionURL
 	e.Source = raw.Source
 	e.Occurrences = raw.Occurrences
 	e.Recurrence = raw.Recurrence

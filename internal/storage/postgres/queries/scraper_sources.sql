@@ -3,7 +3,7 @@
 -- name: UpsertScraperSource :one
 -- Insert or update a scraper source by name (used by 'server scrape sync').
 INSERT INTO scraper_sources (
-  name, url, urls, tier, schedule, trust_level, license, event_domain, tls_fingerprint, enabled,
+  name, url, urls, tier, schedule, trust_level, license, attribution_text, attribution_url, event_domain, tls_fingerprint, enabled,
   max_pages, selectors, notes, exclude_url_pattern, exclude_title_pattern, event_url_pattern, skip_multi_session_check,
   multi_session_duration_threshold, suppress_review_warnings, follow_event_urls, timezone,
   last_scraped_at,
@@ -28,6 +28,8 @@ INSERT INTO scraper_sources (
   sqlc.arg('schedule'),
   sqlc.arg('trust_level'),
   sqlc.arg('license'),
+  sqlc.arg('attribution_text'),
+  sqlc.arg('attribution_url'),
   sqlc.arg('event_domain'),
   sqlc.arg('tls_fingerprint'),
   sqlc.arg('enabled'),
@@ -70,6 +72,8 @@ ON CONFLICT (name) DO UPDATE SET
   schedule                 = EXCLUDED.schedule,
   trust_level              = EXCLUDED.trust_level,
   license                  = EXCLUDED.license,
+  attribution_text         = EXCLUDED.attribution_text,
+  attribution_url          = EXCLUDED.attribution_url,
   event_domain             = EXCLUDED.event_domain,
   tls_fingerprint          = EXCLUDED.tls_fingerprint,
   max_pages                = EXCLUDED.max_pages,

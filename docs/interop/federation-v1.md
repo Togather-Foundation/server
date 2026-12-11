@@ -12,7 +12,7 @@ This document describes the federation infrastructure implemented in Phase 8 of 
 
 ## Change Feed Architecture
 
-The change feed provides an ordered, cursor-based stream of all modifications to events in the system. This enables downstream consumers (federation partners, caching layers, analytics systems) to stay synchronized with minimal overhead.
+The change feed provides an ordered, cursor-based stream of changes to public events eligible for federation. This enables downstream consumers (federation partners, caching layers, analytics systems) to stay synchronized with minimal overhead.
 
 ### Sequence-Based Cursors
 
@@ -326,6 +326,20 @@ Consumers holding a copy must re-fetch `GET /api/v1/events/{ulid}` and treat `40
 as withdrawal. Filtering happens before `ORDER BY sequence_number`, so cursor
 ordering is preserved.
 
+**License eligibility.** Federation v1 distributes only CC0 data. The node
+filters changes before pagination using the current and recorded license status,
+license declarations and attribution notices. It excludes records carrying contributor notices. Attribution-required, mixed, unknown, and
+other non-CC0 records remain available through the public event API when the
+event is publicly visible.
+
+A license correction can withdraw a previously shared event from the feed
+without producing a deletion. Federation tombstones describe public event
+deletion and return HTTP 410 when dereferenced. If a correction affects
+previously distributed data, notify federation partners with the canonical
+event URI and corrected terms. Partners must remove cached copies from
+CC0-only channels and review the event's current license and contributor
+notices before continuing to distribute any of its data.
+
 **Note**: Both cursor and timestamp forms of `since` are supported. Cursors are opaque base64url-encoded strings; do not construct one.
 
 **Response (200 OK):**
@@ -371,7 +385,7 @@ The authoritative field table is
 - `changed_fields` (object or array, optional): `{}` on create, bare field names on update, and tombstone metadata on delete
 - `snapshot` (object, optional): JSON-LD projection, or tombstone payload on delete — only when requested
 - `license_url` (string): License URL (typically CC0), possibly empty
-- `license_status` (string): One of `cc0`, `cc-by`, `proprietary`, `unknown`, or empty
+- `license_status` (string): `cc0` for events eligible for this feed
 - `source_timestamp` (timestamp): Latest `retrieved_at` across the event's sources; `0001-01-01T00:00:00Z` means unknown
 - `received_timestamp` (timestamp): The event row's `created_at`, not the time this change was received
 - `federation_uri` (string, optional): Origin URI, omitted for locally minted events
@@ -430,6 +444,10 @@ Content-Type: application/ld+json
 **Authentication:** API key required (agent tier, 300 req/min). The key must be
 bound to the federation node that minted the payload `@id`; unbound keys and
 payloads from a different node receive `403` (see [Authentication](#authentication)).
+Inbound sync accepts CC0. The license defaults to CC0 when omitted. Send a flat Event with the
+Schema.org or SEL v0.1 context. Embedded SEL definitions must match the
+registered terms. Explicit non-CC0 terms, custom context aliases, and
+contributor notices return HTTP 400.
 
 ## Testing Strategy
 

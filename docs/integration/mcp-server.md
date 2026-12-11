@@ -172,7 +172,11 @@ Examples:
 Event list items and individual events include the stored public listing URL as
 `url` when available. The `@id` identifies the event on its Togather node. Events
 marked as synthetic include `"sel:synthetic": true`. Unmarked events omit the
-property, so clients can exclude fixtures by checking for `true`.
+property, so clients can exclude fixtures by checking for `true`. Event results
+include `sel:licenseStatus`, an event-level `license` when one set of terms
+applies, and `sel:attributions` when contributor records are available. Keep the
+required notices and links from every contribution when reusing event data.
+Mixed-license events have contributor terms and no event-wide license URL.
 
 ### Event text search
 

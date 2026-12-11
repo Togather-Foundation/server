@@ -75,7 +75,7 @@ SEL is designed for **public good infrastructure** where data transparency is a 
 
 ### Assets
 
-1. **Event Data** - Publicly accessible, CC0 licensed (integrity > confidentiality)
+1. **Event Data** - Publicly accessible under the applicable per-event license (integrity > confidentiality)
 2. **API Keys** - Agent authentication credentials (confidentiality critical)
 3. **JWT Secrets** - Token signing keys (confidentiality critical)
 4. **Database** - Source of truth for all data (integrity and availability critical)
@@ -254,8 +254,8 @@ bind their search values separately for `ILIKE` pattern matching.
 - **When NOT to use**: API endpoints with Bearer tokens, JSON APIs, stateless services
 
 **License Enforcement**:
-- All event data defaults to CC0-1.0 (Public Domain)
-- Non-CC0 licenses rejected at validation layer
+- Event data defaults to CC0 1.0 when neither event nor source declares a license
+- Validation accepts CC BY 4.0 with attribution and the Open Government Licence – Toronto. It rejects unsupported terms and validates attribution links as absolute HTTP(S) URLs without credentials.
 - Enforced via `ValidateEventInput()` in `internal/domain/events`
 
 **Input Validation**:

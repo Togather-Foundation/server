@@ -157,7 +157,7 @@ func (q *Queries) DeleteOccurrencesByEventULID(ctx context.Context, eventUlid st
 }
 
 const findEventByDedupHash = `-- name: FindEventByDedupHash :one
-SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.dedup_hash,
+SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
        e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
        e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at
   FROM events e
@@ -172,24 +172,25 @@ type FindEventByDedupHashParams struct {
 }
 
 type FindEventByDedupHashRow struct {
-	ID             pgtype.UUID        `json:"id"`
-	Ulid           string             `json:"ulid"`
-	Name           string             `json:"name"`
-	Description    pgtype.Text        `json:"description"`
-	LicenseUrl     string             `json:"license_url"`
-	LicenseStatus  string             `json:"license_status"`
-	DedupHash      pgtype.Text        `json:"dedup_hash"`
-	LifecycleState string             `json:"lifecycle_state"`
-	EventDomain    pgtype.Text        `json:"event_domain"`
-	OrganizerID    pgtype.UUID        `json:"organizer_id"`
-	PrimaryVenueID pgtype.UUID        `json:"primary_venue_id"`
-	VirtualUrl     pgtype.Text        `json:"virtual_url"`
-	ImageUrl       pgtype.Text        `json:"image_url"`
-	PublicUrl      pgtype.Text        `json:"public_url"`
-	Synthetic      bool               `json:"synthetic"`
-	Keywords       []string           `json:"keywords"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ID                  pgtype.UUID        `json:"id"`
+	Ulid                string             `json:"ulid"`
+	Name                string             `json:"name"`
+	Description         pgtype.Text        `json:"description"`
+	LicenseUrl          string             `json:"license_url"`
+	LicenseStatus       string             `json:"license_status"`
+	LicenseAttributions []byte             `json:"license_attributions"`
+	DedupHash           pgtype.Text        `json:"dedup_hash"`
+	LifecycleState      string             `json:"lifecycle_state"`
+	EventDomain         pgtype.Text        `json:"event_domain"`
+	OrganizerID         pgtype.UUID        `json:"organizer_id"`
+	PrimaryVenueID      pgtype.UUID        `json:"primary_venue_id"`
+	VirtualUrl          pgtype.Text        `json:"virtual_url"`
+	ImageUrl            pgtype.Text        `json:"image_url"`
+	PublicUrl           pgtype.Text        `json:"public_url"`
+	Synthetic           bool               `json:"synthetic"`
+	Keywords            []string           `json:"keywords"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) FindEventByDedupHash(ctx context.Context, arg FindEventByDedupHashParams) (FindEventByDedupHashRow, error) {
@@ -202,6 +203,7 @@ func (q *Queries) FindEventByDedupHash(ctx context.Context, arg FindEventByDedup
 		&i.Description,
 		&i.LicenseUrl,
 		&i.LicenseStatus,
+		&i.LicenseAttributions,
 		&i.DedupHash,
 		&i.LifecycleState,
 		&i.EventDomain,
@@ -765,9 +767,19 @@ UPDATE events
        event_domain = COALESCE($7, event_domain),
        keywords = COALESCE($8, keywords),
        dedup_hash = COALESCE($9, dedup_hash),
+       license_attributions = CASE
+         WHEN $10::jsonb IS NULL THEN license_attributions
+         ELSE combine_event_license_attributions(
+           CASE WHEN license_attributions = '[]'::jsonb THEN
+             jsonb_build_array(jsonb_build_object(
+               'license', CASE WHEN license_status = 'cc0' THEN 'CC0-1.0' ELSE 'unknown' END,
+               'licenseURL', CASE WHEN license_status = 'cc0' THEN 'https://creativecommons.org/publicdomain/zero/1.0/' ELSE license_url END))
+           ELSE license_attributions END,
+           $10::jsonb)
+       END,
        updated_at = now()
  WHERE ulid = $1
-RETURNING id, ulid, name, description, lifecycle_state, event_domain, image_url, public_url, synthetic, keywords, dedup_hash, created_at, updated_at
+RETURNING id, ulid, name, description, lifecycle_state, event_domain, image_url, public_url, synthetic, keywords, dedup_hash, created_at, updated_at, license_url, license_status, license_attributions
 `
 
 type UpdateEventParams struct {
@@ -780,22 +792,26 @@ type UpdateEventParams struct {
 	EventDomain    pgtype.Text `json:"event_domain"`
 	Keywords       []string    `json:"keywords"`
 	DedupHash      pgtype.Text `json:"dedup_hash"`
+	Attributions   []byte      `json:"attributions"`
 }
 
 type UpdateEventRow struct {
-	ID             pgtype.UUID        `json:"id"`
-	Ulid           string             `json:"ulid"`
-	Name           string             `json:"name"`
-	Description    pgtype.Text        `json:"description"`
-	LifecycleState string             `json:"lifecycle_state"`
-	EventDomain    pgtype.Text        `json:"event_domain"`
-	ImageUrl       pgtype.Text        `json:"image_url"`
-	PublicUrl      pgtype.Text        `json:"public_url"`
-	Synthetic      bool               `json:"synthetic"`
-	Keywords       []string           `json:"keywords"`
-	DedupHash      pgtype.Text        `json:"dedup_hash"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	ID                  pgtype.UUID        `json:"id"`
+	Ulid                string             `json:"ulid"`
+	Name                string             `json:"name"`
+	Description         pgtype.Text        `json:"description"`
+	LifecycleState      string             `json:"lifecycle_state"`
+	EventDomain         pgtype.Text        `json:"event_domain"`
+	ImageUrl            pgtype.Text        `json:"image_url"`
+	PublicUrl           pgtype.Text        `json:"public_url"`
+	Synthetic           bool               `json:"synthetic"`
+	Keywords            []string           `json:"keywords"`
+	DedupHash           pgtype.Text        `json:"dedup_hash"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	LicenseUrl          string             `json:"license_url"`
+	LicenseStatus       string             `json:"license_status"`
+	LicenseAttributions []byte             `json:"license_attributions"`
 }
 
 func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (UpdateEventRow, error) {
@@ -809,6 +825,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Updat
 		arg.EventDomain,
 		arg.Keywords,
 		arg.DedupHash,
+		arg.Attributions,
 	)
 	var i UpdateEventRow
 	err := row.Scan(
@@ -825,6 +842,9 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Updat
 		&i.DedupHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LicenseUrl,
+		&i.LicenseStatus,
+		&i.LicenseAttributions,
 	)
 	return i, err
 }

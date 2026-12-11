@@ -72,6 +72,7 @@ func (s *AdminService) eventURI(ulid string) (string, error) {
 
 // UpdateEventParams contains fields that can be updated by admins
 type UpdateEventParams struct {
+	Attributions   []LicenseAttribution
 	Name           *string
 	Description    *string
 	LifecycleState *string

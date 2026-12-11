@@ -114,9 +114,9 @@ func TestEventInvalidExternalLinkAcceptedWithWarning(t *testing.T) {
 	// This test verifies we don't reject at the boundary
 }
 
-// TestEventNonCC0LicenseRejected tests T118c: Non-CC0 license submission
+// TestEventUnsupportedOrIncompleteLicenseRejected tests T118c: unsupported or incomplete license submission
 // Expected: Reject at boundary with 400 error
-func TestEventNonCC0LicenseRejected(t *testing.T) {
+func TestEventUnsupportedOrIncompleteLicenseRejected(t *testing.T) {
 	env := setupTestEnv(t)
 	key := insertAPIKey(t, env, "agent-non-cc0")
 
@@ -127,28 +127,28 @@ func TestEventNonCC0LicenseRejected(t *testing.T) {
 		description string
 	}{
 		{
-			name:        "CC-BY license rejected",
+			name:        "CC-BY without attribution rejected",
 			license:     "https://creativecommons.org/licenses/by/4.0/",
 			shouldFail:  true,
-			description: "CC-BY is not CC0",
+			description: "CC-BY requires credit",
 		},
 		{
 			name:        "CC-BY-SA license rejected",
 			license:     "https://creativecommons.org/licenses/by-sa/4.0/",
 			shouldFail:  true,
-			description: "CC-BY-SA is not CC0",
+			description: "CC-BY-SA is unsupported",
 		},
 		{
 			name:        "proprietary license rejected",
 			license:     "https://example.com/proprietary-license",
 			shouldFail:  true,
-			description: "proprietary license is not CC0",
+			description: "proprietary license is unsupported",
 		},
 		{
 			name:        "CC0 license accepted",
 			license:     "https://creativecommons.org/publicdomain/zero/1.0/",
 			shouldFail:  false,
-			description: "CC0 is the required license",
+			description: "CC0 is supported",
 		},
 		{
 			name:        "CC0 short form accepted",
@@ -196,7 +196,7 @@ func TestEventNonCC0LicenseRejected(t *testing.T) {
 			defer func() { _ = resp.Body.Close() }()
 
 			if tc.shouldFail {
-				require.Equal(t, http.StatusBadRequest, resp.StatusCode, "non-CC0 license should be rejected")
+				require.Equal(t, http.StatusBadRequest, resp.StatusCode, "unsupported or incomplete licenses should be rejected")
 				require.True(t, strings.HasPrefix(resp.Header.Get("Content-Type"), "application/problem+json"))
 
 				var problemResp map[string]any

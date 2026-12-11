@@ -339,6 +339,97 @@ test_preflight_sources() {
     [[ "$deployment" == *'preflight_sources "$env" || return 1'*'prune_docker_cache'*'build_docker_image'* ]]
 }
 
+test_toronto_preflight_overlay() (
+    local fixture
+    fixture=$(mktemp -d) || return 1
+    trap 'rm -rf -- "$fixture"' EXIT
+    PROJECT_ROOT="$fixture"
+    mkdir -p "$fixture/configs/sources" || return 1
+    local original="$fixture/configs/sources/city-of-toronto-events.yaml"
+    cp "$(dirname "$DEPLOY_SCRIPT")/../../configs/sources/city-of-toronto-events.yaml" "$original" || return 1
+    printf 'other source\n' > "$fixture/configs/sources/other.yaml"
+    eval "$(sed -n '/^preflight_toronto_license_transition()/,/^)$/p' "$DEPLOY_SCRIPT")"
+    preflight_sources() {
+        local overlaid="$2/city-of-toronto-events.yaml"
+        [[ "$1" == staging && -f "$overlaid" ]] &&
+            grep -Fx 'license: "CC0-1.0"' "$overlaid" >/dev/null &&
+            ! grep -q '^attribution_' "$overlaid" &&
+            [[ "$(stat -c %a "$2")" == *5 && "$(stat -c %a "$overlaid")" == *4 ]] &&
+            cmp -s "$2/other.yaml" "$fixture/configs/sources/other.yaml" &&
+            touch "$fixture/called"
+    }
+    (umask 077; preflight_toronto_license_transition staging) || return 1
+    grep -Fx 'license: "OGL-Toronto"' "$original" >/dev/null || return 1
+    [[ -f "$fixture/called" ]] || return 1
+    rm "$fixture/called"
+    printf 'license: "OGL-Toronto"\n' >> "$original"
+    if preflight_toronto_license_transition staging || [[ -e "$fixture/called" ]]; then
+        return 1
+    fi
+)
+
+test_toronto_transition_order() (
+    local fixture
+    fixture=$(mktemp -d) || return 1
+    trap 'rm -rf -- "$fixture"' EXIT
+    PROJECT_ROOT="$fixture"
+    mkdir -p "$fixture/internal/storage/postgres/migrations"
+    DEPLOYED_BY=test
+    GIT_SHORT_COMMIT=abc
+    SLOT_STOP_TIMEOUT_SECONDS=10
+    DEPLOYMENT_ID=test
+    eval "$(sed -n '/^deploy()/,/^}/p' "$DEPLOY_SCRIPT")"
+    event() { echo "$1" >> "$fixture/order"; }
+    validate_config() { :; }
+    validate_tool_versions() { :; }
+    validate_git_commit() { :; }
+    acquire_lock() { :; }
+    preflight_config() { :; }
+    preflight_toronto_license_transition() { event old-policy; }
+    preflight_sources() { return 1; }
+    check_disk_space() { :; }
+    prune_docker_cache() { :; }
+    build_docker_image() { event build; }
+    create_db_snapshot() { event backup; [[ "$failure" != backup ]]; }
+    run_migrations() { event migrate; }
+    get_active_slot() { echo blue; }
+    get_inactive_slot() { echo green; }
+    deploy_to_slot() { event candidate; }
+    validate_health() { event health; }
+    sync_sources() { event sync; }
+    switch_traffic() { event traffic; }
+    update_deployment_state() { event state; }
+    docker() {
+        case "$*" in
+            'stop -t 10 togather-server-blue') event stop ;;
+            'start togather-server-blue') event restart ;;
+            'exec togather-server-green /app/server source preflight --sources /app/configs/sources --json')
+                event new-policy
+                [[ "$failure" != candidate ]]
+                ;;
+            *) return 1 ;;
+        esac
+    }
+
+    local failure=backup
+    if deploy staging false false true; then return 1; fi
+    cmp -s "$fixture/order" <(printf '%s\n' old-policy build stop backup restart) || return 1
+
+    : > "$fixture/order"
+    failure=candidate
+    if deploy staging false false true; then return 1; fi
+    cmp -s "$fixture/order" <(printf '%s\n' old-policy build stop backup migrate candidate health new-policy) || return 1
+
+    : > "$fixture/order"
+    failure=
+    deploy staging false false true || return 1
+    cmp -s "$fixture/order" <(printf '%s\n' old-policy build stop backup migrate candidate health new-policy sync traffic state) || return 1
+
+    : > "$fixture/order"
+    if deploy staging true false true || deploy staging false true true; then return 1; fi
+    [[ ! -s "$fixture/order" ]]
+)
+
 main() {
     # Parse arguments
     while [[ $# -gt 0 ]]; do
@@ -377,6 +468,8 @@ main() {
 
     # Run tests
     run_test "Preflight uses checkout configs and fails before build" test_preflight_sources
+    run_test "Toronto transition overlays exactly the audited licence" test_toronto_preflight_overlay
+    run_test "Toronto transition retains backup, migration and both policy gates" test_toronto_transition_order
     run_test "Success in staging (exit 0)" test_success_staging
     run_test "Success in production (exit 0)" test_success_production
     run_test "Success in development (exit 0)" test_success_development

@@ -163,6 +163,9 @@ func serializeProperty(prop string, value any) string {
 		return fmt.Sprintf("%s \"%s\"", predicate, escaped)
 
 	case []interface{}:
+		if prop == "sel:attributions" {
+			return serializeAttributions(v)
+		}
 		// Handle arrays - serialize as multiple triples with same predicate
 		// For now, just take the first item to keep it simple
 		if len(v) > 0 {
@@ -176,6 +179,45 @@ func serializeProperty(prop string, value any) string {
 		escaped := escapeLiteral(string(jsonBytes))
 		return fmt.Sprintf("%s \"%s\"", predicate, escaped)
 	}
+}
+
+// Turtle IRI references cannot contain these characters literally.
+var iriEscaper = strings.NewReplacer(
+	" ", "%20", "<", "%3C", ">", "%3E", "\"", "%22", "{", "%7B", "}", "%7D",
+	"|", "%7C", "^", "%5E", "`", "%60", "\\", "%5C", "\t", "%09", "\n", "%0A", "\r", "%0D",
+)
+
+func serializeAttributions(entries []any) string {
+	var nodes []string
+	for _, entry := range entries {
+		object, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		var properties []string
+		for _, key := range []string{"license", "sel:attributionText", "sel:attributionURL", "sel:licenseId", "sel:sourceUrl"} {
+			value, ok := object[key].(string)
+			if !ok || value == "" {
+				continue
+			}
+			predicate := predicateFor(key)
+			switch key {
+			case "license", "sel:attributionURL", "sel:sourceUrl":
+				if strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "http://") {
+					properties = append(properties, fmt.Sprintf("%s <%s>", predicate, iriEscaper.Replace(value)))
+				}
+			default:
+				properties = append(properties, fmt.Sprintf("%s \"%s\"", predicate, escapeLiteral(value)))
+			}
+		}
+		if len(properties) > 0 {
+			nodes = append(nodes, "[ "+strings.Join(properties, " ; ")+" ]")
+		}
+	}
+	if len(nodes) == 0 {
+		return ""
+	}
+	return "sel:attributions " + strings.Join(nodes, ", ")
 }
 
 // escapeLiteral escapes special characters in Turtle string literals

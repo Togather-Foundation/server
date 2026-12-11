@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCreateEventRejectsNonCC0License(t *testing.T) {
+func TestCreateEventRejectsUnsupportedLicense(t *testing.T) {
 	env := setupTestEnv(t)
 
 	key := insertAPIKey(t, env, "agent-license")
@@ -24,7 +24,7 @@ func TestCreateEventRejectsNonCC0License(t *testing.T) {
 			"addressLocality": "Toronto",
 			"addressRegion":   "ON",
 		},
-		"license": "https://creativecommons.org/licenses/by/4.0/",
+		"license": "https://creativecommons.org/licenses/by-nc/4.0/",
 	}
 
 	body, err := json.Marshal(payload)

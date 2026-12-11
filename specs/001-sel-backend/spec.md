@@ -126,8 +126,8 @@ Peer SEL nodes and external consumers need to sync changes efficiently without p
   - System accepts but flags for review with lower confidence
 - How does the system handle submissions with invalid or expired external links (url, image_url)?
   - Link validation is deferred to background job; event is accepted with warning flag
-- What happens when a source provides an event in a non-CC0 license?
-  - System rejects at ingestion boundary with clear error message
+- What happens when a source provides an event under an unsupported license?
+  - The system rejects the submission at the ingestion boundary with a validation error.
 - How does system handle concurrent updates to the same event?
   - Optimistic locking with version field; 409 Conflict on version mismatch
 - What happens when content negotiation header is missing or invalid?
@@ -172,7 +172,7 @@ Peer SEL nodes and external consumers need to sync changes efficiently without p
 - **FR-012**: System MUST expose OpenAPI 3.1 specification at `/api/v1/openapi.json`
 - **FR-013**: System MUST provide admin endpoints for event review, editing, lifecycle management, and API key provisioning
 - **FR-014**: System MUST provide change feed endpoint with cursor-based sync for federation
-- **FR-015**: System MUST reject events from non-CC0 compatible sources at ingestion boundary
+- **FR-015**: System MUST support CC0 1.0, CC BY 4.0, and the Open Government Licence – Toronto for events and contributing sources. An omitted license defaults to CC0 where no explicit source terms apply. The system MUST reject unsupported explicit terms at ingestion and preserve attribution obligations for each contributor through deduplication and merges.
 - **FR-016**: System MUST render human-readable HTML pages for event URIs with embedded JSON-LD
 - **FR-017**: System MUST provide health check endpoints at `/healthz` (liveness) and `/readyz` (readiness)
 - **FR-018**: System MUST auto-publish submitted events immediately; low-confidence or flagged events also appear in admin review queue
@@ -181,7 +181,7 @@ Peer SEL nodes and external consumers need to sync changes efficiently without p
 - **FR-021**: System MUST accept authenticated federation sync submissions at `POST /api/v1/federation/sync` and preserve foreign `@id` values
 - **FR-022**: System MUST validate canonical URI patterns and normalize `sameAs` links to full URIs
 - **FR-023**: System MUST support multiple occurrences per event; queries filter by occurrence date ranges to handle recurring events, festivals, and rescheduling
-- **FR-024**: System MUST include license information in JSON-LD responses
+- **FR-024**: System MUST include license and attribution information in JSON-LD responses, display required attribution in event lists and details, and restrict channels that cannot carry the applicable terms to CC0 records
 - **FR-025**: System MUST provide admin management for federation node registry
 - **FR-026**: System MUST authenticate admins via local credentials stored in the database and issue JWTs from `POST /api/v1/admin/login`
 - **FR-027**: System MUST bootstrap the first admin from environment variables and allow subsequent admin management via admin UI/API

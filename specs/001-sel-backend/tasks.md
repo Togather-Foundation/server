@@ -268,7 +268,7 @@ description: "Task list for SEL backend implementation"
  - [X] T117 [P] Add docs updates referencing SEL_Implementation_Plan.md in docs/README.md
  - [X] T118a [P] Edge case test: Event submission with future date >730 days (accept with flagging) in tests/integration/edge_cases_test.go
  - [X] T118b [P] Edge case test: Invalid/expired external links (defer validation, accept with warning) in tests/integration/edge_cases_test.go
- - [X] T118c [P] Edge case test: Non-CC0 license submission (reject at boundary with error) in tests/integration/edge_cases_test.go
+ - [X] T118c [P] Edge case test: Unsupported license submission (reject at boundary with error) in tests/integration/edge_cases_test.go
  - [X] T118d [P] Edge case test: Concurrent update conflict (optimistic locking, 409 response) in tests/integration/edge_cases_test.go
  - [X] T118e [P] Edge case test: Missing Accept header (default to application/json) in tests/integration/edge_cases_test.go
  - [X] T119 Run full test suite and record results in specs/001-sel-backend/quickstart.md

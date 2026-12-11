@@ -174,6 +174,7 @@ type Querier interface {
 	GetEventByULID(ctx context.Context, ulid string) ([]GetEventByULIDRow, error)
 	GetEventChangeByID(ctx context.Context, id pgtype.UUID) (GetEventChangeByIDRow, error)
 	GetEventDateRange(ctx context.Context) (GetEventDateRangeRow, error)
+	GetEventSourceLicensePolicy(ctx context.Context, sourceID pgtype.UUID) (GetEventSourceLicensePolicyRow, error)
 	// SQLc queries for provenance tracking.
 	// Retrieves all sources for a given event with source metadata and timestamps (FR-029)
 	GetEventSources(ctx context.Context, eventID pgtype.UUID) ([]GetEventSourcesRow, error)

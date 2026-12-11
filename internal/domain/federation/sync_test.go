@@ -842,3 +842,79 @@ func TestSyncEvent_Authorization(t *testing.T) {
 		assert.Equal(t, 1, repo.orgUpserts)
 	})
 }
+
+func TestSyncEventAcceptsExplicitCC0WithContribution(t *testing.T) {
+	repo := &mockSyncRepo{}
+	service := NewSyncService(repo, nil, zerolog.Nop())
+	_, err := service.SyncEvent(context.Background(), SyncEventParams{
+		Payload: map[string]any{
+			"@context":          "https://schema.org",
+			"@type":             "Event",
+			"@id":               "https://remote.example/event/1",
+			"name":              "Public domain event",
+			"startDate":         "2026-04-01T18:00:00Z",
+			"license":           "https://creativecommons.org/publicdomain/zero/1.0/",
+			"sel:licenseStatus": "cc0",
+			"sel:attributions": []any{map[string]any{
+				"sel:licenseId": "CC0-1.0",
+				"license":       "https://creativecommons.org/publicdomain/zero/1.0/",
+			}},
+		},
+		CallerNodeID: mockNodeIDString,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, repo.eventUpserts)
+}
+
+func TestSyncEventRejectsLicencesOutsideFederationProfile(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		key   string
+		value any
+	}{
+		{"Toronto", "license", "https://open.toronto.ca/open-data-licence/"},
+		{"CC BY", "license", "https://creativecommons.org/licenses/by/4.0/"},
+		{"unknown", "schema:license", "https://example.com/license"},
+		{"ambiguous", "license", nil},
+		{"mixed", "sel:licenseStatus", "mixed"},
+		{"legacy status", "license_status", "mixed"},
+		{"credit on event", "attributionText", "Example provider"},
+		{"attributed", "sel:attributions", []any{map[string]any{"sel:licenseId": "CC-BY-4.0"}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &mockSyncRepo{}
+			service := NewSyncService(repo, nil, zerolog.Nop())
+			_, err := service.SyncEvent(context.Background(), SyncEventParams{
+				Payload: map[string]any{
+					"@context": "https://schema.org",
+					"@type":    "Event",
+					"@id":      "https://remote.example/event/1",
+					tt.key:     tt.value,
+				},
+				CallerNodeID: mockNodeIDString,
+			})
+			require.ErrorIs(t, err, ErrInvalidJSONLD)
+			assert.Zero(t, repo.eventUpserts)
+			assert.Zero(t, repo.placeUpserts)
+			assert.Zero(t, repo.orgUpserts)
+		})
+	}
+}
+
+func TestSyncEventRejectsContextAliasForNonCC0License(t *testing.T) {
+	repo := &mockSyncRepo{}
+	service := NewSyncService(repo, nil, zerolog.Nop())
+	_, err := service.SyncEvent(context.Background(), SyncEventParams{
+		Payload: map[string]any{
+			"@context":   []any{"https://schema.org", map[string]any{"reuseTerms": "https://schema.org/license"}},
+			"@type":      "Event",
+			"@id":        "https://remote.example/event/1",
+			"name":       "Attributed event",
+			"startDate":  "2026-04-01T18:00:00Z",
+			"reuseTerms": "https://open.toronto.ca/open-data-licence/",
+		},
+		CallerNodeID: mockNodeIDString,
+	})
+	require.ErrorIs(t, err, ErrInvalidJSONLD)
+	assert.Zero(t, repo.eventUpserts)
+}

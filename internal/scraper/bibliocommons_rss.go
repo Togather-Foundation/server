@@ -306,13 +306,17 @@ func mapBCItem(item bcItem, id string, cfg SourceConfig, loc *time.Location, org
 		Image:                  upgradeToHTTPS(strings.TrimSpace(item.Enclosure.URL)),
 		EventDomain:            cfg.Domain,
 		License:                cfg.License,
+		AttributionText:        cfg.AttributionText,
+		AttributionURL:         cfg.AttributionURL,
 		Organizer:              organizer,
 		SuppressReviewWarnings: cfg.SuppressReviewWarnings,
 		Source: &events.SourceInput{
-			URL:     cfg.URL,
-			EventID: id,
-			Name:    cfg.Name,
-			License: cfg.License,
+			URL:             cfg.URL,
+			EventID:         id,
+			Name:            cfg.Name,
+			License:         cfg.License,
+			AttributionText: cfg.AttributionText,
+			AttributionURL:  cfg.AttributionURL,
 		},
 	}
 

@@ -26,7 +26,7 @@ SELECT e.id,
   ORDER BY o.start_time ASC;
 
 -- name: FindEventByDedupHash :one
-SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.dedup_hash,
+SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
        e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
        e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at
   FROM events e
@@ -57,9 +57,19 @@ UPDATE events
        event_domain = COALESCE(sqlc.narg('event_domain'), event_domain),
        keywords = COALESCE(sqlc.narg('keywords'), keywords),
        dedup_hash = COALESCE(sqlc.narg('dedup_hash'), dedup_hash),
+       license_attributions = CASE
+         WHEN sqlc.narg('attributions')::jsonb IS NULL THEN license_attributions
+         ELSE combine_event_license_attributions(
+           CASE WHEN license_attributions = '[]'::jsonb THEN
+             jsonb_build_array(jsonb_build_object(
+               'license', CASE WHEN license_status = 'cc0' THEN 'CC0-1.0' ELSE 'unknown' END,
+               'licenseURL', CASE WHEN license_status = 'cc0' THEN 'https://creativecommons.org/publicdomain/zero/1.0/' ELSE license_url END))
+           ELSE license_attributions END,
+           sqlc.narg('attributions')::jsonb)
+       END,
        updated_at = now()
  WHERE ulid = $1
-RETURNING id, ulid, name, description, lifecycle_state, event_domain, image_url, public_url, synthetic, keywords, dedup_hash, created_at, updated_at;
+RETURNING id, ulid, name, description, lifecycle_state, event_domain, image_url, public_url, synthetic, keywords, dedup_hash, created_at, updated_at, license_url, license_status, license_attributions;
 
 -- name: UpdateOccurrenceDatesByEventULID :exec
 -- Update the start_time, end_time, and is_all_day of all occurrences for an event

@@ -195,7 +195,7 @@ func TestLicenseStatusField(t *testing.T) {
 	t.Logf("Event license representation: %+v", license)
 }
 
-// TestProprietaryLicenseRejection verifies that non-CC0 licenses are rejected per FR-015
+// TestProprietaryLicenseRejection verifies that proprietary licenses are rejected per FR-015
 func TestProprietaryLicenseRejection(t *testing.T) {
 	env := setupTestEnv(t)
 

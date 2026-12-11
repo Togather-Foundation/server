@@ -16,9 +16,13 @@ func TestScraperSourceSync_RenameBeforeAttribution(t *testing.T) {
 	ctx := context.Background()
 	pool, _ := setupPostgres(t, ctx)
 	repo := NewScraperSourceRepository(pool)
-	params := scraper.UpsertParams{Name: "original", URL: "ignored-metadata", URLs: []string{"https://sync.example.org/feed.ics?view=1", "https://sync.example.org/other.ics"}, Schedule: "manual", TrustLevel: 8, License: "CC-BY-4.0", Enabled: true, MaxPages: 5, SuppressReviewWarnings: []string{"missing_image"}}
+	params := scraper.UpsertParams{Name: "original", URL: "ignored-metadata", URLs: []string{"https://sync.example.org/feed.ics?view=1", "https://sync.example.org/other.ics"}, Schedule: "manual", TrustLevel: 8, License: "CC-BY-4.0", AttributionText: "Credit the feed publisher.", AttributionURL: "https://sync.example.org/credits", Enabled: true, MaxPages: 5, SuppressReviewWarnings: []string{"missing_image"}}
 	_, err := repo.SyncConfig(ctx, params)
 	require.NoError(t, err)
+	stored, err := repo.GetByName(ctx, params.Name)
+	require.NoError(t, err)
+	require.Equal(t, params.AttributionText, stored.AttributionText)
+	require.Equal(t, params.AttributionURL, stored.AttributionURL)
 	var original string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id::text FROM sources WHERE feed_url='https://sync.example.org/feed.ics'`).Scan(&original))
 	params.Name = "renamed"
@@ -48,7 +52,7 @@ func TestScraperSourceSync_RenameBeforeAttribution(t *testing.T) {
 	view.SuppressReviewWarnings = []string{"missing_description"}
 	_, err = repo.SyncConfig(ctx, view)
 	require.ErrorContains(t, err, "source policy conflict")
-	stored, err := repo.GetByName(ctx, view.Name)
+	stored, err = repo.GetByName(ctx, view.Name)
 	require.NoError(t, err)
 	require.Equal(t, 3, stored.TrustLevel)
 	require.Equal(t, view.License, stored.License)
@@ -117,6 +121,7 @@ func TestSourceIdentityMigration_PreviousSlotUpsertRemainsUsable(t *testing.T) {
 func TestSourceLicenseKey_PreservesPolicyVersionAndVariant(t *testing.T) {
 	require.Equal(t, sourceLicenseKey("CC0-1.0"), sourceLicenseKey("https://creativecommons.org/publicdomain/zero/1.0/"))
 	require.Equal(t, sourceLicenseKey("CC-BY-4.0"), sourceLicenseKey("https://creativecommons.org/licenses/by/4.0/"))
+	require.Equal(t, sourceLicenseKey("OGL-Toronto"), sourceLicenseKey("https://open.toronto.ca/open-data-licence/"))
 	require.NotEqual(t, sourceLicenseKey("CC-BY-3.0"), sourceLicenseKey("CC-BY-4.0"))
 	require.NotEqual(t, sourceLicenseKey("CC-BY-SA-4.0"), sourceLicenseKey("CC-BY-4.0"))
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -1517,4 +1518,36 @@ func TestFieldMapResolver_Templating(t *testing.T) {
 		got := resolver.resolve(item, "name", "Name", zerolog.Nop())
 		assert.Equal(t, "Identity Event", got)
 	})
+}
+
+func TestTorontoCatalogueSampleKeepsAttribution(t *testing.T) {
+	t.Parallel()
+
+	// Selected fields from the City of Toronto Festivals & Events CKAN resource.
+	// The configured OData feed uses the same field names inside its value array.
+	const sample = `{"value":[{
+		"id":"c8fc97dc-4b83-43cb-a197-ced64ba710f1",
+		"event_name":"Winter Crafts & Cozy Treats: Holiday Season at Scarborough Museum",
+		"calendar_date":"2026-12-19T11:00:00-05:00",
+		"event_website":"https://www.toronto.ca/explore-enjoy/history-art-culture/museums/scarborough-museum/"
+	}]}`
+	client := &http.Client{Transport: occurrenceTransport(sample)}
+	source, err := LoadSourceConfig(filepath.Join(findRepoRoot(t), "configs", "sources", "city-of-toronto-events.yaml"), zerolog.Nop())
+	require.NoError(t, err)
+
+	extractor := NewRestExtractor(zerolog.Nop())
+	rows, err := extractor.Extract(t.Context(), source, client)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+
+	event, err := NormalizeRawEvent(rows[0], source, time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Equal(t, "Winter Crafts & Cozy Treats: Holiday Season at Scarborough Museum", event.Name)
+	require.Equal(t, "OGL-Toronto", event.License)
+	require.Equal(t, "Contains information licensed under the Open Government Licence – Toronto.", event.AttributionText)
+	require.Equal(t, "https://open.toronto.ca/dataset/festivals-events/", event.AttributionURL)
+	require.NotNil(t, event.Source)
+	require.Equal(t, event.License, event.Source.License)
+	require.Equal(t, event.AttributionText, event.Source.AttributionText)
+	require.Equal(t, event.AttributionURL, event.Source.AttributionURL)
 }

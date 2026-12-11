@@ -662,6 +662,33 @@ applies only when it exceeds the global request timeout; the larger of the two w
 Source configs live in `configs/sources/*.yaml`. The `_example.yaml` file is a
 fully-documented template. Sources starting with `_` are ignored by the loader.
 
+### Event licence and attribution
+
+Declare the publisher's licence in the source YAML. Supply the publisher's required
+credit and notices in `attribution_text` and link to the credited material or
+catalogue in `attribution_url` if available. The scraper carries these fields
+into event ingestion. Public event listings and details display the credit and
+canonical licence link. Contributions remain individually attributed after merging.
+
+Deploy the server and apply its database migrations before syncing a config that
+uses attribution. Run `server scrape sync` on the upgraded server after changing
+YAML so scheduled runs see the stored config. On staging and production this sync
+is part of deployment. Review any reported feed licence conflict before scraping.
+The Toronto migration corrects existing records identified by this feed's provenance.
+
+For a staging smoke check, validate and dry-run the source with
+`server scrape source --source-file <path> --dry-run --verbose`. Ingest a staging
+sample and verify the credit and licence link on the event detail and its listing.
+Request the public event as JSON and JSON-LD and verify that it carries the same
+attribution. For mixed terms, verify that each contributor's credit is visible.
+
+The [City of Toronto Festivals & Events catalogue](https://open.toronto.ca/dataset/festivals-events/)
+uses `OGL-Toronto`. The catalogue's sample replay covers attribution even when
+the configured C3 endpoint yields only past events. The December 2026 dry run
+received 1,000 rows on one page and found no eligible events after filtering past
+occurrences. Feed coverage and venue extraction require separate verification.
+The required statement links to the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-licence/).
+
 ### Per-Feed Provenance and Source Identity
 
 A provenance `sources` row represents **one normalized feed URL**. Its `feed_url`
@@ -916,6 +943,8 @@ tier: 1
 schedule: "daily"         # daily | weekly | manual
 trust_level: 5            # 1–10, maps to SEL source trust
 license: "CC-BY-4.0"
+attribution_text: "Events supplied by My Arts Venue. Event data normalized by Togather."
+attribution_url: "https://example.com/events"
 domain: arts
 enabled: true
 event_url_pattern: "/events/*"   # Colly URL filter
@@ -1369,7 +1398,9 @@ at debug level and the URL is left empty.
 | `enabled` | `true` | Set `false` to disable without deleting |
 | `schedule` | `"manual"` | Hint for future scheduling (`daily`, `weekly`, `manual`) |
 | `trust_level` | `5` | SEL source trust score (1–10) |
-| `license` | `""` | License applied to ingested events |
+| `license` | `CC0-1.0` | License applied to ingested events. Supported IDs are `CC0-1.0`, `CC-BY-4.0`, and `OGL-Toronto`. Unknown terms fail configuration validation. |
+| `attribution_text` | Unset | Credit and notices supplied by the publisher. Required for CC BY 4.0. Toronto uses the licence's prescribed credit when the publisher supplies no specific statement. |
+| `attribution_url` | Unset | Optional HTTP(S) link to the attribution or catalogue page. The licence ID supplies the canonical licence link. |
 | `exclude_url_pattern` | `""` | Go regex rejecting extracted event-page URLs across every tier. See [Per-source event exclusions](#per-source-event-exclusions). |
 | `exclude_title_pattern` | `""` | Go regex rejecting extracted event titles across every tier. Either exclusion pattern can reject an event. |
 | `event_url_pattern` | `""` | Colly URL allow-list pattern |

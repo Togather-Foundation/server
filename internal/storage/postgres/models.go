@@ -136,8 +136,9 @@ type Event struct {
 	MergedIntoID          pgtype.UUID        `json:"merged_into_id"`
 	DeletionReason        pgtype.Text        `json:"deletion_reason"`
 	// First time the event entered a public lifecycle state (NULL = never public). Maintained by trg_events_first_published_at; gates public tombstones and change-feed delete rows.
-	FirstPublishedAt pgtype.Timestamptz `json:"first_published_at"`
-	Synthetic        bool               `json:"synthetic"`
+	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
+	Synthetic           bool               `json:"synthetic"`
+	LicenseAttributions []byte             `json:"license_attributions"`
 }
 
 type EventChange struct {
@@ -573,6 +574,8 @@ type ScraperSource struct {
 	ExcludeUrlPattern             string             `json:"exclude_url_pattern"`
 	ExcludeTitlePattern           string             `json:"exclude_title_pattern"`
 	HorizonDays                   pgtype.Int4        `json:"horizon_days"`
+	AttributionText               string             `json:"attribution_text"`
+	AttributionUrl                string             `json:"attribution_url"`
 }
 
 type ScraperSubmission struct {

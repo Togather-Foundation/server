@@ -170,6 +170,41 @@ func (q *Queries) GetCanonicalFieldValue(ctx context.Context, arg GetCanonicalFi
 	return i, err
 }
 
+const getEventSourceLicensePolicy = `-- name: GetEventSourceLicensePolicy :one
+SELECT s.license_type, s.license_url, COALESCE(s.feed_url, '') AS feed_url,
+       COALESCE(sc.attribution_text, '') AS attribution_text,
+       COALESCE(sc.attribution_url, '') AS attribution_url
+  FROM sources s
+  LEFT JOIN LATERAL (
+    SELECT c.attribution_text, c.attribution_url
+      FROM scraper_sources c
+     WHERE rtrim(c.url, '/') = s.feed_url AND c.name = s.name
+     LIMIT 1
+  ) sc ON true
+ WHERE s.id = $1
+`
+
+type GetEventSourceLicensePolicyRow struct {
+	LicenseType     string `json:"license_type"`
+	LicenseUrl      string `json:"license_url"`
+	FeedUrl         string `json:"feed_url"`
+	AttributionText string `json:"attribution_text"`
+	AttributionUrl  string `json:"attribution_url"`
+}
+
+func (q *Queries) GetEventSourceLicensePolicy(ctx context.Context, sourceID pgtype.UUID) (GetEventSourceLicensePolicyRow, error) {
+	row := q.db.QueryRow(ctx, getEventSourceLicensePolicy, sourceID)
+	var i GetEventSourceLicensePolicyRow
+	err := row.Scan(
+		&i.LicenseType,
+		&i.LicenseUrl,
+		&i.FeedUrl,
+		&i.AttributionText,
+		&i.AttributionUrl,
+	)
+	return i, err
+}
+
 const getEventSources = `-- name: GetEventSources :many
 
 SELECT

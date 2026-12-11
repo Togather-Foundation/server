@@ -198,3 +198,15 @@ FROM sources s
 JOIN event_sources es ON es.source_id = s.id
 WHERE es.event_id = $1
 ORDER BY s.trust_level DESC, s.name ASC;
+-- name: GetEventSourceLicensePolicy :one
+SELECT s.license_type, s.license_url, COALESCE(s.feed_url, '') AS feed_url,
+       COALESCE(sc.attribution_text, '') AS attribution_text,
+       COALESCE(sc.attribution_url, '') AS attribution_url
+  FROM sources s
+  LEFT JOIN LATERAL (
+    SELECT c.attribution_text, c.attribution_url
+      FROM scraper_sources c
+     WHERE rtrim(c.url, '/') = s.feed_url AND c.name = s.name
+     LIMIT 1
+  ) sc ON true
+ WHERE s.id = sqlc.arg('source_id');

@@ -42,7 +42,7 @@ Build a Go backend server implementing the Shared Events Library (SEL) with:
 | Dereferenceable URIs | ✅ PASS | Content negotiation (HTML, JSON-LD, Turtle) required per FR-004 and FR-016 |
 | Federation URI preservation | ✅ PASS | `origin_node_id` tracking, never re-mint foreign URIs per architecture doc |
 | SHACL validation | ✅ PASS | CI/CD gate on `shapes/*.ttl` per SC-009 |
-| License compliance | ✅ PASS | CC0 rejection at ingestion boundary per FR-015 |
+| License compliance | ✅ PASS | Supported license validation and contributor attribution per FR-015 |
 
 ### II. Provenance as First-Class Concern
 

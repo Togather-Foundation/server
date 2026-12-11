@@ -568,7 +568,7 @@ The SEL database implements a **three-layer hybrid architecture** designed to ba
 - **Federated by Design**: Origin tracking and URI preservation built-in
 - **Provenance as First-Class**: Field-level attribution and conflict resolution
 - **Temporal Correctness**: Timezone handling, lifecycle states, bitemporal tracking
-- **License Clarity**: Per-source validation (CC0 requirement for sharing)
+- **License Clarity**: Per-source validation, with contributor terms preserved on publication
 - **SHACL Validation**: Against Artsdata shapes in CI/CD
 
 ### Core Entity Pattern: Events
@@ -629,7 +629,7 @@ Events use a two-table pattern to separate identity from temporal data:
 
 **Sources Registry** (`sources`):
 - Trust levels (1-10 scale): 10 = official, 5 = community, 1 = unverified
-- License information (CC0, CC-BY, proprietary)
+- License information (CC0 1.0, CC BY 4.0, Open Government Licence – Toronto)
 - Rate limiting configuration
 - Contact information for source maintainers
 

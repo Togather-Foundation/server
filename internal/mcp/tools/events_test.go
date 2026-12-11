@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -865,4 +866,45 @@ func TestEventSearchTimeoutToolErrors(t *testing.T) {
 		require.True(t, result.IsError)
 		require.Contains(t, resultText(t, result), events.ErrSearchTimeout.Error())
 	})
+}
+
+func TestEventToolProjectionsPreserveContributorLicencesWithoutBlanketCC0(t *testing.T) {
+	event := events.Event{
+		ULID:          "01HX1234567890ABCDEFGHJKMN",
+		Name:          "Mixed terms",
+		LicenseStatus: "mixed",
+		Attributions: []events.LicenseAttribution{
+			{License: events.LicenseCCBY, LicenseURL: "https://creativecommons.org/licenses/by/4.0/", AttributionText: "Local contributor"},
+			{License: events.LicenseToronto, LicenseURL: "https://open.toronto.ca/open-data-licence/", AttributionText: "City of Toronto"},
+		},
+	}
+	for _, payload := range []map[string]any{
+		buildListItem(event, "https://test.example.com", nil, nil, nil, zerolog.Nop(), true),
+		buildEventPayload(context.Background(), &event, "https://test.example.com", nil, nil, nil, zerolog.Nop()),
+	} {
+		require.NotContains(t, payload, "license")
+		require.Equal(t, "mixed", payload["sel:licenseStatus"])
+		data, err := json.Marshal(payload["sel:attributions"])
+		require.NoError(t, err)
+		require.Contains(t, string(data), "Local contributor")
+		require.Contains(t, string(data), "City of Toronto")
+		require.Contains(t, string(data), "https://open.toronto.ca/open-data-licence/")
+	}
+}
+
+func TestEventToolUnknownContributionOmitsUnresolvedLicenseURL(t *testing.T) {
+	event := events.Event{
+		ULID:          "01HX1234567890ABCDEFGHJKMN",
+		Name:          "Unresolved terms",
+		LicenseStatus: "unknown",
+		Attributions: []events.LicenseAttribution{
+			{License: "unknown", SourceURL: "https://example.org/events"},
+		},
+	}
+	payload := buildEventPayload(context.Background(), &event, "https://test.example.com", nil, nil, nil, zerolog.Nop())
+	require.NotContains(t, payload, "license")
+	require.Equal(t, "unknown", payload["sel:licenseStatus"])
+	data, err := json.Marshal(payload["sel:attributions"])
+	require.NoError(t, err)
+	require.JSONEq(t, `[{"sel:licenseId":"unknown","sel:sourceUrl":"https://example.org/events"}]`, string(data))
 }

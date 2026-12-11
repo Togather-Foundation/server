@@ -142,6 +142,8 @@ func (s *IngestService) createEventCore(
 	var nearDuplicateCandidates []NearDuplicateCandidate
 	var nearDuplicateOfID *string
 
+	var attributions []LicenseAttribution
+
 	// ── 3. Source resolution ─────────────────────────────────────────────────
 	sourceID := opts.SourceID
 	if validated.Source != nil && validated.Source.URL != "" {
@@ -152,6 +154,10 @@ func (s *IngestService) createEventCore(
 			return nil, err
 		}
 		sourceID = resolvedID
+		if err := applySourceLicensePolicy(ctx, s.repo, &validated, sourceID); err != nil {
+			return nil, err
+		}
+		attributions = eventLicenseAttributions(validated)
 
 		existing, err := s.repo.FindByFeedEventID(ctx, validated.Source.URL, validated.Source.EventID, validated.Synthetic)
 		if err == nil && existing != nil {
@@ -221,7 +227,9 @@ func (s *IngestService) createEventCore(
 					}
 				}
 
-				if changed {
+				updates.Attributions = additionalLicenseAttributions(existing, attributions)
+				changed = changed || hasAttributionObligations(updates.Attributions)
+				if changed || len(updates.Attributions) > 0 {
 					existing, err = s.repo.UpdateEvent(ctx, existing.ULID, updates)
 					if err != nil {
 						return nil, fmt.Errorf("feed event-ID auto-merge update: %w", err)
@@ -237,6 +245,13 @@ func (s *IngestService) createEventCore(
 		} else if err != nil && err != ErrNotFound {
 			return nil, err
 		}
+	}
+
+	if attributions == nil {
+		if err := applySourceLicensePolicy(ctx, s.repo, &validated, sourceID); err != nil {
+			return nil, err
+		}
+		attributions = eventLicenseAttributions(validated)
 	}
 
 	// ── 4. Layer 1 dedup hash ────────────────────────────────────────────────
@@ -282,7 +297,9 @@ func (s *IngestService) createEventCore(
 					}
 				}
 				updates, changed := AutoMergeFields(existing, validated, existingTrust, newTrust)
-				if changed {
+				updates.Attributions = additionalLicenseAttributions(existing, attributions)
+				changed = changed || hasAttributionObligations(updates.Attributions)
+				if changed || len(updates.Attributions) > 0 {
 					existing, err = s.repo.UpdateEvent(ctx, existing.ULID, updates)
 					if err != nil {
 						return nil, fmt.Errorf("auto-merge update: %w", err)
@@ -339,6 +356,16 @@ func (s *IngestService) createEventCore(
 					}
 				}
 			case "pending":
+				event, err := s.repo.GetByULID(ctx, existingReview.EventULID)
+				if err != nil {
+					return nil, fmt.Errorf("get event for pending update: %w", err)
+				}
+				if additions := additionalLicenseAttributions(event, attributions); len(additions) > 0 {
+					event, err = s.repo.UpdateEvent(ctx, existingReview.EventULID, UpdateEventParams{Attributions: additions})
+					if err != nil {
+						return nil, fmt.Errorf("preserve incoming licence for pending event: %w", err)
+					}
+				}
 				if len(warnings) == 0 {
 					_, err := s.repo.ApproveReview(ctx, existingReview.ID, "system", stringPtr("Auto-approved: resubmission with no warnings"))
 					if err != nil {
@@ -375,10 +402,6 @@ func (s *IngestService) createEventCore(
 				if err != nil {
 					return nil, fmt.Errorf("update review queue entry: %w", err)
 				}
-				event, err := s.repo.GetByULID(ctx, existingReview.EventULID)
-				if err != nil {
-					return nil, fmt.Errorf("get event for pending update: %w", err)
-				}
 				return &CreateEventCoreResult{
 					IngestResult: &IngestResult{Event: event, NeedsReview: true, Warnings: warnings},
 				}, nil
@@ -402,6 +425,7 @@ func (s *IngestService) createEventCore(
 	if eventDomain == "" {
 		eventDomain = "arts"
 	}
+	licenseStatus, canonicalLicenseURL := projectLicense(attributions)
 	params := EventCreateParams{
 		Synthetic:           validated.Synthetic,
 		ULID:                ulidValue,
@@ -417,8 +441,9 @@ func (s *IngestService) createEventCore(
 		Keywords:            validated.Keywords,
 		InLanguage:          validated.InLanguage,
 		IsAccessibleForFree: validated.IsAccessibleForFree,
-		LicenseURL:          licenseURL(validated.License),
-		LicenseStatus:       "cc0",
+		Attributions:        attributions,
+		LicenseURL:          canonicalLicenseURL,
+		LicenseStatus:       licenseStatus,
 		Confidence:          floatPtr(reviewConfidence(validated, len(warnings) > 0, s.validationConfig)),
 		OriginNodeID:        nil,
 	}

@@ -34,7 +34,7 @@ You're building a **SEL-compatible node** or system that participates in the fed
 - URI scheme follows `https://{node-domain}/{entity-type}/{ulid}`
 - JSON-LD output validates against SHACL shapes
 - Content negotiation supports `application/ld+json`
-- CC0 license for all exported data
+- License and attribution on public event records, with CC0 eligibility for CC0-only exports
 - RFC 7807 error responses
 
 ### SHOULD (Strongly Recommended)
@@ -175,7 +175,7 @@ curl -X POST https://your-node.example.org/api/v1/federation/sync \
 - [ ] RFC 7807 error responses
 - [ ] Change feed at `/api/v1/feeds/changes`
 - [ ] Federation sync at `/api/v1/federation/sync`
-- [ ] CC0 license in all exports
+- [ ] Applicable license and contributor attribution in public event records
 - [ ] URI preservation for federated events
 - [ ] OpenAPI 3.1 documentation at `/api/v1/openapi.json`
 

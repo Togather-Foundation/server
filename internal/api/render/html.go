@@ -1,11 +1,15 @@
 package render
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"html"
+	"html/template"
 	"strings"
 	"time"
+
+	"github.com/Togather-Foundation/server/internal/jsonld/schema"
 )
 
 // RenderEventHTML renders an event as HTML with embedded JSON-LD
@@ -21,7 +25,72 @@ func RenderEventHTML(eventData map[string]any) (string, error) {
 		return "", fmt.Errorf("failed to marshal JSON-LD: %w", err)
 	}
 
-	return buildHTML(name, "Event", buildEventBody(name, description, startDate, location, organizer), string(jsonldBytes)), nil
+	var licensing schema.EventLicensing
+	if err := json.Unmarshal(jsonldBytes, &licensing); err != nil {
+		return "", fmt.Errorf("failed to read licence attribution: %w", err)
+	}
+
+	var body bytes.Buffer
+	body.WriteString(buildEventBody(name, description, startDate, location, organizer))
+	if err := eventPublicTemplates.ExecuteTemplate(&body, "attribution", licensing.Attributions); err != nil {
+		return "", fmt.Errorf("failed to render licence attribution: %w", err)
+	}
+	return buildHTML(name, "Event", body.String(), string(jsonldBytes)), nil
+}
+
+var eventPublicTemplates = template.Must(template.New("events").Funcs(template.FuncMap{
+	"formatDate": formatDateTime,
+	"visibleCredits": func(entries []schema.EventAttribution) []schema.EventAttribution {
+		var credits []schema.EventAttribution
+		for _, entry := range entries {
+			if entry.AttributionText != "" {
+				credits = append(credits, entry)
+			}
+		}
+		return credits
+	},
+}).Parse(`
+{{define "attribution"}}
+  {{with visibleCredits .}}<div class="attribution">
+    <strong>Attribution</strong>
+    <ul>
+    {{range .}}
+      <li>
+        {{if .AttributionURL}}<a href="{{.AttributionURL}}">{{.AttributionText}}</a>
+        {{else if .SourceURL}}<a href="{{.SourceURL}}">{{.AttributionText}}</a>
+        {{else}}{{.AttributionText}}{{end}}
+        {{if .LicenseURL}} · <a href="{{.LicenseURL}}" rel="license">{{.LicenseID}}</a>{{end}}
+      </li>
+    {{end}}
+    </ul>
+  </div>{{end}}
+{{end}}
+{{define "list"}}
+  {{range .Items}}
+  <article>
+    <h2><a href="{{.ID}}">{{.Name}}</a></h2>
+    {{if .StartDate}}<time datetime="{{.StartDate}}">{{formatDate .StartDate}}</time>{{end}}
+    {{if .Description}}<p>{{.Description}}</p>{{end}}
+    {{template "attribution" .Attributions}}
+  </article>
+  {{else}}
+  <p>No events found.</p>
+  {{end}}
+  {{if .NextPage}}<p><a href="{{.NextPage}}" rel="next">Next page</a></p>{{end}}
+{{end}}
+`))
+
+// RenderEventListHTML renders a page of public event summaries and their credits.
+func RenderEventListHTML(items []*schema.EventSummary, nextPage string) (string, error) {
+	var body bytes.Buffer
+	data := struct {
+		Items    []*schema.EventSummary
+		NextPage string
+	}{Items: items, NextPage: nextPage}
+	if err := eventPublicTemplates.ExecuteTemplate(&body, "list", data); err != nil {
+		return "", fmt.Errorf("failed to render event list: %w", err)
+	}
+	return buildHTML("Events", "Shared Events Library", body.String(), ""), nil
 }
 
 // RenderPlaceHTML renders a place as HTML with embedded JSON-LD
@@ -53,6 +122,10 @@ func RenderOrganizationHTML(orgData map[string]any) (string, error) {
 
 // buildHTML creates the full HTML document structure
 func buildHTML(title, entityType, bodyContent, jsonld string) string {
+	var structuredData string
+	if jsonld != "" {
+		structuredData = "<script type=\"application/ld+json\">\n" + jsonld + "\n</script>"
+	}
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -69,9 +142,7 @@ func buildHTML(title, entityType, bodyContent, jsonld string) string {
     .value { color: #333; }
     footer { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid #ddd; color: #666; font-size: 0.9rem; }
   </style>
-  <script type="application/ld+json">
-%s
-  </script>
+  %s
 </head>
 <body>
   <div class="type">%s</div>
@@ -83,7 +154,7 @@ func buildHTML(title, entityType, bodyContent, jsonld string) string {
     <p>This page is part of the <a href="https://togather.foundation">Shared Events Library</a>.</p>
   </footer>
 </body>
-</html>`, html.EscapeString(title), jsonld, html.EscapeString(entityType), html.EscapeString(title), bodyContent)
+</html>`, html.EscapeString(title), structuredData, html.EscapeString(entityType), html.EscapeString(title), bodyContent)
 }
 
 // buildEventBody creates the body content for an event

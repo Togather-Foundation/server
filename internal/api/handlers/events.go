@@ -11,6 +11,7 @@ import (
 
 	"github.com/Togather-Foundation/server/internal/api/middleware"
 	"github.com/Togather-Foundation/server/internal/api/problem"
+	"github.com/Togather-Foundation/server/internal/api/render"
 	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/domain/ids"
 	"github.com/Togather-Foundation/server/internal/domain/organizations"
@@ -117,6 +118,18 @@ func icsAlternateLink(baseURL, path string) string {
 }
 
 func (h *EventsHandler) List(w http.ResponseWriter, r *http.Request) {
+	h.list(w, r, false)
+}
+
+// ListPage serves the public event directory.
+func (h *EventsHandler) ListPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "Accept")
+	accept := r.Header.Get("Accept")
+	h.list(w, r, strings.Contains(accept, "text/html") ||
+		(!strings.Contains(accept, "application/ld+json") && !strings.Contains(accept, "application/json")))
+}
+
+func (h *EventsHandler) list(w http.ResponseWriter, r *http.Request, asHTML bool) {
 	if h == nil || h.Service == nil {
 		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", nil, h.Env)
 		return
@@ -147,6 +160,7 @@ func (h *EventsHandler) List(w http.ResponseWriter, r *http.Request) {
 		item.Synthetic = event.Synthetic
 		item.URL = event.PublicURL
 		item.Keywords = event.Keywords
+		item.EventLicensing = schema.EventLicensingFromEvent(&event)
 
 		// Add startDate (required per Interop Profile §3.1)
 		if len(event.Occurrences) > 0 {
@@ -193,6 +207,23 @@ func (h *EventsHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Link", icsAlternateLink(h.BaseURL, "/api/v1/events.ics"))
+	if asHTML {
+		query := r.URL.Query()
+		nextPage := ""
+		if result.NextCursor != "" {
+			query.Del("cursor")
+			query.Set("after", result.NextCursor)
+			nextPage = "?" + query.Encode()
+		}
+		page, err := render.RenderEventListHTML(items, nextPage)
+		if err != nil {
+			problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.Env)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(page))
+		return
+	}
 	resp := listResponse{Items: items, NextCursor: result.NextCursor, Warnings: warnings}
 	if h.Loc != nil {
 		resp.TimeZone = h.Loc.String()
@@ -328,6 +359,7 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	event.ID = eventURI(h.BaseURL, result)
 	if result != nil && result.Event != nil {
 		event.Synthetic = result.Event.Synthetic
+		event.EventLicensing = schema.EventLicensingFromEvent(result.Event)
 	}
 	event.Location = location
 
@@ -560,13 +592,7 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	// Add organizer as embedded Organization when possible, URI reference as fallback
 	event.Organizer = h.resolveEventOrganizer(r.Context(), h.BaseURL, item.OrganizerID, h.OrgResolver)
 
-	// Add license information per FR-024
-	if item.LicenseURL != "" {
-		event.License = item.LicenseURL
-	} else {
-		// Default to CC0 if not specified
-		event.License = "https://creativecommons.org/publicdomain/zero/1.0/"
-	}
+	event.EventLicensing = schema.EventLicensingFromEvent(item)
 
 	// Add federation URI as sameAs if present (federated events)
 	if item.FederationURI != nil && *item.FederationURI != "" {
@@ -582,8 +608,10 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if includeProvenance && h.ProvenanceService != nil {
 		// Get source attribution
 		sources, err := h.ProvenanceService.GetEventSourceAttribution(r.Context(), item.ID)
+		sourceCredits := sourceCreditsByURL(event.Attributions)
+		legacyCC0 := len(event.Attributions) == 0 && event.LicenseStatus == "cc0"
 		if err == nil && len(sources) > 0 {
-			resp.Sources = buildSourcesPayload(sources)
+			resp.Sources = buildSourcesPayload(sources, sourceCredits, legacyCC0)
 		}
 
 		// Get field-level provenance if requested
@@ -595,7 +623,7 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err == nil && len(fieldProvenance) > 0 {
-			resp.Provenance = buildFieldProvenancePayload(fieldProvenance)
+			resp.Provenance = buildFieldProvenancePayload(fieldProvenance, sourceCreditsByID(sources, sourceCredits), legacyCC0)
 		}
 	}
 
@@ -838,20 +866,75 @@ func isValidFieldChar(ch rune) bool {
 		ch == '_' || ch == '-' || ch == '~'
 }
 
+// sourceCreditsByURL groups attribution snapshots by feed identity.
+func sourceCreditsByURL(credits []schema.EventAttribution) map[string][]schema.EventAttribution {
+	byURL := make(map[string][]schema.EventAttribution)
+	for _, credit := range credits {
+		if credit.SourceURL != "" {
+			key := strings.TrimRight(credit.SourceURL, "/")
+			byURL[key] = append(byURL[key], credit)
+		}
+	}
+	return byURL
+}
+
+// Field provenance has a source ID but no feed URL. A legacy source registry
+// row can represent multiple feeds, so retain the credit from each.
+func sourceCreditsByID(sources []provenance.EventSourceAttribution, byURL map[string][]schema.EventAttribution) map[string][]schema.EventAttribution {
+	byID := make(map[string][]schema.EventAttribution)
+	seenFeeds := make(map[[2]string]bool)
+	for _, source := range sources {
+		url := strings.TrimRight(source.SourceURL, "/")
+		key := [2]string{source.SourceID, url}
+		if seenFeeds[key] {
+			continue
+		}
+		seenFeeds[key] = true
+		byID[source.SourceID] = append(byID[source.SourceID], byURL[url]...)
+	}
+	return byID
+}
+
+// addProvenanceLicensing uses the contribution snapshots when available. A
+// live registry declaration can only back a legacy event already marked CC0.
+func addProvenanceLicensing(source map[string]any, credits []schema.EventAttribution, legacyCC0 bool, registryLicence string) {
+	if len(credits) == 0 {
+		if legacyCC0 && registryLicence != "" {
+			terms, supported := events.ResolveLicense(registryLicence)
+			if supported && terms.License == events.LicenseCC0 {
+				source["license"] = terms.LicenseURL
+			}
+		}
+		return
+	}
+
+	source["sel:attributions"] = credits
+	licence := credits[0].LicenseURL
+	for _, credit := range credits {
+		if credit.LicenseURL != licence || credit.LicenseID == "unknown" {
+			return
+		}
+	}
+	if licence != "" {
+		source["license"] = licence
+	}
+}
+
 // buildSourcesPayload constructs sources attribution array for JSON-LD response (FR-024)
-func buildSourcesPayload(sources []provenance.EventSourceAttribution) []map[string]any {
+func buildSourcesPayload(sources []provenance.EventSourceAttribution, credits map[string][]schema.EventAttribution, legacyCC0 bool) []map[string]any {
 	result := make([]map[string]any, 0, len(sources))
 	for _, src := range sources {
 		source := map[string]any{
-			"@type":   "DataFeed",
-			"name":    src.SourceName,
-			"url":     src.SourceURL,
-			"license": src.LicenseURL,
+			"@type": "DataFeed",
+			"name":  src.SourceName,
+			"url":   schema.SafeEventAttributionURL(src.SourceURL),
 			"provider": map[string]any{
 				"@type": "Organization",
 				"name":  src.SourceName,
 			},
 		}
+
+		addProvenanceLicensing(source, credits[strings.TrimRight(src.SourceURL, "/")], legacyCC0, src.LicenseURL)
 
 		// Add optional fields
 		if src.Confidence != nil {
@@ -870,7 +953,7 @@ func buildSourcesPayload(sources []provenance.EventSourceAttribution) []map[stri
 }
 
 // buildFieldProvenancePayload constructs field-level provenance map for JSON-LD response
-func buildFieldProvenancePayload(provenanceInfo []provenance.FieldProvenanceInfo) map[string]any {
+func buildFieldProvenancePayload(provenanceInfo []provenance.FieldProvenanceInfo, credits map[string][]schema.EventAttribution, legacyCC0 bool) map[string]any {
 	// Group provenance by field path
 	grouped := provenance.GroupProvenanceByField(provenanceInfo)
 
@@ -881,13 +964,14 @@ func buildFieldProvenancePayload(provenanceInfo []provenance.FieldProvenanceInfo
 
 		fieldInfo := make([]map[string]any, 0, len(entries))
 		for _, entry := range entries {
+			source := map[string]any{
+				"name":       entry.SourceName,
+				"type":       entry.SourceType,
+				"trustLevel": entry.TrustLevel,
+			}
+			addProvenanceLicensing(source, credits[entry.SourceID], legacyCC0, entry.LicenseURL)
 			info := map[string]any{
-				"source": map[string]any{
-					"name":       entry.SourceName,
-					"type":       entry.SourceType,
-					"trustLevel": entry.TrustLevel,
-					"license":    entry.LicenseURL,
-				},
+				"source":     source,
 				"confidence": entry.Confidence,
 				"observedAt": entry.ObservedAt.Format(time.RFC3339),
 			}

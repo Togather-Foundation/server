@@ -13,6 +13,7 @@ import (
 	"github.com/Togather-Foundation/server/internal/domain/ids"
 	"github.com/Togather-Foundation/server/internal/domain/organizations"
 	"github.com/Togather-Foundation/server/internal/domain/places"
+	"github.com/Togather-Foundation/server/internal/jsonld/schema"
 	"github.com/Togather-Foundation/server/internal/timeutil"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/rs/zerolog"
@@ -498,6 +499,7 @@ func buildListItem(event events.Event, baseURL string, placeRes PlaceResolver, o
 		item["organizer"] = organizer
 	}
 
+	addEventLicensing(item, &event)
 	return item
 }
 
@@ -551,17 +553,26 @@ func buildEventPayload(ctx context.Context, event *events.Event, baseURL string,
 		payload["organizer"] = organizer
 	}
 
-	if event.LicenseURL != "" {
-		payload["license"] = event.LicenseURL
-	} else {
-		payload["license"] = "https://creativecommons.org/publicdomain/zero/1.0/"
-	}
+	addEventLicensing(payload, event)
 
 	if event.FederationURI != nil && *event.FederationURI != "" {
 		payload["sameAs"] = *event.FederationURI
 	}
 
 	return payload
+}
+
+func addEventLicensing(payload map[string]any, event *events.Event) {
+	licensing := schema.EventLicensingFromEvent(event)
+	if licensing.License != "" {
+		payload["license"] = licensing.License
+	}
+	if licensing.LicenseStatus != "" {
+		payload["sel:licenseStatus"] = licensing.LicenseStatus
+	}
+	if len(licensing.Attributions) != 0 {
+		payload["sel:attributions"] = licensing.Attributions
+	}
 }
 
 // resolveEventLocation resolves the event's venue to an embedded Place object.

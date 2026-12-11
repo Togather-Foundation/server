@@ -92,6 +92,8 @@ func (e *ICSExtractor) Extract(ctx context.Context, cfg SourceConfig, icsConfig 
 		SourceName:             cfg.Name,
 		TrustLevel:             cfg.TrustLevel,
 		License:                cfg.License,
+		AttributionText:        cfg.AttributionText,
+		AttributionURL:         cfg.AttributionURL,
 		Timezone:               cfg.Timezone,
 		CountryCode:            "CA",
 		SuppressReviewWarnings: cfg.SuppressReviewWarnings,

@@ -162,6 +162,52 @@ After a failed down migration, inspect the intact schema and follow the
 before retrying; the migration runner can mark its version dirty even though
 the transaction rolled back.
 
+### Event license attribution (migration 000066)
+
+Keep an attribution-aware application version in service once the database
+contains attribution-required or mixed events. Earlier versions cannot display
+contributor notices and their federation feeds can share affected events without
+the current license filter. For rollback to a pre-attribution version, restore
+a pre-deployment database snapshot and account for event and provenance updates
+since the snapshot. Keep the current database backup for recovery. Migration
+`000066` refuses to migrate down while event or configured-source attribution
+obligations remain. If an attempted down migration marks the version dirty,
+inspect the schema and follow [dirty migration recovery](migrations.md#issue-2-dirty-migration-state).
+
+If the licence transition fails before cutover, inspect the migration version
+and deployment logs with the outgoing slot stopped. The ordinary deployment
+preflight needs a running active slot, so a stopped outgoing slot cannot serve
+as the basis for retrying the automated deployment.
+
+For forward recovery, resolve any failed migration and confirm version
+`000066` or later is clean. Use the reviewed checkout on the deployment host
+and the built attribution-aware image. In a Bash subshell, source
+`deploy/scripts/deploy.sh`, call `init_logging <environment>`, run
+`validate_config <environment>` and `validate_git_commit`, then call
+`acquire_lock <environment>`. Verify which slot is serving traffic and confirm
+that the inactive slot is the intended candidate before using these helpers:
+
+- Start or recreate the attribution-aware candidate with
+  `deploy_to_slot <environment> <candidate-slot>`, then run
+  `validate_health <environment> <candidate-slot>`.
+- Run `docker exec togather-server-<candidate-slot> /app/server source preflight --sources /app/configs/sources --json`.
+  Resolve any reported conflict before running `sync_sources <environment> <candidate-slot>`.
+- On successful sync, run `switch_traffic <environment> <candidate-slot>` and
+  `update_deployment_state <environment> active`. End the subshell to release
+  the deployment lock. Verify the candidate is serving the migrated events.
+
+If traffic already switched and state recording failed, verify the serving
+candidate and repair deployment state under the lock before another rollout.
+For recovery using the outgoing application version, keep both app slots and all
+writers stopped, restore the verified pre-migration snapshot using the
+[database restore procedure](migrations.md), and verify the recorded migration
+version before restarting the outgoing slot. Under the deployment lock,
+restore the recorded deployment state and Caddy routing to the outgoing slot
+if traffic already switched. Verify the outgoing slot's local health and public
+routing before reopening traffic. The restore returns data to the snapshot
+point. Retain a separate copy of the migrated database if it contains writes
+that need reconciliation.
+
 ## Troubleshooting
 
 - **No previous deployment found**: first deployment or cleared state; redeploy target version.

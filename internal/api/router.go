@@ -668,6 +668,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	mux.Handle("POST /api/v1/scraper/submissions", publicSubmitURLs)
 
 	// Public HTML and Turtle placeholders for content negotiation tests
+	mux.Handle("GET /events", rateLimitPublic(http.HandlerFunc(eventsHandler.ListPage)))
 	mux.Handle("/events/{id}", publicEventPage)
 	mux.Handle("/places/{id}", publicPlacePage)
 	mux.Handle("/organizations/{id}", publicOrgPage)

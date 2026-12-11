@@ -48,12 +48,14 @@ type SourceConfig struct {
 	// set, URL is not validated and not used for fetching — GetURLs() returns
 	// URLs instead, and URL is stored only as human-readable metadata (e.g. in
 	// scraper_run records). See also: ValidateConfig for the url-skip behaviour.
-	URL        string   `yaml:"url"               json:"url"`
-	URLs       []string `yaml:"urls,omitempty"    json:"urls,omitempty"`
-	Tier       int      `yaml:"tier"              json:"tier"`
-	Schedule   string   `yaml:"schedule"          json:"schedule"`
-	TrustLevel int      `yaml:"trust_level"       json:"trust_level"`
-	License    string   `yaml:"license"           json:"license"`
+	URL             string   `yaml:"url"               json:"url"`
+	URLs            []string `yaml:"urls,omitempty"    json:"urls,omitempty"`
+	Tier            int      `yaml:"tier"              json:"tier"`
+	Schedule        string   `yaml:"schedule"          json:"schedule"`
+	TrustLevel      int      `yaml:"trust_level"       json:"trust_level"`
+	License         string   `yaml:"license"           json:"license"`
+	AttributionText string   `yaml:"attribution_text" json:"attribution_text,omitempty"`
+	AttributionURL  string   `yaml:"attribution_url" json:"attribution_url,omitempty"`
 	// Domain is the default event_domain for events scraped from this source. Valid values: arts, music, culture, sports, community, education, general. Empty means no override; events fall back to schema.org @type-to-domain mapping (defaulting to 'arts').
 	Domain string `yaml:"domain,omitempty"   json:"domain,omitempty"`
 	// TLSFingerprint enables TLS fingerprint spoofing for this source.
@@ -635,6 +637,9 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 
 	if cfg.TrustLevel != 0 && (cfg.TrustLevel < 1 || cfg.TrustLevel > 10) {
 		errs = append(errs, fmt.Sprintf("trust_level: must be 1-10, got %d", cfg.TrustLevel))
+	}
+	if err := events.ValidateLicenseAttribution(cfg.License, cfg.AttributionText, cfg.AttributionURL); err != nil {
+		errs = append(errs, fmt.Sprintf("license attribution: %v", err))
 	}
 
 	if cfg.Tier == 1 && !isICS && strings.TrimSpace(cfg.Selectors.EventList) == "" {

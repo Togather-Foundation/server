@@ -68,8 +68,10 @@ func sourcePolicyMatches(trust int32, license, kind string, params events.Source
 // preserve variant/version distinctions such as BY 3.0 versus BY 4.0.
 func sourceLicenseKey(license string) string {
 	value := strings.TrimRight(strings.ToLower(strings.TrimSpace(license)), "/")
-	if value == "cc0" || value == "cc0-1.0" || value == "https://creativecommons.org/publicdomain/zero/1.0" || value == "http://creativecommons.org/publicdomain/zero/1.0" {
-		return "https://creativecommons.org/publicdomain/zero/1.0"
+	if value != "" {
+		if terms, ok := events.ResolveLicense(license); ok {
+			return strings.TrimSuffix(terms.LicenseURL, "/")
+		}
 	}
 	if strings.HasPrefix(value, "cc-by-") {
 		last := strings.LastIndex(value, "-")

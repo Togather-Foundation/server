@@ -472,9 +472,11 @@ func TestNormalizeJSONLDEvent(t *testing.T) {
 				"startDate": "2026-04-01"
 			}`,
 			source: SourceConfig{
-				Name:    "My Source",
-				URL:     "https://my-source.com",
-				License: "CC-BY-4.0",
+				Name:            "My Source",
+				URL:             "https://my-source.com",
+				License:         "CC-BY-4.0",
+				AttributionText: "Credit My Source.",
+				AttributionURL:  "https://my-source.com/credits",
 			},
 			check: func(t *testing.T, got events.EventInput) {
 				t.Helper()
@@ -489,6 +491,12 @@ func TestNormalizeJSONLDEvent(t *testing.T) {
 				}
 				if got.Source.License != "CC-BY-4.0" {
 					t.Errorf("Source.License = %q", got.Source.License)
+				}
+				if got.AttributionText != "Credit My Source." || got.Source.AttributionText != got.AttributionText {
+					t.Fatalf("attribution credit = %q on event, %q on source", got.AttributionText, got.Source.AttributionText)
+				}
+				if got.AttributionURL != "https://my-source.com/credits" || got.Source.AttributionURL != got.AttributionURL {
+					t.Fatalf("attribution URL = %q on event, %q on source", got.AttributionURL, got.Source.AttributionURL)
 				}
 				if got.Source.EventID != "https://example.com/events/42" {
 					t.Errorf("Source.EventID = %q, want https://example.com/events/42", got.Source.EventID)

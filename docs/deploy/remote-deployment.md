@@ -36,7 +36,8 @@ uses the active container's runtime `DATABASE_URL`, since Compose can override t
 host-facing URL in the env file; a missing runtime URL stops deployment. The URL
 is passed through the environment without logging its value. Any policy,
 ownership, connection or command failure stops deployment before the build. Resolve
-policy conflicts explicitly; deployment does not change stored trust or licenses.
+policy conflicts explicitly. The [one-time Toronto licence rollout](#one-time-toronto-licence-rollout)
+handles the correction made by migration `000066`.
 
 The active image must already support `source preflight`. **First rollout
 limitation:** older images cannot run this automatic gate. Use the
@@ -186,6 +187,34 @@ For rare source reconciliation, follow the separate
 [offline maintenance procedure](../../specs/003-scraper/source-repair-coordination.md):
 all writers must stop/drain while PostgreSQL stays running. Deployment alone does
 not require that repair outage.
+
+## One-time Toronto licence rollout
+
+For the first upgrade to migration `000066` on an existing node, schedule a
+maintenance window and pause other database writers. Run the reviewed revision
+with the transition flag:
+
+```bash
+./deploy/scripts/deploy.sh staging --version <reviewed-commit> --toronto-license-transition
+```
+
+The outgoing image runs its usual source policy preflight with the incoming
+YAML. For that check only, a temporary copy presents the previous licence for
+the exact Toronto feed. The gate still checks every other source and all
+registry policy and ownership conflicts. This transition requires an outgoing
+image with `source preflight` support. It also requires the deployment lock and
+a verified snapshot.
+
+After building the candidate image, deployment stops the outgoing slot, takes
+and verifies the snapshot, and runs migration `000066`. The candidate checks
+the complete incoming source configuration against the migrated database
+before syncing sources or switching traffic. The maintenance window lasts
+until cutover. Run subsequent deployments without the transition flag.
+
+If the backup fails, the script tries to restart the outgoing slot against the
+unchanged database. If migration has begun or the deployment is interrupted,
+keep the outgoing slot stopped and follow the
+[migration 000066 recovery procedure](rollback.md#event-license-attribution-migration-000066).
 
 ## Snapshot tooling and database-container fallback
 

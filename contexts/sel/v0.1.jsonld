@@ -23,6 +23,16 @@
       "@id": "sel:tombstone",
       "@type": "http://www.w3.org/2001/XMLSchema#boolean"
     },
+    "license": {
+      "@id": "schema:license",
+      "@type": "@id"
+    },
+    "sel:attributionURL": {
+      "@type": "@id"
+    },
+    "sel:sourceUrl": {
+      "@type": "@id"
+    },
     "licenseStatus": {
       "@id": "sel:licenseStatus",
       "@type": "http://www.w3.org/2001/XMLSchema#string"

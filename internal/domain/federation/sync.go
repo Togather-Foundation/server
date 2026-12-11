@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/domain/ids"
 	"github.com/Togather-Foundation/server/internal/jsonld"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -517,16 +519,129 @@ func (s *SyncService) validateJSONLD(payload map[string]any) error {
 		return ErrInvalidJSONLD
 	}
 
-	// Check for @context
-	if _, ok := payload["@context"]; !ok {
-		return fmt.Errorf("%w: missing @context", ErrInvalidJSONLD)
+	// v1 accepts a flat Event with known contexts. Arbitrary term aliases
+	// could conceal explicit terms from this decoder.
+	if !supportedFederationContext(payload["@context"]) {
+		return fmt.Errorf("%w: federation requires a supported @context", ErrInvalidJSONLD)
+	}
+	if hasNestedFederationProperties(payload) {
+		return fmt.Errorf("%w: federation requires a flat Event", ErrInvalidJSONLD)
 	}
 	marker, present := payload["sel:synthetic"]
 	if _, isBoolean := marker.(bool); present && !isBoolean {
 		return fmt.Errorf("%w: sel:synthetic must be a boolean", ErrInvalidJSONLD)
 	}
 
+	// The v1 federation contract can represent CC0. Hold other terms at the
+	// boundary so importing them cannot apply the CC0 default.
+	if !federationLicenseDeclarationsAreCC0(payload) {
+		return fmt.Errorf("%w: federation requires a CC0 license", ErrInvalidJSONLD)
+	}
+	if federationHasContributorNotice(payload) {
+		return fmt.Errorf("%w: federation does not support contributor attribution", ErrInvalidJSONLD)
+	}
+	for _, key := range []string{"licenseStatus", "license_status", "sel:licenseStatus", "https://schema.togather.foundation/ns#licenseStatus"} {
+		if value, present := payload[key]; present && value != "cc0" {
+			return fmt.Errorf("%w: federation requires cc0 license status", ErrInvalidJSONLD)
+		}
+	}
+	for _, key := range []string{"attributions", "sel:attributions", "https://schema.togather.foundation/ns#attributions"} {
+		if value, present := payload[key]; present {
+			entries, ok := value.([]any)
+			if !ok {
+				return fmt.Errorf("%w: invalid contributor attribution", ErrInvalidJSONLD)
+			}
+			for _, raw := range entries {
+				entry, ok := raw.(map[string]any)
+				if !ok || hasNestedFederationProperties(entry) || entry["@context"] != nil ||
+					!federationCC0License(entry["sel:licenseId"]) || !federationCC0License(entry["license"]) ||
+					!federationLicenseDeclarationsAreCC0(entry) {
+					return fmt.Errorf("%w: federation requires CC0 contributions", ErrInvalidJSONLD)
+				}
+				if federationHasContributorNotice(entry) {
+					return fmt.Errorf("%w: federation does not support contributor attribution", ErrInvalidJSONLD)
+				}
+			}
+		}
+	}
+
 	return nil
+}
+
+func supportedFederationContext(raw any) bool {
+	switch context := raw.(type) {
+	case string:
+		switch context {
+		case "https://schema.org", "https://schema.org/", "http://schema.org", "http://schema.org/",
+			"https://togather.foundation/contexts/sel/v0.1.jsonld", "https://sel.togather.foundation/contexts/sel/v0.1.jsonld":
+			return true
+		}
+	case []any:
+		for _, entry := range context {
+			if !supportedFederationContext(entry) {
+				return false
+			}
+		}
+		return len(context) != 0
+	case map[string]any:
+		document, err := jsonld.LoadDefaultContext()
+		if err != nil {
+			return false
+		}
+		definitions, ok := document["@context"].(map[string]any)
+		if !ok {
+			return false
+		}
+		for key, value := range context {
+			if key == "@vocab" && (value == "https://schema.org/" || value == "http://schema.org/") {
+				continue
+			}
+			definition, present := definitions[key]
+			if !present || !reflect.DeepEqual(value, definition) {
+				return false
+			}
+		}
+		return len(context) != 0
+	}
+	return false
+}
+
+func hasNestedFederationProperties(payload map[string]any) bool {
+	for _, key := range []string{"@nest", "@graph", "@included", "@reverse"} {
+		if _, present := payload[key]; present {
+			return true
+		}
+	}
+	return false
+}
+
+func federationHasContributorNotice(document map[string]any) bool {
+	for _, key := range []string{"attributionText", "attributionURL", "sel:attributionText", "sel:attributionURL",
+		"https://schema.togather.foundation/ns#attributionText", "https://schema.togather.foundation/ns#attributionURL"} {
+		if value, present := document[key]; present && value != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func federationLicenseDeclarationsAreCC0(document map[string]any) bool {
+	for _, key := range []string{"license", "schema:license", "https://schema.org/license", "http://schema.org/license",
+		"dcterms:license", "http://purl.org/dc/terms/license"} {
+		if value, present := document[key]; present && !federationCC0License(value) {
+			return false
+		}
+	}
+	return true
+}
+
+func federationCC0License(raw any) bool {
+	value, ok := raw.(string)
+	if !ok || strings.TrimSpace(value) == "" {
+		return false
+	}
+	license, supported := events.ResolveLicense(value)
+	return supported && license.License == events.LicenseCC0
 }
 
 // extractID extracts the @id field from JSON-LD.

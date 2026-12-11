@@ -5,6 +5,7 @@
 **Status:** Updated with Interoperability Profile v0.1 Requirements
 
 > **Document Role:** This is the formal system design specification for SEL node implementers and architects. For contributor implementation details (code organization, data architecture, testing patterns), see [Architecture Guide](contributors/architecture.md).
+> The [current interoperability license policy](interop/core-profile-v0.2.md#7-license-policy) supersedes the licensing rules in this design snapshot.
 
 ---
 

@@ -5,6 +5,7 @@ package schema
 
 // Event represents a full schema.org Event for JSON-LD output.
 type Event struct {
+	EventLicensing
 	Synthetic           bool           `json:"sel:synthetic,omitempty"`
 	Context             any            `json:"@context,omitempty"`
 	Type                string         `json:"@type"`
@@ -26,10 +27,25 @@ type Event struct {
 	EventStatus         string         `json:"eventStatus,omitempty"`
 	EventAttendanceMode string         `json:"eventAttendanceMode,omitempty"`
 	Offers              []Offer        `json:"offers,omitempty"`
-	License             string         `json:"license,omitempty"`
 	SameAs              []string       `json:"sameAs,omitempty"`
 	SubEvents           []EventSummary `json:"subEvent,omitempty"`
 	EventSchedule       *Schedule      `json:"eventSchedule,omitempty"`
+}
+
+// EventLicensing is shared by all public representations carrying event data.
+type EventLicensing struct {
+	License       string             `json:"license,omitempty"`
+	LicenseStatus string             `json:"sel:licenseStatus,omitempty"`
+	Attributions  []EventAttribution `json:"sel:attributions,omitempty"`
+}
+
+// EventAttribution describes the terms and credit for one contribution.
+type EventAttribution struct {
+	LicenseID       string `json:"sel:licenseId"`
+	LicenseURL      string `json:"license,omitempty"`
+	AttributionText string `json:"sel:attributionText,omitempty"`
+	AttributionURL  string `json:"sel:attributionURL,omitempty"`
+	SourceURL       string `json:"sel:sourceUrl,omitempty"`
 }
 
 // NewEvent creates an Event with @type pre-set.
@@ -45,6 +61,7 @@ func NewEvent(name string) *Event {
 // response), DoorTime and Timezone are populated so that the admin UI can
 // display and edit all occurrence details.
 type EventSummary struct {
+	EventLicensing
 	Synthetic     bool      `json:"sel:synthetic,omitempty"`
 	Context       any       `json:"@context,omitempty"`
 	Type          string    `json:"@type"`

@@ -11,7 +11,9 @@ url: "https://www.toronto.ca/explore-enjoy/festivals-events/festivals-events-cal
 tier: 3
 schedule: "daily"
 trust_level: 7
-license: "CC0-1.0"
+license: "OGL-Toronto"
+attribution_text: "Contains information licensed under the Open Government Licence – Toronto."
+attribution_url: "https://open.toronto.ca/dataset/festivals-events/"
 domain: culture
 timezone: "America/Toronto"
 enabled: true

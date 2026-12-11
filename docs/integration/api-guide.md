@@ -356,7 +356,20 @@ All supported fields:
 | `isAccessibleForFree` | boolean | No | Whether event is free |
 | `offers` | object | No | Ticket pricing information |
 | `sameAs` | array | No | URIs to equivalent entities (Artsdata, Wikidata, etc.) |
-| `license` | string | No | License URL (defaults to CC0) |
+| `license` | string | No | License ID or canonical URL. Supports CC0 1.0, CC BY 4.0, and the Open Government Licence – Toronto. Defaults to CC0 when the submission and registered source policy provide no applicable terms. |
+| `attributionText` | string | No | Credit and applicable notices provided by the licensor. |
+| `attributionURL` | string | No | HTTP(S) link to the credited source. |
+
+The response properties `sel:licenseStatus` and `sel:attributions` describe
+the published record. Submit `license`, `attributionText`, and
+`attributionURL` at the event or source level when ingesting a contribution.
+Submissions with a response status other than `cc0`, or a nonempty
+projected contribution array, return a validation error.
+
+Ingestion can inherit supported license and credit from the registered feed or
+API-key source when the submission omits them. Conflicting explicit source
+terms return a validation error. To change a feed policy, use the source
+registry workflow described in the [scraper guide](scraper.md).
 | `source` | object | No | Provenance information (**recommended for scrapers**) |
 | `source.url` | string | No | URL where event was found (used for duplicate detection) |
 | `source.eventId` | string | No | External event ID from source system (optional, for advanced duplicate tracking) |

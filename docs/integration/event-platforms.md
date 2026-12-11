@@ -1023,8 +1023,9 @@ https://gateway.bibliocommons.com/v2/libraries/<lib>/rss/events?types=<id>&progr
   titles/descriptions/images/venue/registration under CC0 (or the OGL attribution); whether
   images are cleared and TPL logos excluded; the required attribution/link-back; whether
   BiblioCommons needs to consent.
-- `licenseStatus` on ingested events is always `cc0` (platform policy); the source `license`
-  is recorded as provenance only.
+- The current TPL RSS configurations declare CC0. If TPL confirms publication terms requiring
+  attribution, record the confirmed terms and credit on the affected feed configurations.
+  See [Event licence and attribution](scraper.md#event-licence-and-attribution).
 - Not legal advice; this reflects only the text retrieved on 2026-10-15.
 
 The four TPL RSS subset sources were enabled 2026-10-16 on the operator's instruction; the full-coverage `tpl-events` source was added 2026-11-07 on the same instruction. The operator is confirming the terms with TPL directly. With the full feed, the unresolved republication exposure now covers essentially TPL's whole calendar, not only four programme/category feeds. Disable them (YAML `enabled: false` + `server scrape sync`) if TPL objects. Source inventory and coverage: see **TPL coverage (measured 2026-11-07)** above.

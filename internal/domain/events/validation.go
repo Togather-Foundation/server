@@ -63,6 +63,8 @@ type EventInput struct {
 	IsAccessibleForFree           *bool                 `json:"isAccessibleForFree,omitempty"`
 	Offers                        *OfferInput           `json:"offers,omitempty"`
 	SameAs                        []string              `json:"sameAs,omitempty"`
+	AttributionText               string                `json:"attributionText,omitempty"`
+	AttributionURL                string                `json:"attributionURL,omitempty"`
 	License                       string                `json:"license,omitempty"`
 	Source                        *SourceInput          `json:"source,omitempty"`
 	Occurrences                   []OccurrenceInput     `json:"occurrences,omitempty"`
@@ -137,10 +139,12 @@ type OfferInput struct {
 }
 
 type SourceInput struct {
-	URL     string `json:"url,omitempty"`
-	EventID string `json:"eventId,omitempty"`
-	Name    string `json:"name,omitempty"`
-	License string `json:"license,omitempty"`
+	AttributionText string `json:"attributionText,omitempty"`
+	AttributionURL  string `json:"attributionURL,omitempty"`
+	URL             string `json:"url,omitempty"`
+	EventID         string `json:"eventId,omitempty"`
+	Name            string `json:"name,omitempty"`
+	License         string `json:"license,omitempty"`
 }
 
 type OccurrenceInput struct {
@@ -375,8 +379,8 @@ func ValidateEventInputWithWarnings(input EventInput, nodeDomain string, origina
 		}
 	}
 
-	if input.License != "" && !isCC0License(input.License) {
-		return nil, ValidationError{Field: "license", Message: "must be CC0"}
+	if err := validateEventLicenses(&input); err != nil {
+		return nil, err
 	}
 
 	if len(input.SameAs) > 0 {

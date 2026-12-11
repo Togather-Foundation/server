@@ -336,7 +336,7 @@ Very common in Toronto arts/culture WordPress sites. Detected via REST API endpo
 |-------------|--------|----------|
 | Schema.org alignment | PASS | Extracts native schema.org/Event JSON-LD; normalizes to SEL's schema.org-aligned EventInput |
 | Provenance tracking | PASS | Each scraped event carries source URL, source event ID, scraper trust level |
-| License compliance | PASS | Source config declares license; scraper passes to ingest API; SEL rejects non-CC0 |
+| License compliance | PASS | Scraper passes source license and credit to the ingest API. See [FR-015](../001-sel-backend/spec.md#functional-requirements). |
 | Robots.txt compliance | PASS | Colly respects by default; Tier 0 checks manually |
 | Rate limiting | PASS | 1 req/sec default; configurable per source; transparent User-Agent |
 | Deduplication | PASS | Uses existing 3-layer dedup via batch ingest API |

@@ -2564,6 +2564,8 @@ func TestSourceConfig_DBRoundTrip(t *testing.T) {
 				Schedule:                      params.Schedule,
 				TrustLevel:                    params.TrustLevel,
 				License:                       params.License,
+				AttributionText:               params.AttributionText,
+				AttributionURL:                params.AttributionURL,
 				Domain:                        params.Domain,
 				TLSFingerprint:                params.TLSFingerprint,
 				Enabled:                       params.Enabled,
@@ -3510,6 +3512,30 @@ func TestSourceConfig_HorizonDaysRoundTrip(t *testing.T) {
 			restored, err := SourceConfigFromDomain(domainScraper.Source{HorizonDays: params.HorizonDays}, zerolog.Nop())
 			require.NoError(t, err)
 			require.Equal(t, tc.want, restored.HorizonDays)
+		})
+	}
+}
+
+func TestValidateConfigLicenseAttribution(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, license, text, url, wantError string
+	}{
+		{name: "default CC0"},
+		{name: "Toronto fallback", license: "OGL-Toronto"},
+		{name: "CC BY with credit", license: "CC-BY-4.0", text: "Credit the venue.", url: "https://example.org/credits"},
+		{name: "CC BY without credit", license: "CC-BY-4.0", wantError: "license attribution"},
+		{name: "non-open terms", license: "CC-BY-NC-4.0", wantError: "license attribution"},
+		{name: "unsafe credit URL", license: "CC-BY-4.0", text: "Credit the venue.", url: "javascript:alert(1)", wantError: "license attribution"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := SourceConfig{Name: "calendar", URL: "https://example.org/calendar", License: tc.license, AttributionText: tc.text, AttributionURL: tc.url}
+			err := ValidateConfig(cfg)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+			} else {
+				require.NoError(t, err)
+			}
 		})
 	}
 }

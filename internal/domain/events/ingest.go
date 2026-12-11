@@ -493,7 +493,7 @@ func SourceParamsForFeed(name, feed, license string, trust int) SourceLookupPara
 	input := EventInput{Source: &SourceInput{License: license}}
 	return SourceLookupParams{
 		Name: name, SourceType: "api", BaseURL: NormalizeFeedURL(feed), FeedURL: feed,
-		LicenseURL: licenseURL(license), LicenseType: sourceLicenseType(input), TrustLevel: trust,
+		LicenseURL: sourceLicenseURL(license), LicenseType: sourceLicenseType(input), TrustLevel: trust,
 	}
 }
 
@@ -502,13 +502,24 @@ func sourceLicenseType(input EventInput) string {
 	if license == "" {
 		return "unknown"
 	}
-	if strings.Contains(license, "creativecommons.org/publicdomain/zero") || license == "cc0" || license == "cc0-1.0" {
-		return "CC0"
-	}
-	if strings.Contains(license, "creativecommons.org/licenses/by") || strings.Contains(license, "cc-by") {
-		return "CC-BY"
+	if resolved, ok := ResolveLicense(license); ok {
+		switch resolved.License {
+		case LicenseCC0:
+			return "CC0"
+		case LicenseCCBY:
+			return "CC-BY"
+		case LicenseToronto:
+			return LicenseToronto
+		}
 	}
 	return "unknown"
+}
+
+func sourceLicenseURL(value string) string {
+	if resolved, ok := ResolveLicense(value); ok {
+		return resolved.LicenseURL
+	}
+	return strings.TrimSpace(value)
 }
 
 func fallbackOrUnknown(value string) string {

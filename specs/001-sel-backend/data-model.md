@@ -82,7 +82,8 @@ Primary entity representing a cultural event. Identity is separated from tempora
 | `origin_node_id` | UUID | FK → federation_nodes | `sel:originNode` |
 | `federation_uri` | TEXT | Original URI if federated | — |
 | `license_url` | TEXT | default CC0 | `schema:license` |
-| `license_status` | TEXT | ENUM: cc0/cc-by/proprietary/unknown | `sel:licenseStatus` |
+| `license_status` | TEXT | Classification: cc0/attribution_required/mixed | `sel:licenseStatus` |
+| `license_attributions` | JSONB | Contributor license, credit and links carried forward on merge | `sel:attributions` |
 | `confidence` | DECIMAL(3,2) | 0-1 | `sel:confidence` |
 | `quality_score` | INTEGER | 0-100 | — |
 | `version` | INTEGER | default 1 | — |
@@ -192,7 +193,7 @@ Registry of data sources with trust levels and license information.
 | `base_url` | TEXT | — |
 | `trust_level` | INTEGER | 1-10, default 5 |
 | `license_url` | TEXT | NOT NULL |
-| `license_type` | TEXT | ENUM: CC0/CC-BY/CC-BY-SA/proprietary/unknown |
+| `license_type` | TEXT | CC0/CC-BY/OGL-Toronto plus historical CC-BY-SA/proprietary/unknown |
 | `requires_authentication` | BOOLEAN | default false |
 | `rate_limit_requests` | INTEGER | — |
 | `rate_limit_window_seconds` | INTEGER | — |
@@ -394,7 +395,7 @@ Any state → deleted (admin action, returns 410 Gone)
 ### Business Rules
 - `end_time >= start_time`
 - `price_max >= price_min`
-- Non-CC0 sources rejected at ingestion (FR-015)
+- Unsupported explicit licenses rejected at ingestion (FR-015)
 - `lifecycle_state` transitions must follow valid paths
 
 ---

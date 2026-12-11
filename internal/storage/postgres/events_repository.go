@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -43,6 +44,7 @@ type eventRow struct {
 	Description         *string
 	LicenseURL          *string
 	LicenseStatus       *string
+	Attributions        []events.LicenseAttribution
 	DedupHash           *string
 	LifecycleState      string
 	EventStatus         *string
@@ -172,7 +174,7 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
 	}
 
 	rows, err := queryer.Query(ctx, `
-SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
+SELECT id, ulid, name, description, license_url, license_status, license_attributions, dedup_hash,
 	   lifecycle_state, event_status, attendance_mode, event_domain,
 	   organizer_id, primary_venue_id, primary_venue_ulid,
 	   virtual_url, image_url, public_url, synthetic, confidence, quality_score,
@@ -182,7 +184,7 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
 	   series_id, series_rrule, series_tzid, series_exdates, series_rdates,
 	   series_start_date, series_end_date
   FROM (
-    SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.dedup_hash,
+    SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
 	       e.lifecycle_state, e.event_status, e.attendance_mode, e.event_domain,
 	       e.organizer_id, e.primary_venue_id,
 	       pv.ulid AS primary_venue_ulid,
@@ -238,6 +240,7 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
 			&row.Description,
 			&row.LicenseURL,
 			&row.LicenseStatus,
+			&row.Attributions,
 			&row.DedupHash,
 			&row.LifecycleState,
 			&row.EventStatus,
@@ -282,6 +285,7 @@ SELECT id, ulid, name, description, license_url, license_status, dedup_hash,
 			Description:         derefString(row.Description),
 			LicenseURL:          derefString(row.LicenseURL),
 			LicenseStatus:       derefString(row.LicenseStatus),
+			Attributions:        row.Attributions,
 			DedupHash:           derefString(row.DedupHash),
 			LifecycleState:      row.LifecycleState,
 			EventStatus:         derefString(row.EventStatus),
@@ -395,7 +399,7 @@ func (r *EventRepository) getByULID(ctx context.Context, ulid string, publicStat
 	queryer := r.queryer()
 
 	rows, err := queryer.Query(ctx, `
-SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.dedup_hash,
+SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
 	   e.lifecycle_state, e.event_status, e.attendance_mode, e.event_domain,
 	   e.organizer_id, e.primary_venue_id, pv.ulid AS primary_venue_ulid, pv.name AS primary_venue_name,
 	   e.virtual_url, e.image_url, e.public_url, e.synthetic, e.confidence, e.quality_score,
@@ -440,6 +444,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.d
 			description         *string
 			licenseURL          *string
 			licenseStatus       *string
+			attributions        []events.LicenseAttribution
 			dedupHash           *string
 			lifecycleState      string
 			eventStatus         *string
@@ -494,6 +499,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.d
 			&description,
 			&licenseURL,
 			&licenseStatus,
+			&attributions,
 			&dedupHash,
 			&lifecycleState,
 			&eventStatus,
@@ -552,6 +558,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.d
 				Description:         derefString(description),
 				LicenseURL:          derefString(licenseURL),
 				LicenseStatus:       derefString(licenseStatus),
+				Attributions:        attributions,
 				DedupHash:           derefString(dedupHash),
 				LifecycleState:      lifecycleState,
 				EventStatus:         derefString(eventStatus),
@@ -683,7 +690,8 @@ INSERT INTO events (
 	quality_score,
 	dedup_hash,
 	series_id,
-	synthetic
+	synthetic,
+	license_attributions
 ) VALUES (
 	$1,
 	$2,
@@ -704,9 +712,10 @@ INSERT INTO events (
 	$17,
 	NULLIF($18, ''),
 	$19,
-	$20
+	$20,
+	COALESCE($21::jsonb, '[]'::jsonb)
 )
-RETURNING id, ulid, name, description, license_url, license_status, dedup_hash,
+RETURNING id, ulid, name, description, license_url, license_status, license_attributions, dedup_hash,
 	  lifecycle_state, event_status, attendance_mode, event_domain,
 	  organizer_id, primary_venue_id,
 	  virtual_url, image_url, public_url, synthetic, confidence, quality_score,
@@ -733,6 +742,7 @@ RETURNING id, ulid, name, description, license_url, license_status, dedup_hash,
 		params.DedupHash,
 		params.SeriesID,
 		params.Synthetic,
+		params.Attributions,
 	)
 
 	var data eventRow
@@ -743,6 +753,7 @@ RETURNING id, ulid, name, description, license_url, license_status, dedup_hash,
 		&data.Description,
 		&data.LicenseURL,
 		&data.LicenseStatus,
+		&data.Attributions,
 		&data.DedupHash,
 		&data.LifecycleState,
 		&data.EventStatus,
@@ -775,6 +786,7 @@ RETURNING id, ulid, name, description, license_url, license_status, dedup_hash,
 		Description:         derefString(data.Description),
 		LicenseURL:          derefString(data.LicenseURL),
 		LicenseStatus:       derefString(data.LicenseStatus),
+		Attributions:        data.Attributions,
 		DedupHash:           derefString(data.DedupHash),
 		LifecycleState:      data.LifecycleState,
 		EventStatus:         derefString(data.EventStatus),
@@ -1021,7 +1033,7 @@ func (r *EventRepository) FindByFeedEventID(ctx context.Context, feedURL string,
 	}
 	queryer := r.queryer()
 	row := queryer.QueryRow(ctx, `
-SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.dedup_hash,
+SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
 	   e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
 	   e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at
   FROM events e
@@ -1042,6 +1054,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.d
 		&data.Description,
 		&data.LicenseURL,
 		&data.LicenseStatus,
+		&data.Attributions,
 		&data.DedupHash,
 		&data.LifecycleState,
 		&data.EventDomain,
@@ -1068,6 +1081,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.d
 		Description:    derefString(data.Description),
 		LicenseURL:     derefString(data.LicenseURL),
 		LicenseStatus:  derefString(data.LicenseStatus),
+		Attributions:   data.Attributions,
 		DedupHash:      derefString(data.DedupHash),
 		LifecycleState: data.LifecycleState,
 		EventDomain:    data.EventDomain,
@@ -1121,6 +1135,9 @@ func (r *EventRepository) FindByDedupHash(ctx context.Context, dedupHash string,
 		Keywords:       row.Keywords,
 		CreatedAt:      row.CreatedAt.Time,
 		UpdatedAt:      row.UpdatedAt.Time,
+	}
+	if err := json.Unmarshal(row.LicenseAttributions, &event.Attributions); err != nil {
+		return nil, fmt.Errorf("decode event licence attributions: %w", err)
 	}
 	if row.OrganizerID.Valid {
 		organizerID := row.OrganizerID.String()
@@ -2956,6 +2973,14 @@ func (r *EventRepository) UpdateEvent(ctx context.Context, ulid string, params e
 		updateParams.DedupHash = pgtype.Text{String: *params.DedupHash, Valid: true}
 	}
 
+	if len(params.Attributions) > 0 {
+		attributions, err := json.Marshal(params.Attributions)
+		if err != nil {
+			return nil, fmt.Errorf("encode event licence attributions: %w", err)
+		}
+		updateParams.Attributions = attributions
+	}
+
 	row, err := queries.UpdateEvent(ctx, updateParams)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -2991,6 +3016,11 @@ func (r *EventRepository) UpdateEvent(ctx context.Context, ulid string, params e
 		DedupHash:      row.DedupHash.String,
 		CreatedAt:      row.CreatedAt.Time,
 		UpdatedAt:      row.UpdatedAt.Time,
+		LicenseURL:     row.LicenseUrl,
+		LicenseStatus:  row.LicenseStatus,
+	}
+	if err := json.Unmarshal(row.LicenseAttributions, &event.Attributions); err != nil {
+		return nil, fmt.Errorf("decode event licence attributions: %w", err)
 	}
 
 	return event, nil
@@ -4599,4 +4629,31 @@ SELECT EXISTS (
 		return false, fmt.Errorf("check occurrence overlap excluding: %w", err)
 	}
 	return overlaps, nil
+}
+
+// GetEventSourceLicensePolicy reads the canonical source registry declaration.
+// Legacy rows with no explicit licence retain the ordinary ingest default.
+func (r *EventRepository) GetEventSourceLicensePolicy(ctx context.Context, sourceID string) (events.LicenseAttribution, error) {
+	var id pgtype.UUID
+	if err := id.Scan(sourceID); err != nil {
+		return events.LicenseAttribution{}, fmt.Errorf("read source licence policy: %w", err)
+	}
+	row, err := (&Queries{db: r.queryer()}).GetEventSourceLicensePolicy(ctx, id)
+	if err != nil {
+		return events.LicenseAttribution{}, fmt.Errorf("read source licence policy: %w", err)
+	}
+	policy, ok := events.ResolveLicense(row.LicenseUrl)
+	if row.LicenseUrl == "" && (row.LicenseType == "CC0" || row.LicenseType == "unknown") {
+		return events.LicenseAttribution{}, nil
+	}
+	expected := map[string]string{
+		"CC0": events.LicenseCC0, "CC-BY": events.LicenseCCBY, "OGL-Toronto": events.LicenseToronto,
+	}
+	if !ok || row.LicenseUrl == "" || (row.LicenseType != "unknown" && expected[row.LicenseType] != policy.License) {
+		return events.LicenseAttribution{License: "unknown"}, nil
+	}
+	policy.SourceURL = row.FeedUrl
+	policy.AttributionText = row.AttributionText
+	policy.AttributionURL = row.AttributionUrl
+	return policy, nil
 }

@@ -5,7 +5,10 @@
 package ical
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/domain/events"
@@ -19,6 +22,9 @@ const (
 	methodKey    = "PUBLISH"
 	domainSuffix = "togather.foundation"
 )
+
+// ErrUnavailableLicense indicates that the export cannot preserve the event terms.
+var ErrUnavailableLicense = errors.New("event license cannot be represented in iCalendar")
 
 // SerializeOptions holds optional settings for ICS serialization.
 type SerializeOptions struct {
@@ -45,7 +51,7 @@ type SerializeResult struct {
 // SerializeEvents converts a slice of events into an ICS calendar.
 //
 // Each event must have at least one occurrence in Event.Occurrences.
-// Events with empty occurrences are silently skipped.
+// Events with empty occurrences or unavailable license terms are skipped.
 //
 // All datetime values in the output are in UTC, regardless of the
 // occurrence's original timezone. If a timezone cannot be loaded,
@@ -67,6 +73,9 @@ func SerializeEvents(evts []events.Event, opts SerializeOptions) (SerializeResul
 //
 // Built on top of github.com/arran4/golang-ical.
 func SerializeSingleEvent(evt events.Event, opts SerializeOptions) (SerializeResult, error) {
+	if !canExportEvent(evt) {
+		return SerializeResult{}, ErrUnavailableLicense
+	}
 	return serializeEventsCore([]events.Event{evt}, opts)
 }
 
@@ -88,10 +97,11 @@ func serializeEventsCore(evts []events.Event, opts SerializeOptions) (SerializeR
 
 	for _, evt := range evts {
 		occurrences := evt.Occurrences
-		if len(occurrences) == 0 {
+		if len(occurrences) == 0 || !canExportEvent(evt) {
 			continue
 		}
 
+		description := buildEventDescription(evt)
 		if opts.IncludeRRule && evt.Recurrence != nil {
 			ve := cal.AddEvent(fmt.Sprintf("%s@%s", evt.ULID, domainSuffix))
 
@@ -113,8 +123,8 @@ func serializeEventsCore(evts []events.Event, opts SerializeOptions) (SerializeR
 			ve.SetDtStampTime(time.Now().UTC())
 			ve.SetSummary(evt.Name)
 
-			if evt.Description != "" {
-				ve.SetDescription(evt.Description)
+			if description != "" {
+				ve.SetDescription(description)
 			}
 
 			location := buildEventLocation(evt, firstOcc)
@@ -178,8 +188,8 @@ func serializeEventsCore(evts []events.Event, opts SerializeOptions) (SerializeR
 
 				ve.SetSummary(evt.Name)
 
-				if evt.Description != "" {
-					ve.SetDescription(evt.Description)
+				if description != "" {
+					ve.SetDescription(description)
 				}
 
 				location := buildEventLocation(evt, occ)
@@ -203,6 +213,73 @@ func serializeEventsCore(evts []events.Event, opts SerializeOptions) (SerializeR
 		Data:     []byte(data),
 		Warnings: warnings,
 	}, nil
+}
+
+func canExportEvent(evt events.Event) bool {
+	switch evt.LicenseStatus {
+	case "", "cc0":
+		license, supported := events.ResolveLicense(evt.LicenseURL)
+		if !supported || license.License != events.LicenseCC0 {
+			return false
+		}
+	case "attribution_required", "mixed", "cc-by":
+		if len(evt.Attributions) == 0 {
+			return false
+		}
+	default:
+		return false
+	}
+	for _, entry := range evt.Attributions {
+		license, supported := events.ResolveLicense(entry.LicenseURL)
+		if !supported || license.License != entry.License {
+			return false
+		}
+		switch entry.License {
+		case events.LicenseCC0:
+		case events.LicenseCCBY, events.LicenseToronto:
+			if entry.AttributionText == "" || entry.LicenseURL == "" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func buildEventDescription(evt events.Event) string {
+	var credits []string
+	for _, credit := range evt.Attributions {
+		if credit.AttributionText == "" {
+			continue
+		}
+		lines := []string{credit.AttributionText}
+		if validCalendarNoticeLink(credit.AttributionURL) {
+			lines = append(lines, credit.AttributionURL)
+		}
+		if validCalendarNoticeLink(credit.SourceURL) && credit.SourceURL != credit.AttributionURL && credit.SourceURL != credit.LicenseURL {
+			lines = append(lines, credit.SourceURL)
+		}
+		license, _ := events.ResolveLicense(credit.LicenseURL)
+		if license.LicenseURL != credit.AttributionURL {
+			lines = append(lines, license.LicenseURL)
+		}
+		credits = append(credits, strings.Join(lines, "\n"))
+	}
+	if len(credits) == 0 {
+		return evt.Description
+	}
+	credits = append([]string{"Event information may have been adapted and combined from contributing sources."}, credits...)
+	if evt.Description != "" {
+		credits = append(credits, evt.Description)
+	}
+	return strings.Join(credits, "\n\n")
+}
+
+func validCalendarNoticeLink(raw string) bool {
+	link, err := url.Parse(raw)
+	return err == nil && (link.Scheme == "https" || link.Scheme == "http") &&
+		link.Hostname() != "" && link.User == nil
 }
 
 func buildUID(eventULID string, occ events.Occurrence) string {

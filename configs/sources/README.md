@@ -180,7 +180,9 @@ url: "https://www.eventbrite.ca/o/<org-slug>-<org-id>"
 tier: 3
 schedule: "daily"
 trust_level: 5            # 8 for libraries/gov (TPL), 6 for established venues
-license: "CC0-1.0"
+license: "CC0-1.0"        # Also supports CC-BY-4.0 and OGL-Toronto.
+# attribution_text: "Credit and applicable notices supplied by the publisher."
+# attribution_url: "https://example.com/publisher-catalogue"
 domain: <arts|music|culture|community|education>
 timezone: "America/Toronto"
 enabled: false            # flip true after dry-run shows >= 3 events
