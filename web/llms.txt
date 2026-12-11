@@ -1,6 +1,6 @@
 # Togather Shared Events Library
 
-> An open data commons for local events. Public event data is available under CC0.
+> An open data commons for local events. Public event records carry their applicable license and any required contributor attribution.
 
 ## When to use each interface
 

@@ -359,6 +359,12 @@ All supported fields:
 | `license` | string | No | License ID or canonical URL. Supports CC0 1.0, CC BY 4.0, and the Open Government Licence – Toronto. Defaults to CC0 when the submission and registered source policy provide no applicable terms. |
 | `attributionText` | string | No | Credit and applicable notices provided by the licensor. |
 | `attributionURL` | string | No | HTTP(S) link to the credited source. |
+| `source` | object | No | Provenance information (**recommended for scrapers**) |
+| `source.url` | string | No | URL where event was found (used for duplicate detection) |
+| `source.eventId` | string | No | External event ID from source system (optional, for advanced duplicate tracking) |
+| `source.name` | string | No | Human-readable scraper/source name |
+| `source.license` | string | No | License for scraped content (if different from event license) |
+| `occurrences` | array | No | Multiple date/time instances for recurring events |
 
 The response properties `sel:licenseStatus` and `sel:attributions` describe
 the published record. Submit `license`, `attributionText`, and
@@ -370,12 +376,6 @@ Ingestion can inherit supported license and credit from the registered feed or
 API-key source when the submission omits them. Conflicting explicit source
 terms return a validation error. To change a feed policy, use the source
 registry workflow described in the [scraper guide](scraper.md).
-| `source` | object | No | Provenance information (**recommended for scrapers**) |
-| `source.url` | string | No | URL where event was found (used for duplicate detection) |
-| `source.eventId` | string | No | External event ID from source system (optional, for advanced duplicate tracking) |
-| `source.name` | string | No | Human-readable scraper/source name |
-| `source.license` | string | No | License for scraped content (if different from event license) |
-| `occurrences` | array | No | Multiple date/time instances for recurring events |
 
 #### Understanding the `source` Field
 
