@@ -129,6 +129,9 @@ Developer                      Server                        GitHub
   |                              |<-- {access_token} -----------|
   |                              |-- GET api.github.com/user    |
   |                              |<-- {id, login, email} ------|
+  |                              |-- if configured: fetch all paginated /user/orgs pages
+  |                              |   require exact case-insensitive slug match
+  |                              |   deny/audit/redirect before developer lookup
   |                              |                              |
   |                              |-- Find/create developer      |
   |                              |-- Set dev_auth_token cookie  |
@@ -375,7 +378,7 @@ GITHUB_CALLBACK_URL=https://toronto.togather.foundation/auth/github/callback
 GITHUB_ALLOWED_ORGS=togather-foundation,partner-org  # optional
 ```
 
-**Required scope:** `user:email`
+The server requests `user:email` and requests `read:org` only when `GITHUB_ALLOWED_ORGS` is non-empty. The optional comma-separated organization list is matched against all paginated GitHub `/user/orgs` results by exact slug, ignoring case. This check runs before developer lookup, account linking/creation, and session cookie issuance. API failures and non-members are audited and redirected to `/dev/login?error=not_authorized`. Empty or unset configuration preserves the unrestricted behavior.
 
 The OAuth state parameter is a 32-byte random value stored in a short-lived `oauth_state` cookie (5 minutes, HttpOnly, Secure, SameSite=Lax). Validated on callback to prevent CSRF.
 
@@ -399,7 +402,7 @@ The OAuth state parameter is a 32-byte random value stored in a short-lived `oau
 
 - State parameter in short-lived cookie prevents CSRF
 - Access token used only to fetch profile, then discarded (not stored)
-- `GITHUB_ALLOWED_ORGS` optionally restricts which GitHub users can register
+- `GITHUB_ALLOWED_ORGS` optionally restricts sign-in using exact case-insensitive organization slug matches checked across paginated `/user/orgs` results before developer lookup or session issuance; API failures and non-members are audited and denied
 
 ### Invitation Tokens
 

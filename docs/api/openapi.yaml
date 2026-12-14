@@ -3116,7 +3116,7 @@ paths:
     get:
       operationId: githubOAuthCallback
       summary: GitHub OAuth callback
-      description: Handle GitHub OAuth callback, exchange code for token, and create/login developer
+      description: Handle the GitHub OAuth callback and exchange the code for a token. When GITHUB_ALLOWED_ORGS is configured, the server checks every page of GitHub /user/orgs for an exact organization slug match, ignoring case, before looking up, linking, or creating a developer or issuing a session cookie. GitHub API failures and non-members are audited and redirected to /dev/login?error=not_authorized. An empty or unset GITHUB_ALLOWED_ORGS preserves unrestricted behavior. The OAuth authorization request includes read:org only when an organization list is configured.
       tags: [OAuth]
       security: []
       parameters:
@@ -3134,13 +3134,13 @@ paths:
             type: string
       responses:
         '302':
-          description: Redirect to developer dashboard on success
+          description: Redirect to developer dashboard on success, or to /dev/login?error=not_authorized when the configured organization check denies access or cannot be completed
           headers:
             Location:
-              description: Developer dashboard URL
+              description: Developer dashboard or developer login URL
               schema:
                 type: string
-                format: uri
+                format: uri-reference
         '400':
           description: Invalid state or GitHub error
           content:

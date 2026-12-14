@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -48,13 +49,105 @@ func NewGitHubClient(config GitHubConfig) *GitHubClient {
 // GenerateAuthURL creates the GitHub authorization URL for initiating OAuth flow.
 // The state parameter should be generated with GenerateState() and validated on callback.
 func (c *GitHubClient) GenerateAuthURL(state string) string {
+	scope := "user:email"
+	if len(c.config.AllowedOrgs) > 0 {
+		scope += " read:org"
+	}
 	params := url.Values{
 		"client_id":    {c.config.ClientID},
 		"redirect_uri": {c.config.CallbackURL},
-		"scope":        {"user:email"},
+		"scope":        {scope},
 		"state":        {state},
 	}
 	return "https://github.com/login/oauth/authorize?" + params.Encode()
+}
+
+// IsAllowedOrganization checks the authenticated user's organization membership.
+// An empty allowlist leaves GitHub login unrestricted.
+func (c *GitHubClient) IsAllowedOrganization(ctx context.Context, accessToken string) (bool, error) {
+	if len(c.config.AllowedOrgs) == 0 {
+		return true, nil
+	}
+	const perPage = 100
+	matched := false
+	for page := 1; ; {
+		endpoint := fmt.Sprintf("https://api.github.com/user/orgs?per_page=%d&page=%d", perPage, page)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return false, fmt.Errorf("create organizations request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+accessToken)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			return false, fmt.Errorf("fetch organizations: %w", err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			return false, fmt.Errorf("fetch organizations: status %d", resp.StatusCode)
+		}
+		var orgs []struct {
+			Login string `json:"login"`
+		}
+		decoder := json.NewDecoder(resp.Body)
+		err = decoder.Decode(&orgs)
+		if err == nil && orgs == nil {
+			err = fmt.Errorf("organizations response is not an array")
+		}
+		if err == nil {
+			var extra any
+			if trailingErr := decoder.Decode(&extra); trailingErr != io.EOF {
+				err = fmt.Errorf("unexpected trailing organizations data")
+			}
+		}
+		link := resp.Header.Get("Link")
+		_ = resp.Body.Close()
+		if err != nil {
+			return false, fmt.Errorf("decode organizations: %w", err)
+		}
+		for _, org := range orgs {
+			if org.Login == "" {
+				return false, fmt.Errorf("organization missing login")
+			}
+			for _, allowed := range c.config.AllowedOrgs {
+				if org.Login != "" && strings.EqualFold(org.Login, allowed) {
+					matched = true
+				}
+			}
+		}
+		nextPage := 0
+		for _, part := range strings.Split(link, ",") {
+			fields := strings.Split(part, ";")
+			isNext := false
+			for _, field := range fields[1:] {
+				if strings.TrimSpace(field) == `rel="next"` {
+					isNext = true
+				}
+			}
+			if !isNext {
+				continue
+			}
+			if nextPage != 0 {
+				return false, fmt.Errorf("multiple next organization pages")
+			}
+			target := strings.TrimSpace(fields[0])
+			if !strings.HasPrefix(target, "<") || !strings.HasSuffix(target, ">") {
+				return false, fmt.Errorf("invalid next organizations link")
+			}
+			u, parseErr := url.Parse(strings.TrimSuffix(strings.TrimPrefix(target, "<"), ">"))
+			if parseErr != nil || u.Scheme != "https" || u.Host != "api.github.com" || u.Path != "/user/orgs" {
+				return false, fmt.Errorf("invalid next organizations link")
+			}
+			nextPage, parseErr = strconv.Atoi(u.Query().Get("page"))
+			if parseErr != nil || nextPage <= page {
+				return false, fmt.Errorf("invalid next organizations page")
+			}
+		}
+		if nextPage == 0 {
+			return matched, nil
+		}
+		page = nextPage
+	}
 }
 
 // ExchangeCode exchanges an authorization code for an access token.
