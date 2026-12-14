@@ -145,11 +145,12 @@ Zero-friction onboarding for developers using GitHub authentication. This is an 
    - **Auto-created** if new (email from GitHub profile)
    - **Linked** to existing account if email matches (and no GitHub ID conflict)
    - **Logged in** if already linked
+3. When `GITHUB_ALLOWED_ORGS` is configured, the callback first checks the user's organizations. The developer account is looked up, linked, or created and a session cookie is issued only after an exact case-insensitive match to an allowed organization slug.
 
 **Security:**
 - CSRF protection via cryptographic state parameter
-- Scopes: `user:email` (read email addresses)
-- Optional org restriction (see configuration below)
+- Scope: `user:email` for email addresses; `read:org` is requested only when `GITHUB_ALLOWED_ORGS` is configured.
+- Optional org restriction checks the paginated GitHub `/user/orgs` results. An organization API failure or a user with no matching organization is audited and redirected to `/dev/login?error=not_authorized` without issuing a session cookie. An empty or unset `GITHUB_ALLOWED_ORGS` preserves the existing unrestricted behavior.
 
 **Setup Instructions:**
 
@@ -207,14 +208,16 @@ GET /auth/github
 # 4. GitHub redirects back with code:
 GET /auth/github/callback?code=abc123&state=xyz789
 
-# 5. Server validates state, exchanges code for token, fetches user profile
+# 5. Server validates state, exchanges code for token, and fetches user profile
+# 6. If GITHUB_ALLOWED_ORGS is configured, fetches all pages of /user/orgs
+#    and requires an exact case-insensitive organization slug match
 
-# 6. Auto-creation/matching logic:
+# 7. Auto-creation/matching logic (only after organization authorization):
 #    - If github_id exists → log in
 #    - If email exists without github_id → link account
 #    - Otherwise → create new developer
 
-# 7. Sets dev_auth_token cookie and redirects to /dev/dashboard
+# 8. Sets dev_auth_token cookie and redirects to /dev/dashboard
 ```
 
 **Account Linking:**
@@ -226,10 +229,7 @@ If you have an existing email/password account:
 
 **Organization Restrictions:**
 
-Optionally restrict GitHub OAuth to members of specific organizations:
-- Set `GITHUB_ALLOWED_ORGS=your-org,another-org` in environment
-- Only members of listed orgs can log in
-- Useful for private deployments
+Optionally restrict GitHub OAuth to members of specific organizations by setting `GITHUB_ALLOWED_ORGS=your-org,another-org`. Each configured slug must match a slug returned by GitHub, ignoring case. The callback checks every page of `/user/orgs` before looking up or creating a developer account. GitHub API failures and non-members are audited and redirected to `/dev/login?error=not_authorized`; no developer session cookie is issued. When unset or empty, organization checks are disabled and the existing behavior is preserved. With a configured list, OAuth requests `read:org` in addition to `user:email`.
 
 **Security Features:**
 - **CSRF protection**: Random state parameter stored in `oauth_state` cookie (5-min expiry)

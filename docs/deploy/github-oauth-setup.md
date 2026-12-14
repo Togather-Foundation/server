@@ -36,11 +36,14 @@ GitHub OAuth enables developers to authenticate using their GitHub account inste
 3. After approval, redirected back to server callback URL
 4. Server exchanges authorization code for access token
 5. Server fetches GitHub user profile (ID, email, name)
-6. Auto-creation/matching logic:
+6. If `GITHUB_ALLOWED_ORGS` is configured, server checks every page of GitHub `/user/orgs` and requires an exact, case-insensitive organization slug match
+7. Auto-creation/matching logic runs only after organization authorization:
    - **GitHub ID match**: Log in existing developer
    - **Email match (no GitHub ID)**: Link GitHub account to existing developer
    - **No match**: Create new developer account
-7. Developer redirected to `/dev/dashboard` with session cookie
+8. Developer redirected to `/dev/dashboard` with session cookie
+
+If the configured organization check finds no match or GitHub's organization API fails, the attempt is audited and redirected to `/dev/login?error=not_authorized`. The callback does not look up or create a developer or issue a session cookie in that case.
 
 ---
 
@@ -107,6 +110,8 @@ GITHUB_CALLBACK_URL=https://staging.toronto.togather.foundation/auth/github/call
 ```bash
 GITHUB_ALLOWED_ORGS=your-org,another-org
 ```
+
+The value is a comma-separated list of GitHub organization slugs. Membership must match one of these slugs exactly, ignoring case; organization names or partial matches do not qualify. A configured list causes the OAuth flow to request `read:org` in addition to `user:email`, and membership is checked across paginated `/user/orgs` results. Leave the value empty or unset to disable the restriction and preserve the existing unrestricted behavior.
 
 ### 2. Deployment-Specific Configuration
 
@@ -184,7 +189,7 @@ You should see a "Sign in with GitHub" button.
 Click "Sign in with GitHub" and verify:
 
 1. **Redirect to GitHub**: URL should be `https://github.com/login/oauth/authorize?client_id=...`
-2. **GitHub authorization page**: Shows app name, organization (if applicable), and requested scopes (`user:email`)
+2. **GitHub authorization page**: Shows app name, organization (if applicable), and requested scopes (`user:email`, plus `read:org` when an organization allowlist is configured)
 3. **Authorize application**: Click "Authorize {app-name}"
 4. **Redirect back**: Should return to `https://your-domain.com/auth/github/callback?code=...&state=...`
 5. **Auto-login**: Redirected to `/dev/dashboard` with session cookie
@@ -242,32 +247,20 @@ GITHUB_ALLOWED_ORGS=togather-foundation,partner-org
 
 ### 2. How It Works
 
-When a user authenticates:
+When a user authenticates with a non-empty `GITHUB_ALLOWED_ORGS`:
 
 1. Server fetches GitHub user profile
 2. If `GITHUB_ALLOWED_ORGS` is set:
-   - Server checks user's organization memberships via GitHub API
-   - If user is **not** a member of any allowed org → deny access
-   - If user **is** a member → proceed with login/creation
-
-**Note**: Organization membership visibility:
-- **Public members**: Always visible
-- **Private members**: Visible only if user has granted `read:org` scope (requires updating scope in GitHub OAuth app)
+   - Server requests `read:org` and checks all pages from GitHub's `/user/orgs` endpoint
+   - Server compares organization slugs exactly, ignoring case
+   - If user is not a member of any allowed org, or the API check fails, audit the attempt and redirect to `/dev/login?error=not_authorized`
+   - Only an authorized user proceeds to developer lookup/link/create and session cookie issuance
 
 ### 3. Scope Requirements
 
-To check private organization memberships, update scope in your OAuth app:
+The server requests `read:org` automatically when `GITHUB_ALLOWED_ORGS` is non-empty. With the setting empty or unset, it requests only `user:email`.
 
-1. In GitHub OAuth app settings
-2. Change scope from `user:email` to `user:email read:org`
-3. Update `GenerateAuthURL` in `internal/auth/oauth/github.go` (line 54):
-   ```go
-   // Before:
-   "scope": {"user:email"},
-
-   // After (for org restrictions):
-   "scope": {"user:email read:org"},
-   ```
+An organization may require an owner to [approve the OAuth app](https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization). If it uses SAML SSO, members may also need to [authorize the app with an active SSO session](https://docs.github.com/en/enterprise-cloud@latest/authentication/authenticating-with-single-sign-on/authorizing-an-app-for-single-sign-on). GitHub may omit the organization from the membership response until these requirements are met.
 
 ### 4. Use Cases
 
@@ -395,6 +388,10 @@ GITHUB_ALLOWED_ORGS=togather-foundation,partner-org,community-org
 **Alternative** (update scope to fetch private email):
 - Scope `user:email` should fetch private emails automatically
 - If not working, check GitHub API response in logs
+
+### "Not Authorized" Error
+
+When sign-in redirects to `/dev/login?error=not_authorized`, GitHub did not report membership in an allowed organization or the server could not complete the membership check. Confirm the slug in `GITHUB_ALLOWED_ORGS`, review the OAuth app approval and SSO requirements above, and check the server logs for GitHub API errors.
 
 ### "Account Conflict" Error
 

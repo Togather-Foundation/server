@@ -359,3 +359,95 @@ func (m *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Convert to http.Response
 	return rec.Result(), nil
 }
+
+func TestOrganizationAuthorization(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		orgs    []string
+		status  int
+		body    string
+		want    bool
+		wantErr bool
+	}{
+		{"unconfigured", nil, 0, "", true, false},
+		{"member case insensitive", []string{"Example"}, 200, `[{"login":"example"}]`, true, false},
+		{"nonmember exact match", []string{"Example"}, 200, `[{"login":"example-other"}]`, false, false},
+		{"api error", []string{"Example"}, 403, "", false, true},
+		{"invalid json", []string{"Example"}, 200, `{`, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := NewGitHubClient(GitHubConfig{AllowedOrgs: tc.orgs})
+			calls := 0
+			client.httpClient = &http.Client{Transport: &mockTransport{handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				if r.URL.Path != "/user/orgs" || r.Header.Get("Authorization") != "Bearer token" {
+					t.Errorf("unexpected request: %s", r.URL)
+				}
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}), serverURL: "http://example.test"}}
+			got, err := client.IsAllowedOrganization(context.Background(), "token")
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Fatalf("got %v, %v", got, err)
+			}
+			if len(tc.orgs) == 0 && calls != 0 {
+				t.Fatal("unconfigured client called GitHub")
+			}
+			parsed, err := url.Parse(client.GenerateAuthURL("state"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantScope := "user:email"
+			if len(tc.orgs) > 0 {
+				wantScope += " read:org"
+			}
+			if got := parsed.Query().Get("scope"); got != wantScope {
+				t.Errorf("scope = %q, want %q", got, wantScope)
+			}
+		})
+	}
+}
+
+func TestOrganizationAuthorizationPagination(t *testing.T) {
+	client := NewGitHubClient(GitHubConfig{AllowedOrgs: []string{"target"}})
+	calls := 0
+	client.httpClient = &http.Client{Transport: &mockTransport{serverURL: "http://example.test", handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Query().Get("per_page") != "100" {
+			t.Error("expected per_page=100")
+		}
+		switch r.URL.Query().Get("page") {
+		case "1":
+			w.Header().Set("Link", `<https://api.github.com/user/orgs?per_page=100&page=2>; rel="next"`)
+			orgs := make([]map[string]string, 1)
+			for i := range orgs {
+				orgs[i] = map[string]string{"login": "other"}
+			}
+			_ = json.NewEncoder(w).Encode(orgs)
+		case "2":
+			_, _ = w.Write([]byte(`[{"login":"TARGET"}]`))
+		default:
+			t.Errorf("unexpected page %s", r.URL.RawQuery)
+		}
+	})}}
+	allowed, err := client.IsAllowedOrganization(context.Background(), "token")
+	if err != nil || !allowed || calls != 2 {
+		t.Fatalf("got allowed=%v error=%v calls=%d", allowed, err, calls)
+	}
+}
+
+func TestOrganizationAuthorizationLaterPageFailsClosed(t *testing.T) {
+	client := NewGitHubClient(GitHubConfig{AllowedOrgs: []string{"target"}})
+	client.httpClient = &http.Client{Transport: &mockTransport{serverURL: "http://example.test", handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "1" {
+			w.Header().Set("Link", `<https://api.github.com/user/orgs?page=2>; rel="next"`)
+			_, _ = w.Write([]byte(`[{"login":"target"}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`[{"login":`))
+	})}}
+	allowed, err := client.IsAllowedOrganization(context.Background(), "token")
+	if allowed || err == nil {
+		t.Fatalf("expected denial for malformed later page, got %v %v", allowed, err)
+	}
+}

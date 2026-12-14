@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -12,10 +13,17 @@ import (
 	"github.com/rs/zerolog"
 )
 
+type githubOAuthClient interface {
+	GenerateAuthURL(string) string
+	ExchangeCode(context.Context, string) (string, error)
+	FetchUserProfile(context.Context, string) (*oauth.GitHubUser, error)
+	IsAllowedOrganization(context.Context, string) (bool, error)
+}
+
 // DeveloperOAuthHandler handles GitHub OAuth authentication for developers
 type DeveloperOAuthHandler struct {
 	service      *developers.Service
-	githubClient *oauth.GitHubClient
+	githubClient githubOAuthClient
 	logger       zerolog.Logger
 	jwtSecretKey []byte // Derived developer JWT signing key
 	jwtExpiry    time.Duration
@@ -133,6 +141,18 @@ func (h *DeveloperOAuthHandler) GitHubCallback(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		h.logger.Error().Err(err).Msg("failed to fetch github user profile")
 		http.Redirect(w, r, "/dev/login?error=oauth_failed", http.StatusFound)
+		return
+	}
+
+	allowed, err := h.githubClient.IsAllowedOrganization(r.Context(), accessToken)
+	if err != nil || !allowed {
+		h.logger.Warn().Err(err).Int64("github_id", githubUser.ID).Str("login", githubUser.Login).Msg("github organization authorization denied")
+		if h.auditLogger != nil {
+			h.auditLogger.LogFailure("dev.oauth.callback", githubUser.Email, extractClientIP(r), map[string]string{
+				"reason": "not_authorized",
+			})
+		}
+		http.Redirect(w, r, "/dev/login?error=not_authorized", http.StatusFound)
 		return
 	}
 
