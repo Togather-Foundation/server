@@ -115,16 +115,16 @@ relying on proximity filters, especially on older nodes.
 
 | Parameter | Value | Notes |
 |-----------|-------|-------|
-| `since` | ISO timestamp | Cursor for incremental sync |
+| `since` | RFC 3339 timestamp or server-issued cursor | Start or resume incremental sync |
 | `action` | create | Filter by action type |
-| `include_snapshot` | true | Include full event data |
+| `include_snapshot` | true | Request event projections or tombstones where available (default: false) |
 | `limit` | 200 max | Per-page limit |
 
 Federation v1 includes records with CC0 terms and no required contributor
 notices. Use the public Events API for an event’s current terms and credit.
 
-Response includes `changes[]` with `snapshot` (full JSON-LD event) and
-`next_cursor` for pagination.
+Read entries from `changes[]`. When `has_more` is true, pass `next_cursor`
+as `since` on the next request.
 
 ### Admin Endpoints
 

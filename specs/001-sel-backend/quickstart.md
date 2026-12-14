@@ -317,8 +317,11 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
 
 ### Change Feed (for federation)
 
+Request snapshots on each page when you need event bodies. If the response has
+`has_more: true`, pass its `next_cursor` value as `since` on the next request.
+
 ```bash
-curl "http://localhost:8080/api/v1/feeds/changes?since=seq_0&limit=50"
+curl "http://localhost:8080/api/v1/feeds/changes?limit=50&include_snapshot=true"
 ```
 
 ---

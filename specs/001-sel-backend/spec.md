@@ -104,9 +104,9 @@ Peer SEL nodes and external consumers need to sync changes efficiently without p
 
 **Acceptance Scenarios**:
 
-1. **Given** events have been created and modified, **When** a consumer requests GET `/api/v1/feeds/changes?since=seq_1000&limit=50`, **Then** the system returns ordered changes (create, update, delete) with action type, changed_at timestamp, and event snapshot
+1. **Given** events have been created and modified, **When** a consumer requests GET `/api/v1/feeds/changes?limit=50&include_snapshot=true`, **Then** the system returns ordered changes (create, update, delete) with an action type, a `changed_at` timestamp, and a snapshot where available
 2. **Given** a consumer has a valid cursor, **When** events are modified after that cursor, **Then** the next request returns only the new changes, and the `next_cursor` advances correctly
-3. **Given** an event is deleted, **When** the change feed includes that event, **Then** the action is "delete" and the snapshot includes tombstone information
+3. **Given** a previously public event is deleted, **When** a consumer reads the change feed, **Then** the feed includes a `delete` entry with tombstone information in `snapshot` when the consumer requests `include_snapshot=true` and a tombstone is available
 4. **Given** a trusted peer node with valid API key, **When** the node POSTs a JSON-LD event to `/api/v1/federation/sync`, **Then** the system preserves the original `@id` URI and stores it as `federation_uri` without re-minting
 5. **Given** a federated event is submitted multiple times, **When** using the same `@id`, **Then** the system upserts (updates existing record) based on URI idempotency
 

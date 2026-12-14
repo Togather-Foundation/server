@@ -157,8 +157,8 @@ uvx pyshacl -s schemas/event-v0.1.ttl your-event.ttl
 
 ### 3. Federation Sync
 ```bash
-# Test change feed
-curl https://your-node.example.org/api/v1/feeds/changes
+# Request change entries with snapshots where available
+curl "https://your-node.example.org/api/v1/feeds/changes?include_snapshot=true"
 
 # Test sync endpoint
 curl -X POST https://your-node.example.org/api/v1/federation/sync \

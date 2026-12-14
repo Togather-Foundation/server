@@ -50,30 +50,73 @@ func TestFeedsHandlerListChangesSuccess(t *testing.T) {
 		ReceivedTimestamp: pgtype.Timestamptz{Time: now, Valid: true},
 	}
 
-	repo := &mockChangeFeedRepo{rows: []federation.ListEventChangesRow{row}}
+	deleteRow := row
+	deleteRow.ID = pgtype.UUID{Bytes: uuid.MustParse("b50075e7-e30a-4ceb-b0db-d6fb442ee532"), Valid: true}
+	deleteRow.EventUlid = "01J0KXMQZ8RPXJPN8J9Q6TK0WQ"
+	deleteRow.Action = "delete"
+	deleteRow.SequenceNumber.Int64 = 43
+	deleteRow.Snapshot = json.RawMessage(`{"@type":"Event","sel:tombstone":true,"sel:deletedAt":"2026-06-01T00:00:00Z"}`)
+
+	nextRow := row
+	nextRow.SequenceNumber.Int64 = 44
+	repo := &mockChangeFeedRepo{rows: []federation.ListEventChangesRow{row, deleteRow, nextRow}}
 	service := federation.NewChangeFeedService(repo, zerolog.Nop(), "https://example.org")
 	h := NewFeedsHandler(service, "test", "https://example.org")
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/feeds/changes?include_snapshot=true", nil)
-	res := httptest.NewRecorder()
+	type changeFeedPayload struct {
+		Changes    []map[string]any `json:"changes"`
+		NextCursor string           `json:"next_cursor"`
+		HasMore    bool             `json:"has_more"`
+	}
+	var defaultPayload changeFeedPayload
+	for _, tt := range []struct {
+		name         string
+		query        string
+		wantSnapshot bool
+	}{
+		{name: "omitted"},
+		{name: "explicit false", query: "&include_snapshot=false"},
+		{name: "explicit true", query: "&include_snapshot=true", wantSnapshot: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/feeds/changes?limit=2"+tt.query, nil)
+			res := httptest.NewRecorder()
+			h.ListChanges(res, req)
+			require.Equal(t, http.StatusOK, res.Code)
 
-	h.ListChanges(res, req)
+			var payload changeFeedPayload
+			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &payload))
+			require.Len(t, payload.Changes, 2)
+			require.True(t, payload.HasMore)
+			require.NotEmpty(t, payload.NextCursor)
+			create, deleted := payload.Changes[0], payload.Changes[1]
+			require.Equal(t, "create", create["action"])
+			require.Equal(t, "delete", deleted["action"])
+			require.Equal(t, map[string]any{}, create["changed_fields"])
+			require.Equal(t, now.Add(-time.Hour).Format(time.RFC3339Nano), create["source_timestamp"])
 
-	require.Equal(t, http.StatusOK, res.Code)
+			if tt.wantSnapshot {
+				snapshot, ok := create["snapshot"].(map[string]any)
+				require.True(t, ok)
+				require.Equal(t, "Event", snapshot["@type"])
+				require.Equal(t, "https://example.org/events/01J0KXMQZ8RPXJPN8J9Q6TK0WP", snapshot["@id"])
+				require.Equal(t, map[string]any{
+					"@type": "Event", "sel:tombstone": true, "sel:deletedAt": "2026-06-01T00:00:00Z",
+				}, deleted["snapshot"])
+				delete(create, "snapshot")
+				delete(deleted, "snapshot")
+			} else {
+				require.NotContains(t, create, "snapshot")
+				require.NotContains(t, deleted, "snapshot")
+			}
 
-	var payload map[string]any
-	require.NoError(t, json.NewDecoder(res.Body).Decode(&payload))
-	changesValue, ok := payload["changes"].([]any)
-	require.True(t, ok)
-	require.Len(t, changesValue, 1)
-	change, ok := changesValue[0].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, map[string]any{}, change["changed_fields"])
-	require.Equal(t, now.Add(-time.Hour).Format(time.RFC3339Nano), change["source_timestamp"])
-	snapshot, ok := change["snapshot"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, "Event", snapshot["@type"])
-	require.Equal(t, "https://example.org/events/01J0KXMQZ8RPXJPN8J9Q6TK0WP", snapshot["@id"])
+			if tt.query == "" {
+				defaultPayload = payload
+			} else {
+				require.Equal(t, defaultPayload, payload)
+			}
+		})
+	}
 }
 
 func TestFeedsHandlerListChangesPagination(t *testing.T) {
