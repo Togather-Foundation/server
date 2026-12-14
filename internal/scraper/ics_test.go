@@ -3,6 +3,7 @@ package scraper
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -322,6 +323,63 @@ func TestIsCalendarContentType(t *testing.T) {
 			got := isCalendarContentType(tt.ct)
 			if got != tt.want {
 				t.Errorf("isCalendarContentType(%q) = %v, want %v", tt.ct, got, tt.want)
+			}
+		})
+	}
+}
+
+type icsTestTransport func(*http.Request) (*http.Response, error)
+
+func (f icsTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestScrapeICS_RequestTimeout(t *testing.T) {
+	tests := []struct {
+		name          string
+		sourceSeconds int
+		optionTimeout time.Duration
+		wantTimeout   time.Duration
+	}{
+		{"longer source override", 120, 30 * time.Second, 120 * time.Second},
+		{"shorter source override", 10, 30 * time.Second, 10 * time.Second},
+		{"scrape options fallback", 0, 45 * time.Second, 45 * time.Second},
+		{"default fallback", 0, 0, fetchTimeout},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := SourceConfig{
+				Name:                  "test-ics-timeout",
+				URL:                   "https://example.org/calendar.ics",
+				ExtractionMethod:      "ics",
+				RequestTimeoutSeconds: tt.sourceSeconds,
+			}
+			var deadline time.Time
+			var hasDeadline bool
+			transport := icsTestTransport(func(req *http.Request) (*http.Response, error) {
+				deadline, hasDeadline = req.Context().Deadline()
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     http.Header{"Content-Type": {"text/calendar"}},
+					Body:       io.NopCloser(strings.NewReader("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n")),
+				}, nil
+			})
+			s := NewScraper(nil, nil, zerolog.Nop())
+			start := time.Now()
+			result, err := s.scrapeICS(t.Context(), source, ScrapeOptions{
+				DryRun:         true,
+				RequestTimeout: tt.optionTimeout,
+				Transport:      transport,
+			})
+			end := time.Now()
+			if err != nil || result.Error != nil {
+				t.Fatalf("scrape failed: %v, %v", err, result.Error)
+			}
+			if !hasDeadline {
+				t.Fatal("request has no deadline")
+			}
+			if deadline.Before(start.Add(tt.wantTimeout)) || deadline.After(end.Add(tt.wantTimeout)) {
+				t.Errorf("request deadline is %v after scrape start, want timeout %v", deadline.Sub(start), tt.wantTimeout)
 			}
 		})
 	}

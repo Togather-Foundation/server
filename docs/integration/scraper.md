@@ -1767,7 +1767,7 @@ that apply to all scrape runs.
 |-------|------|---------|-------------|
 | `auto_scrape` | bool | `true` | Enable/disable periodic River job scheduling |
 | `max_concurrent_sources` | int | `3` | Max sources scraped in parallel during `scrape all` |
-| `request_timeout_seconds` | int | `30` | HTTP request timeout per page fetch |
+| `request_timeout_seconds` | int | `30` | HTTP request timeout per page fetch. Scheduled ICS feeds use this value when they have no [source override](ics-feeds.md#config-fields-for-ics-sources). |
 | `retry_max_attempts` | int | `3` | Retries on transient network errors |
 | `max_batch_size` | int | `100` | Max events per ingest batch POST; also the per-run event cap for scheduled runs (truncation is reported as `result_truncated_by_limit`) |
 | `rate_limit_ms` | int | `0` | Minimum ms between requests to the same domain |

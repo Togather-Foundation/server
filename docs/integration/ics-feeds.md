@@ -102,6 +102,7 @@ enabled: true
 | `trust_level` | int | `5` | SEL source trust score (1–10) |
 | `license` | string | `""` | License applied to ingested events (default `"CC0-1.0"` when empty) |
 | `timezone` | string | `""` | IANA timezone for date fallback (overrides `DEFAULT_TIMEZONE` env var) |
+| `request_timeout_seconds` | int | Unset | A positive value sets the ICS HTTP request timeout. Otherwise, the fetch uses the caller's timeout when provided (the global scraper setting for scheduled runs), or the built-in 30-second default. |
 | `horizon_days` | int | Unset | Positive values set the future cutoff in days for discrete VEVENTs and RRULE occurrences. Set `0` to remove the cutoff. |
 | `enabled` | bool | `true` | Set `false` to disable without deleting |
 
