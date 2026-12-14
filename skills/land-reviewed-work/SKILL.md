@@ -4,13 +4,13 @@ description: Wait for already-submitted reviews and land approved Togather work 
 ---
 <!-- AGENT:NAV
 purpose:~review;merge;ticket;landing;return;reviewed;push;target
-lines:147
+lines:152
 nav[5]{s,n,name,about}:
-16,132,#Land reviewed work,~landing;review;merge;full;checkout
-25,27,##Handoff,~checks;reviewed;authority;branch;group
-52,27,##Wait for verdicts,~full;ticket;verdict;wake;events
-79,27,##Prepare a landing worktree,bootstrap;embed;compose;cache;race
-106,42,##Land and verify,~merge;landing;target;run;sha
+16,137,#Land reviewed work,~landing;review;merge;full;checkout
+25,28,##Handoff,~checks;reviewed;authority;branch;group
+53,27,##Wait for verdicts,~full;ticket;verdict;wake;events
+80,27,##Prepare a landing worktree,bootstrap;embed;compose;cache;race
+107,46,##Land and verify,~merge;landing;sha;target;deployment
 -->
 
 # Land reviewed work
@@ -94,7 +94,7 @@ The worktree helper links the repo-root `.env` when it exists. If either file is
 missing, supply the approved local configuration and keep both files ignored.
 Check that the environment permits Docker and loopback listeners for the tests, and network access if
 `govulncheck` needs to fetch its database.
-[Repository worktree checks](../../AGENTS.md#testing-from-temporary-worktrees)
+[Repository worktree checks](../../docs/contributors/agent-guides/verification.md#testing-from-temporary-worktrees)
 
 If a gate stops on a missing embed file, Compose configuration, or another
 checkout-specific prerequisite, correct that prerequisite and rerun the affected

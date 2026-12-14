@@ -1,3 +1,37 @@
+<!-- AGENT:NAV
+purpose:~deploy;server;togather;bash;deployment;ssh;slot;docker
+lines:1040
+nav[28]{s,n,name,about}:
+35,1006,#Deployment Testing Checklist,~deploy;server;togather;bash;deployment
+39,7,##Purpose,~agents;automated;checklist;deploy;deployments
+46,91,##Quick Reference for Agents,~deployment;deploy;commit;staging;verification>One-command deployment verification
+137,97,##Pre-Deployment Checks,~deploy;ssh;bash;database;deployment>Deployment tooling regression tests;Deployment Configuration;Environment Preparation;Database backup readiness;Local Build Verification
+234,23,##Deployment Execution,~deploy;deployment;slot;bash;errors
+257,94,##Post-Deployment Health Checks,~server;health;slot;bash;deploy>Container Health;Database Health;Application Health;Caddy Proxy Health
+351,69,##Functional Testing,~api;curl;bash;domain;https>Places and Organizations APIs;Events API;Admin UI;API Endpoints
+420,46,##Resource Verification,~domain;server;slot;bash;togather
+466,34,##Security Checks,~https;bash;curl;domain;certificate
+500,35,##Rollback Verification,~deploy;rollback;bash;server;slot
+535,26,##Data Integrity,~server;togather;deploy;bash;count
+561,20,##Networking,~network;containers;port;active;bash
+581,32,##Documentation and State,~deployment;version;lock;state;deploy
+613,74,##Common Issues and Solutions,~caddy;container;server;deploy;static>Issue: Caddy not routing to new slot;Issue: Health check returns "degraded";Issue: Container unhealthy or not starting;Issue: Static files (JS/CSS) not updating after deployment
+687,29,##Agent Instructions,~deploy;test;bash;environment;remote
+716,87,##Automated Testing Scripts,~test;deploy;staging;tests;production>Usage Recommendations;Configuration;Primary Test Script: `test-remote.sh`
+803,10,##Related Documentation,~deployment;architecture;caddy;remote;rollback
+813,13,##Summary,~checklist;capable;catch;correct;deployment
+826,215,##Project Structure Reference,~togather;deploy;docker;server;blue
+830,12,###Docker Compose Files,~docker;blue;green;compose;deploy
+842,17,###Container Naming Conventions,~togather;names;blue;green;server
+859,23,###Port Mapping Conventions,~container;localhost;port;8080;active
+882,22,###Image Build and Tagging Strategy,~togather;compose;docker;build;commit
+904,32,###Deployment State File,~deployment;current;deploy;version;active
+936,29,###Directory Structure on Server,~env;blue;green;slot;data
+965,17,###Configuration File Locations,~deploy;env;opt;staging;togather
+982,28,###Common Misunderstandings to Avoid,~correct;docker;wrong;compose;togather
+1010,31,###Quick Reference Commands,~deploy;server;check;ssh;docker
+-->
+
 # Deployment Testing Checklist
 
 This document provides a comprehensive checklist for testing deployments of the Togather SEL server. Use this after any deployment to verify everything is working correctly.
@@ -32,7 +66,7 @@ scripts/agent-run.sh ./deploy/scripts/deploy.sh staging --version HEAD
   --expected-commit "$(git rev-parse HEAD)" > /tmp/staging-verification.json
 ```
 
-See [AGENTS.md](../../AGENTS.md#scraper-only-verification) for the scraper-only merge gates and `docs/deploy/deploy-conf.md` for deployment configuration.
+See [Scraper-only verification](../contributors/agent-guides/verification.md#scraper-only-verification) for the scraper-only merge gates and `docs/deploy/deploy-conf.md` for deployment configuration.
 
 Run the full CI and race gates sequentially. The integration suites currently
 reuse database containers, so simultaneous gate processes can reset each other's

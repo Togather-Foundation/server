@@ -1,3 +1,37 @@
+<!-- AGENT:NAV
+purpose:~test;tests;name;event;testing;require;coverage;env
+lines:1143
+nav[28]{s,n,name,about}:
+35,1109,#Testing Guide,~test;tests;name;event;testing
+47,15,##Table of Contents,~tests;integration;test;testing;coverage
+62,47,##Testing Philosophy,~test;tests;real;code;coverage
+109,187,##Test Types,~name;require;location;test;resp
+111,59,###Unit Tests,~name;input;location;wanterr;createeventinput
+170,56,###Integration Tests,~env;test;body;created;http
+226,34,###End-to-End Tests,~event;node;node1;federation;node2
+260,36,###Contract Tests,~location;require;resp;notempty;required
+296,138,##TDD Workflow,~input;http;test;err;return>Step 4: Refactor;Step 1: Write Failing Test;Step 3: Add Edge Cases;Step 2: Implement Feature
+434,175,##Writing Tests,~tests;name;string;event;func
+436,19,###Test Naming Conventions,~func;testing;testcreateevent;test;bad
+455,42,###Table-Driven Tests,~jazz;night;expected;input;name
+497,32,###Assertion Best Practices,~event;require;name;err;error
+529,54,###Test Helpers,~string;env;map;name;resp
+583,16,###Dates in Tests,~tests;testhelpers;date;fixed;startdate
+599,10,###All-day anchoring and tzdata,~date;time;tzdata;zone;local
+609,208,##Integration Testing,~require;env;err;event;pool
+611,106,###Test Environment Setup,~process;test;container;pool;run
+717,36,###Testing Database Operations,~event;env;name;require;err
+753,28,###Testing Transactions,~count;env;event;name;require
+781,36,###Testing Concurrency,~count;numgoroutines;env;event;race
+817,51,##Test Organization,~test;event;events;tests;integration>File Naming;Generated synthetic events;Directory Structure
+868,60,##Coverage Requirements,~coverage;code;packages;test;tests>Coverage Best Practices;Target Coverage;Measuring Coverage
+928,54,##Running Tests,~test;tests;run;race;unit>Test Flags;Command Reference
+982,71,##Debugging Tests,~state;name;run;ulid;dbevent>Run Single Test with Debug;Enable Structured Logging in Tests;Inspect Database State;Print Debug Info
+1053,53,##CI/CD Integration,~test;tests;unit;race;cmd>GitHub Actions Workflow;CI Checklist
+1106,28,##Best Practices Summary,~test;tests;database;race;cleanup
+1134,10,##Next Steps,~architecture;database;development;patterns;2026
+-->
+
 # Testing Guide
 
 **Version:** 0.1.0  
@@ -1065,7 +1099,7 @@ For a faster pre-commit gate that still includes the SQLc drift check, use:
 make ci-fast
 ```
 
-See [AGENTS.md](../../AGENTS.md#scraper-only-verification) for the focused scraper-only gates.
+See [Scraper-only verification](agent-guides/verification.md#scraper-only-verification) for the focused scraper-only gates.
 
 ---
 

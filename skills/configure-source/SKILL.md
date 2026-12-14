@@ -9,13 +9,13 @@ nav[10]{s,n,name,about}:
 21,176,#Configure Source,~url;source;scraper;sitemap;worker
 29,9,##Input,~urls;com;configure;events;https
 38,21,##Discovery and repair drafts,~draft;discovery;evidence;path;quality
-59,138,##Orchestration,~sitemap;url;worker;domain;git
+59,138,##Orchestration,~sitemap;url;scraper;worker;domain
 61,4,###Step 1 — Build the URL list,~lines;list;blank;build;flat
 65,18,###Step 2 — Pre-flight checks,~url;exists;com;config;configs
 83,17,###Step 2b — Sitemap hint,~sitemap;listing;page;hint;worker
 100,31,###Step 3 — Dispatch subagents in parallel batches,~git;url;worker;domain;prompt
 131,27,###Step 4 — Collect results,~limit;result;domain;event;report
-158,39,###Step 5 — Print summary,~configs;scraper;source;sync;cap
+158,39,###Step 5 — Print summary,~scraper;sync;source;cap;configs
 -->
 
 # Configure Source
@@ -180,7 +180,7 @@ If any workers reported issues, print them in a consolidated section:
 ```
 
 Then, if any configs were written:
-> Review the generated files in `configs/sources/` and follow the [scraper-only checks](../../AGENTS.md#scraper-only-verification), including the source feed identity test.
+> Review the generated files in `configs/sources/` and follow the [scraper-only checks](../../docs/contributors/agent-guides/verification.md#scraper-only-verification), including the source feed identity test.
 > ```
 > scripts/agent-run.sh go test ./internal/scraper/...
 > git add configs/sources/ && git commit -m "feat(scraper): add selectors for <names>"
