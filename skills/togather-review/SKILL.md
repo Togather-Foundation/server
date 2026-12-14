@@ -10,24 +10,6 @@ metadata:
     tags: [togather, review, data-quality, scraping, operations]
     category: devops
 ---
-<!-- AGENT:NAV
-purpose:~source;server;review;togather;key;batch;queue;api
-lines:302
-nav[12]{s,n,name,about}:
-31,272,#Togather Review Queue Guidebook,~source;server;review;togather;key
-44,200,##Workflow,~source;server;togather;key;review
-54,7,###Step 1: Survey,~key;server;togather;source;admin
-61,31,###Step 2: Batch approve by source,~source;review;server;batch;approve
-92,12,###Step 3: Batch approve remaining patterns by name,~name;approve;batch;key;recurring
-104,129,###Step 4: Consolidate weekly series,~source;event;events;key;member
-144,89,####Gather the evidence,~member;storytime;2026;cluster;family
-233,11,###Step 5: Verify and report,~key;server;source;togather;report
-244,15,##Hard Constraints,~approve;batch;events;never;reject
-259,16,##Guard allowlist,~guard;binary;file;gateway;path
-275,22,##Reference Files,~source;batch;references;directory;file
-297,6,##Verification,~items;review;decision;names;near
--->
-
 # Togather Review Queue Guidebook
 
 **THE RULE: Data janitor work, NOT curation.** The review queue fixes bad data

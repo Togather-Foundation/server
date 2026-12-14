@@ -2,3 +2,4 @@ exclude:
   - "agents/**"
   - "specs/**"
   - "tmp/**"
+  - "skills/**"

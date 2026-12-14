@@ -2,23 +2,6 @@
 name: configure-source
 description: Generate or repair Togather scraper source configs from one or more live URLs by coordinating scraper-worker agents.
 ---
-<!-- AGENT:NAV
-purpose:~url;source;scraper;worker;sitemap;configs;domain;urls
-lines:213
-nav[11]{s,n,name,about}:
-22,192,#Configure Source,~url;source;scraper;worker;sitemap
-30,9,##Input,~urls;com;configure;events;https
-39,37,##Discovery and repair drafts,~draft;feed;ics;evidence;quality
-60,16,###Slow ICS feeds,timeout;retry;diagnostics;elapsed;draft
-76,138,##Orchestration,~sitemap;url;scraper;worker;domain
-78,4,###Step 1 — Build the URL list,~lines;list;blank;build;flat
-82,18,###Step 2 — Pre-flight checks,~url;exists;com;config;configs
-100,17,###Step 2b — Sitemap hint,~sitemap;listing;page;hint;worker
-117,31,###Step 3 — Dispatch subagents in parallel batches,~git;url;worker;domain;prompt
-148,27,###Step 4 — Collect results,~limit;result;domain;event;report
-175,39,###Step 5 — Print summary,~scraper;sync;source;cap;configs
--->
-
 # Configure Source
 
 Given one or more URLs, generate working scraper source configs (Tier 0–3) for the

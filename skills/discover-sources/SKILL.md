@@ -2,15 +2,6 @@
 name: discover-sources
 description: Find and validate public event feeds for a Togather node in bounded, resumable batches, or triage the node's broken scrapers and prepare repairs.
 ---
-<!-- AGENT:NAV
-purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:93
-nav[3]{s,n,name,about}:
-14,80,#Discover and maintain event sources,~source;run;feed;local;node
-31,31,##Inventory and repairs,inventory;diagnostics;feed;ownership;repair
-62,32,##Discover in batches,coverage;search;directories;drafts;budget
--->
-
 # Discover and maintain event sources
 
 Run from the Togather server checkout. Use the city or service area, local timezone,
