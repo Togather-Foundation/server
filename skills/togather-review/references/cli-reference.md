@@ -1,8 +1,3 @@
-<!-- AGENT:NAV
-purpose:~review;server;series;batch;queue;source;group;sources
-lines:37
--->
-
 # CLI Reference
 
 Complete command table for the `server review` subcommand.

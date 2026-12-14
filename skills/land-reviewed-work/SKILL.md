@@ -2,17 +2,6 @@
 name: land-reviewed-work
 description: Wait for already-submitted reviews and land approved Togather work on behalf of an orchestrator. Use for ticket verdicts, exact-revision checks, merge gates, push, and cleanup after implementation handoff.
 ---
-<!-- AGENT:NAV
-purpose:~review;merge;ticket;landing;return;reviewed;push;target
-lines:152
-nav[5]{s,n,name,about}:
-16,137,#Land reviewed work,~landing;review;merge;full;checkout
-25,28,##Handoff,~checks;reviewed;authority;branch;group
-53,27,##Wait for verdicts,~full;ticket;verdict;wake;events
-80,27,##Prepare a landing worktree,bootstrap;embed;compose;cache;race
-107,46,##Land and verify,~merge;landing;sha;target;deployment
--->
-
 # Land reviewed work
 
 The orchestrator owns implementation, local review, the push of the feature

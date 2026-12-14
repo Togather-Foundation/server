@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:57
-files[34]{path,lines,about}:
+lines:43
+files[27]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
@@ -30,7 +30,7 @@ docs/deploy/
 deployment-testing.md,1040,deploy;server;togather;bash;deployment;ssh;slot;docker
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
-ics-feeds.md,611,ics;event;feed;series;source;url;run;events
+ics-feeds.md,612,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 scraper.md,2452,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft
@@ -40,18 +40,4 @@ api-contract-v1.md,700,event;json;type;events;api;string;https;name
 federation-v1.md,642,federation;event;sync;node;api;events;uri;key
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
-skills/agentmap-maintain/
-SKILL.md,34,nav;files;agentmap;block;read;agent;lines;markdown
-skills/configure-source/
-SKILL.md,196,url;source;scraper;worker;sitemap;configs;domain;urls
-skills/discover-sources/
-SKILL.md,89,node;discovery;maintenance;repair;inventory;ledger;platform;draft
-skills/land-reviewed-work/
-SKILL.md,152,review;merge;ticket;landing;return;reviewed;push;target
-skills/release/
-SKILL.md,333,release;version;changelog;github;data;deploy;run;changes
-skills/togather-review/
-SKILL.md,288,source;server;review;togather;key;batch;queue;api
-skills/togather-review/references/
-cli-reference.md,37,review;server;series;batch;queue;source;group;sources
 -->

@@ -2,13 +2,10 @@
 name: agentmap-maintain
 description: Read and maintain AGENT:NAV blocks in Markdown files.
 ---
-<!-- AGENT:NAV
-purpose:~nav;files;agentmap;block;read;agent;lines;markdown
-lines:34
--->
-
 <!-- agentmap:init -->
 ## Reading Markdown Files
+
+Read skill entry points in full and follow their links to references as needed.
 
 AGENT:NAV placement and shape:
 
@@ -26,7 +23,17 @@ Read the first 50 lines first then use the nav block to jump to the section you 
 
 ## Before Committing Markdown Changes
 
-1. Run: agentmap update <changed files>
+The `skills/**` exclusion in `agentmap.yml` applies to repository-wide scans.
+An explicit path such as `agentmap update skills` bypasses the exclusion and
+can regenerate the blocks. Filter skill paths out of explicit commands.
+For example, list changed Markdown files outside `skills/` with:
+
+```bash
+git diff --name-only --diff-filter=ACMR HEAD -- '*.md' ':(exclude)skills/**'
+```
+
+1. Run `agentmap update <changed files>` for the remaining indexed files. Skip
+   this step if none changed.
 2. Review output for sections marked content-changed or new.
 3. Read flagged sections and update their descriptions in the nav block.
 4. Remove any generated `files[]` index from the root `AGENTS.md` to keep its automatically loaded context small. Preserve section-navigation blocks in other files.

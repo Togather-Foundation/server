@@ -2,22 +2,6 @@
 name: configure-source
 description: Generate or repair Togather scraper source configs from one or more live URLs by coordinating scraper-worker agents.
 ---
-<!-- AGENT:NAV
-purpose:~url;source;scraper;worker;sitemap;configs;domain;urls
-lines:196
-nav[10]{s,n,name,about}:
-21,176,#Configure Source,~url;source;scraper;sitemap;worker
-29,9,##Input,~urls;com;configure;events;https
-38,21,##Discovery and repair drafts,~draft;discovery;evidence;path;quality
-59,138,##Orchestration,~sitemap;url;scraper;worker;domain
-61,4,###Step 1 — Build the URL list,~lines;list;blank;build;flat
-65,18,###Step 2 — Pre-flight checks,~url;exists;com;config;configs
-83,17,###Step 2b — Sitemap hint,~sitemap;listing;page;hint;worker
-100,31,###Step 3 — Dispatch subagents in parallel batches,~git;url;worker;domain;prompt
-131,27,###Step 4 — Collect results,~limit;result;domain;event;report
-158,39,###Step 5 — Print summary,~scraper;sync;source;cap;configs
--->
-
 # Configure Source
 
 Given one or more URLs, generate working scraper source configs (Tier 0–3) for the
@@ -55,6 +39,22 @@ any proposed identity or policy changes. Collect the worker's `drafted` or
 `failed` result and report the draft path, event counts and sample quality,
 cap or truncation evidence, and unresolved issues. The
 draft workflow ends after reporting and leaves the live node untouched.
+
+### Slow ICS feeds
+
+If an ICS fetch repeatedly times out while awaiting headers and prior runs or
+publisher evidence suggest the feed is still viable, ask the worker to try a
+higher `request_timeout_seconds` on the draft copy. Use a current server binary
+and choose a bounded value based on observed response times, such as 60 seconds
+for a feed that sometimes takes just over 30 seconds. Keep the request timeout
+below the node’s `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` (default 300 seconds), leaving time for parsing and ingest.
+
+Dry-run the same feed with the draft, then report the previous and tested
+timeouts, elapsed time, and whether events were returned. Check normal event
+quality before recommending the override. If the feed still times out, record
+it as unresolved and investigate publisher feed health. If scheduled runs stop
+at the global timeout despite a higher deployed override, check the running
+revision and synced source config. See [ICS source settings](../../docs/integration/ics-feeds.md#config-fields-for-ics-sources).
 
 ## Orchestration
 
