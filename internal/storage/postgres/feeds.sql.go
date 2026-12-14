@@ -167,6 +167,10 @@ SELECT ec.id,
   WHERE ($1::bigint IS NULL OR ec.sequence_number > $1::bigint)
     AND ($2::timestamptz IS NULL OR ec.changed_at >= $2::timestamptz)
     AND ($3::text IS NULL OR ec.action = $3::text)
+    -- Federation v1 cannot represent a registration-gated physical venue.
+    -- Once it is published, publish the new snapshot and keep gated history out.
+    AND e.public_locality IS NULL
+    AND (ec.snapshot->>'public_locality') IS NULL
     -- Federation v1 consumers expect CC0 and cannot import contributor obligations.
     -- Apply eligibility before pagination and check historical snapshots as well.
     AND e.license_status = 'cc0'

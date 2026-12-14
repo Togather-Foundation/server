@@ -436,7 +436,8 @@ SELECT o.id,
        o.local_date,
        (o.end_time AT TIME ZONE o.timezone)::date AS local_end_date,
        o.created_at,
-       o.updated_at
+       o.updated_at,
+       o.venue_withheld
   FROM event_occurrences o
   LEFT JOIN places p ON p.id = o.venue_id
  WHERE o.id = $1::uuid
@@ -468,6 +469,7 @@ type GetOccurrenceByIDRow struct {
 	LocalEndDate  pgtype.Date        `json:"local_end_date"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	VenueWithheld bool               `json:"venue_withheld"`
 }
 
 // Fetch a single occurrence row by its UUID, scoped to the given event.
@@ -494,6 +496,7 @@ func (q *Queries) GetOccurrenceByID(ctx context.Context, arg GetOccurrenceByIDPa
 		&i.LocalEndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VenueWithheld,
 	)
 	return i, err
 }
@@ -603,7 +606,7 @@ INSERT INTO event_occurrences (
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at,
+          created_at, updated_at, venue_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid
 `
 
@@ -642,6 +645,7 @@ type InsertOccurrenceRow struct {
 	LocalEndDate  pgtype.Date        `json:"local_end_date"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	VenueWithheld bool               `json:"venue_withheld"`
 	VenueUlid     string             `json:"venue_ulid"`
 }
 
@@ -682,6 +686,7 @@ func (q *Queries) InsertOccurrence(ctx context.Context, arg InsertOccurrencePara
 		&i.LocalEndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VenueWithheld,
 		&i.VenueUlid,
 	)
 	return i, err
@@ -767,15 +772,17 @@ UPDATE events
        event_domain = COALESCE($7, event_domain),
        keywords = COALESCE($8, keywords),
        dedup_hash = COALESCE($9, dedup_hash),
+       primary_venue_id = COALESCE($10::uuid, primary_venue_id),
+       public_locality = CASE WHEN $10::uuid IS NOT NULL THEN NULL ELSE public_locality END,
        license_attributions = CASE
-         WHEN $10::jsonb IS NULL THEN license_attributions
+         WHEN $11::jsonb IS NULL THEN license_attributions
          ELSE combine_event_license_attributions(
            CASE WHEN license_attributions = '[]'::jsonb THEN
              jsonb_build_array(jsonb_build_object(
                'license', CASE WHEN license_status = 'cc0' THEN 'CC0-1.0' ELSE 'unknown' END,
                'licenseURL', CASE WHEN license_status = 'cc0' THEN 'https://creativecommons.org/publicdomain/zero/1.0/' ELSE license_url END))
            ELSE license_attributions END,
-           $10::jsonb)
+           $11::jsonb)
        END,
        updated_at = now()
  WHERE ulid = $1
@@ -783,16 +790,17 @@ RETURNING id, ulid, name, description, lifecycle_state, event_domain, image_url,
 `
 
 type UpdateEventParams struct {
-	Ulid           string      `json:"ulid"`
-	Name           pgtype.Text `json:"name"`
-	Description    pgtype.Text `json:"description"`
-	LifecycleState pgtype.Text `json:"lifecycle_state"`
-	ImageUrl       pgtype.Text `json:"image_url"`
-	PublicUrl      pgtype.Text `json:"public_url"`
-	EventDomain    pgtype.Text `json:"event_domain"`
-	Keywords       []string    `json:"keywords"`
-	DedupHash      pgtype.Text `json:"dedup_hash"`
-	Attributions   []byte      `json:"attributions"`
+	Ulid             string      `json:"ulid"`
+	Name             pgtype.Text `json:"name"`
+	Description      pgtype.Text `json:"description"`
+	LifecycleState   pgtype.Text `json:"lifecycle_state"`
+	ImageUrl         pgtype.Text `json:"image_url"`
+	PublicUrl        pgtype.Text `json:"public_url"`
+	EventDomain      pgtype.Text `json:"event_domain"`
+	Keywords         []string    `json:"keywords"`
+	DedupHash        pgtype.Text `json:"dedup_hash"`
+	PublishedVenueID pgtype.UUID `json:"published_venue_id"`
+	Attributions     []byte      `json:"attributions"`
 }
 
 type UpdateEventRow struct {
@@ -825,6 +833,7 @@ func (q *Queries) UpdateEvent(ctx context.Context, arg UpdateEventParams) (Updat
 		arg.EventDomain,
 		arg.Keywords,
 		arg.DedupHash,
+		arg.PublishedVenueID,
 		arg.Attributions,
 	)
 	var i UpdateEventRow
@@ -878,20 +887,21 @@ UPDATE event_occurrences
        timezone       = COALESCE($4, timezone),
        door_time      = CASE WHEN $5::boolean THEN $6 ELSE door_time END,
        venue_id       = CASE WHEN $7::boolean THEN $8::uuid ELSE venue_id END,
-       virtual_url    = CASE WHEN $9::boolean THEN $10 ELSE virtual_url END,
-       ticket_url     = CASE WHEN $11::boolean THEN $12 ELSE ticket_url END,
-       price_min      = CASE WHEN $13::boolean THEN $14 ELSE price_min END,
-       price_max      = CASE WHEN $15::boolean THEN $16 ELSE price_max END,
-       price_currency = COALESCE($17, price_currency),
-       availability   = COALESCE($18, availability),
-       is_all_day     = COALESCE($19, is_all_day),
+       venue_withheld = venue_withheld AND NOT COALESCE($9::boolean, false),
+       virtual_url    = CASE WHEN $10::boolean THEN $11 ELSE virtual_url END,
+       ticket_url     = CASE WHEN $12::boolean THEN $13 ELSE ticket_url END,
+       price_min      = CASE WHEN $14::boolean THEN $15 ELSE price_min END,
+       price_max      = CASE WHEN $16::boolean THEN $17 ELSE price_max END,
+       price_currency = COALESCE($18, price_currency),
+       availability   = COALESCE($19, availability),
+       is_all_day     = COALESCE($20, is_all_day),
        updated_at     = now()
- WHERE id = $20::uuid
-   AND event_id = $21::uuid
+ WHERE id = $21::uuid
+   AND event_id = $22::uuid
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at,
+          created_at, updated_at, venue_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid
 `
 
@@ -904,6 +914,7 @@ type UpdateOccurrenceByIDParams struct {
 	DoorTime      pgtype.Timestamptz `json:"door_time"`
 	VenueIDSet    pgtype.Bool        `json:"venue_id_set"`
 	VenueID       pgtype.UUID        `json:"venue_id"`
+	PublishVenue  pgtype.Bool        `json:"publish_venue"`
 	VirtualUrlSet pgtype.Bool        `json:"virtual_url_set"`
 	VirtualUrl    pgtype.Text        `json:"virtual_url"`
 	TicketUrlSet  pgtype.Bool        `json:"ticket_url_set"`
@@ -938,6 +949,7 @@ type UpdateOccurrenceByIDRow struct {
 	LocalEndDate  pgtype.Date        `json:"local_end_date"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	VenueWithheld bool               `json:"venue_withheld"`
 	VenueUlid     string             `json:"venue_ulid"`
 }
 
@@ -954,6 +966,7 @@ func (q *Queries) UpdateOccurrenceByID(ctx context.Context, arg UpdateOccurrence
 		arg.DoorTime,
 		arg.VenueIDSet,
 		arg.VenueID,
+		arg.PublishVenue,
 		arg.VirtualUrlSet,
 		arg.VirtualUrl,
 		arg.TicketUrlSet,
@@ -988,6 +1001,7 @@ func (q *Queries) UpdateOccurrenceByID(ctx context.Context, arg UpdateOccurrence
 		&i.LocalEndDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VenueWithheld,
 		&i.VenueUlid,
 	)
 	return i, err

@@ -6,6 +6,7 @@ package schema
 // Event represents a full schema.org Event for JSON-LD output.
 type Event struct {
 	EventLicensing
+	EventVenueDisclosure
 	Synthetic           bool           `json:"sel:synthetic,omitempty"`
 	Context             any            `json:"@context,omitempty"`
 	Type                string         `json:"@type"`
@@ -62,21 +63,24 @@ func NewEvent(name string) *Event {
 // display and edit all occurrence details.
 type EventSummary struct {
 	EventLicensing
-	Synthetic     bool      `json:"sel:synthetic,omitempty"`
-	Context       any       `json:"@context,omitempty"`
-	Type          string    `json:"@type"`
-	ID            string    `json:"@id,omitempty"`
-	Name          string    `json:"name"`
-	Description   string    `json:"description,omitempty"`
-	URL           string    `json:"url,omitempty"`
-	Keywords      []string  `json:"keywords,omitempty"`
-	StartDate     string    `json:"startDate,omitempty"`
-	EndDate       string    `json:"endDate,omitempty"`
-	DoorTime      string    `json:"doorTime,omitempty"`
-	AllDay        bool      `json:"allDay,omitempty"`
-	Timezone      string    `json:"timezone,omitempty"`
-	Location      any       `json:"location,omitempty"`
-	EventSchedule *Schedule `json:"eventSchedule,omitempty"`
+	EventVenueDisclosure
+	Synthetic           bool      `json:"sel:synthetic,omitempty"`
+	Context             any       `json:"@context,omitempty"`
+	Type                string    `json:"@type"`
+	ID                  string    `json:"@id,omitempty"`
+	Name                string    `json:"name"`
+	Description         string    `json:"description,omitempty"`
+	URL                 string    `json:"url,omitempty"`
+	Keywords            []string  `json:"keywords,omitempty"`
+	StartDate           string    `json:"startDate,omitempty"`
+	EndDate             string    `json:"endDate,omitempty"`
+	DoorTime            string    `json:"doorTime,omitempty"`
+	AllDay              bool      `json:"allDay,omitempty"`
+	Timezone            string    `json:"timezone,omitempty"`
+	Location            any       `json:"location,omitempty"`
+	EventSchedule       *Schedule `json:"eventSchedule,omitempty"`
+	EventAttendanceMode string    `json:"eventAttendanceMode,omitempty"`
+	Offers              []Offer   `json:"offers,omitempty"`
 }
 
 // NewEventSummary creates an EventSummary with @type pre-set.

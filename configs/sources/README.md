@@ -33,6 +33,11 @@ Two operational prerequisites for full coverage:
 
 Platform details: `docs/integration/event-platforms.md` § "BiblioCommons (public libraries)".
 
+**Civic Tech Toronto** uses the `civic_tech_toronto` extraction method with the
+organizer's meetup index as the feed URL. See the
+[source workflow](../../docs/integration/scraper.md#civic-tech-toronto) for
+validation and sync.
+
 ## Headless Config Fields (Tier 2 YAML)
 
 | Field | Type | Default | Notes |

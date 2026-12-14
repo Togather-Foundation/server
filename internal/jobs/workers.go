@@ -954,18 +954,25 @@ func (w BatchIngestionWorker) Work(ctx context.Context, job *river.Job[BatchInge
 					"place_ulid", result.PlaceULID,
 					"org_ulid", result.OrganizerULID,
 				)
+			}
+			successCount++
+		}
 
-				// Enqueue geocoding job for newly created events (srv-dlrfw)
-				// Uses ClientFromContext to get the River client within the worker.
-				// Geocoding is not critical — log and continue on failure.
-				if riverClient, err := river.ClientFromContextSafely[pgx.Tx](ctx); err != nil {
-					logger.Warn("river client not available for geocoding enqueue",
-						"batch_id", batchID,
-						"event_ulid", result.Event.ULID,
-						"error", err,
-					)
-				} else {
-					_, err := riverClient.Insert(ctx, GeocodeEventArgs{EventID: result.Event.ULID}, &river.InsertOpts{
+		if err == nil && result.Event != nil && (result.PlaceULID != "" || result.OrganizerULID != "") {
+			// A published venue can be an update to an existing occurrence.
+			if riverClient, err := river.ClientFromContextSafely[pgx.Tx](ctx); err != nil {
+				logger.Warn("river client not available for geocoding enqueue",
+					"batch_id", batchID,
+					"event_ulid", result.Event.ULID,
+					"error", err,
+				)
+			} else {
+				if result.PlaceULID != "" {
+					var args river.JobArgs = GeocodeEventArgs{EventID: result.Event.ULID}
+					if result.IsDuplicate {
+						args = GeocodePlaceArgs{PlaceID: result.PlaceULID}
+					}
+					_, err := riverClient.Insert(ctx, args, &river.InsertOpts{
 						Queue:       "geocoding",
 						MaxAttempts: GeocodingMaxAttempts,
 					})
@@ -976,46 +983,45 @@ func (w BatchIngestionWorker) Work(ctx context.Context, job *river.Job[BatchInge
 							"error", err,
 						)
 					}
+				}
 
-					// Enqueue reconciliation jobs for place and org (srv-titkr)
-					// Only enqueue when reconciliation is enabled and the worker is registered.
-					if w.ReconciliationEnabled {
-						if result.PlaceULID != "" {
-							_, err := riverClient.Insert(ctx, ReconciliationArgs{
-								EntityType: "place",
-								EntityID:   result.PlaceULID,
-							}, &river.InsertOpts{
-								Queue:       "reconciliation",
-								MaxAttempts: ReconciliationMaxAttempts,
-							})
-							if err != nil {
-								logger.Warn("failed to enqueue place reconciliation for batch event",
-									"batch_id", batchID,
-									"place_ulid", result.PlaceULID,
-									"error", err,
-								)
-							}
+				// Enqueue reconciliation jobs for place and org (srv-titkr)
+				// Only enqueue when reconciliation is enabled and the worker is registered.
+				if w.ReconciliationEnabled {
+					if result.PlaceULID != "" {
+						_, err := riverClient.Insert(ctx, ReconciliationArgs{
+							EntityType: "place",
+							EntityID:   result.PlaceULID,
+						}, &river.InsertOpts{
+							Queue:       "reconciliation",
+							MaxAttempts: ReconciliationMaxAttempts,
+						})
+						if err != nil {
+							logger.Warn("failed to enqueue place reconciliation for batch event",
+								"batch_id", batchID,
+								"place_ulid", result.PlaceULID,
+								"error", err,
+							)
 						}
-						if result.OrganizerULID != "" {
-							_, err := riverClient.Insert(ctx, ReconciliationArgs{
-								EntityType: "organization",
-								EntityID:   result.OrganizerULID,
-							}, &river.InsertOpts{
-								Queue:       "reconciliation",
-								MaxAttempts: ReconciliationMaxAttempts,
-							})
-							if err != nil {
-								logger.Warn("failed to enqueue org reconciliation for batch event",
-									"batch_id", batchID,
-									"org_ulid", result.OrganizerULID,
-									"error", err,
-								)
-							}
+					}
+					if result.OrganizerULID != "" {
+						_, err := riverClient.Insert(ctx, ReconciliationArgs{
+							EntityType: "organization",
+							EntityID:   result.OrganizerULID,
+						}, &river.InsertOpts{
+							Queue:       "reconciliation",
+							MaxAttempts: ReconciliationMaxAttempts,
+						})
+						if err != nil {
+							logger.Warn("failed to enqueue org reconciliation for batch event",
+								"batch_id", batchID,
+								"org_ulid", result.OrganizerULID,
+								"error", err,
+							)
 						}
 					}
 				}
 			}
-			successCount++
 		}
 
 		results = append(results, itemResult)

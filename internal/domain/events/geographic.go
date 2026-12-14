@@ -22,7 +22,13 @@ func CheckGeographicBoundary(input EventInput, cfg config.GeographicBoundaryConf
 	if len(cfg.Regions) == 0 && len(cfg.Localities) == 0 {
 		return nil
 	}
-	if input.Location == nil {
+	var city, region string
+	switch {
+	case input.Location != nil:
+		city, region = input.Location.AddressLocality, input.Location.AddressRegion
+	case input.VenueDisclosure == VenueDisclosureRegistrationRequired && input.PublicLocality != nil:
+		city, region = input.PublicLocality.AddressLocality, input.PublicLocality.AddressRegion
+	default:
 		return nil
 	}
 
@@ -39,23 +45,23 @@ func CheckGeographicBoundary(input EventInput, cfg config.GeographicBoundaryConf
 		normalizedLocalities[normalizeLocationName(l)] = struct{}{}
 	}
 
-	if len(cfg.Regions) > 0 && input.Location.AddressRegion != "" {
-		normRegion := normalizeRegion(input.Location.AddressRegion)
+	if len(cfg.Regions) > 0 && region != "" {
+		normRegion := normalizeRegion(region)
 		if _, ok := normalizedRegions[normRegion]; !ok {
 			return &ErrOutsideGeographicBoundary{
 				Field:       "region",
-				Value:       input.Location.AddressRegion,
+				Value:       region,
 				AllowedList: cfg.Regions,
 			}
 		}
 	}
 
-	if len(cfg.Localities) > 0 && input.Location.AddressLocality != "" {
-		normLocality := normalizeLocationName(input.Location.AddressLocality)
+	if len(cfg.Localities) > 0 && city != "" {
+		normLocality := normalizeLocationName(city)
 		if _, ok := normalizedLocalities[normLocality]; !ok {
 			return &ErrOutsideGeographicBoundary{
 				Field:       "locality",
-				Value:       input.Location.AddressLocality,
+				Value:       city,
 				AllowedList: cfg.Localities,
 			}
 		}

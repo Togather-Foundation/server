@@ -204,6 +204,25 @@ func TestSyncEvent_RejectsMalformedSyntheticMarker(t *testing.T) {
 	}
 }
 
+func TestSyncEvent_RejectsRegistrationGatedVenue(t *testing.T) {
+	repo := &mockSyncRepo{}
+	service := NewSyncService(repo, nil, zerolog.Nop())
+	result, err := service.SyncEvent(context.Background(), SyncEventParams{
+		CallerNodeID: mockNodeIDString,
+		Payload: map[string]any{
+			"@context":            "https://togather.foundation/contexts/sel/v0.1.jsonld",
+			"@type":               "Event",
+			"@id":                 "https://example.org/events/123",
+			"name":                "Civic meetup",
+			"sel:venueDisclosure": "registration_required",
+			"url":                 "https://example.org/register",
+		},
+	})
+	require.ErrorIs(t, err, ErrInvalidJSONLD)
+	require.Nil(t, result)
+	require.Zero(t, repo.eventUpserts)
+}
+
 func TestSyncEvent_WithoutURL_UsesFederationURI(t *testing.T) {
 	repo := &mockSyncRepo{}
 	service := NewSyncService(repo, nil, zerolog.Nop())

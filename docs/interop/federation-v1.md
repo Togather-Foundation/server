@@ -1,11 +1,11 @@
 <!-- AGENT:NAV
 purpose:~federation;event;sync;node;api;events;uri;key
-lines:642
+lines:646
 nav[20]{s,n,name,about}:
-27,616,#Federation Architecture - Phase 8 Implementation,~federation;event;sync;node;api
+27,620,#Federation Architecture - Phase 8 Implementation,~federation;event;sync;node;api
 35,4,##Overview,~nodes;sel;backend;changes;data
 39,78,##Change Feed Architecture,~event;snapshot;change;cursor;sequence>Action Filtering;Cursor Format Separation;Sequence-Based Cursors;Snapshot Inclusion
-70,32,###Tombstone Integration,~tombstone;event;https;sel;delete
+70,32,###Tombstone Integration,~tombstone;event;https;sel;snapshot
 117,150,##Federation Sync Protocol,~federation;node;sync;uri;api
 121,19,###URI Preservation,~node;events;federation;nodea;org
 140,9,###Origin Tracking,~node;origin;tracking;across;attribution
@@ -14,14 +14,14 @@ nav[20]{s,n,name,about}:
 226,30,###JSON-LD Validation,~json;validation;error;field;400
 256,11,###Trust-Based Conflict Resolution,~trust;desc;level;sources;confidence
 267,44,##Implementation Patterns,~federation;internal;repository;cursor;domain
-311,167,##API Endpoints,~event;public;delete;api;events
-313,108,###Change Feed,~event;public;delete;license;timestamp
-421,57,###Federation Sync,~event;federation;json;org;sync
-478,28,##Testing Strategy,~tests;test;integration;federation;auth
-506,47,##Key Design Decisions,~federation;node;sequence;events;local
-553,62,##Future Enhancements,~sync;federation;https;per;toronto>Partial Sync;Webhook Delivery;Conflict UI;Sync Metrics;Well-Known Discovery
-615,7,##Related Documentation,~architecture;contributors;core;database;design
-622,21,##Implementation Status,~change;federation;feed;status;tests
+311,171,##API Endpoints,~event;public;events;api;delete
+313,112,###Change Feed,~event;public;delete;license;withheld;timestamp
+425,57,###Federation Sync,~event;federation;json;org;sync;venue
+482,28,##Testing Strategy,~tests;test;integration;federation;auth
+510,47,##Key Design Decisions,~federation;node;sequence;events;local
+557,62,##Future Enhancements,~sync;federation;https;per;toronto>Partial Sync;Webhook Delivery;Conflict UI;Sync Metrics;Well-Known Discovery
+619,7,##Related Documentation,~architecture;contributors;core;database;design
+626,21,##Implementation Status,~change;federation;feed;status;tests
 -->
 
 # Federation Architecture - Phase 8 Implementation
@@ -358,6 +358,10 @@ license declarations and attribution notices. It excludes records carrying contr
 other non-CC0 records remain available through the public event API when the
 event is publicly visible.
 
+Events with a registration-gated physical venue are available in public event
+listings. The change feed starts distributing their snapshots once a physical
+venue is published and the event meets the other eligibility rules.
+
 A license correction can withdraw a previously shared event from the feed
 without producing a deletion. Federation tombstones describe public event
 deletion and return HTTP 410 when dereferenced. If a correction affects
@@ -472,8 +476,8 @@ bound to the federation node that minted the payload `@id`; unbound keys and
 payloads from a different node receive `403` (see [Authentication](#authentication)).
 Inbound sync accepts CC0. The license defaults to CC0 when omitted. Send a flat Event with the
 Schema.org or SEL v0.1 context. Embedded SEL definitions must match the
-registered terms. Explicit non-CC0 terms, custom context aliases, and
-contributor notices return HTTP 400.
+registered terms. Explicit non-CC0 terms, custom context aliases, contributor
+notices, and registration-gated physical venues return HTTP 400.
 
 ## Testing Strategy
 

@@ -352,12 +352,15 @@ func buildEventPayload(event *events.Event, baseURL string, loc *time.Location) 
 	ev.URL = event.PublicURL
 	ev.Synthetic = event.Synthetic
 	ev.EventLicensing = schema.EventLicensingFromEvent(event)
+	ev.EventVenueDisclosure = schema.EventVenueDisclosureFromEvent(event)
+	ev.EventAttendanceMode = event.AttendanceMode
 
 	// Extract startDate from first occurrence if available.
 	// All-day occurrences render date-only and carry the allDay marker, mirroring
 	// the JSON-LD shape emitted by the events API.
 	if len(event.Occurrences) > 0 {
 		occ := event.Occurrences[0]
+		ev.Offers = schema.OffersFromOccurrence(occ)
 		if !occ.StartTime.IsZero() {
 			if occ.IsAllDay {
 				ev.StartDate = timeutil.DateIn(occ.StartTime, timeutil.OccLoc(occ.Timezone, loc))
@@ -375,11 +378,18 @@ func buildEventPayload(event *events.Event, baseURL string, loc *time.Location) 
 		ev.TimeZone = loc.String()
 	}
 
-	// Add location if venue ULID is available (use ULID for URI building)
-	if event.PrimaryVenueULID != nil && *event.PrimaryVenueULID != "" {
+	venue := event.PrimaryVenueULID
+	if len(event.Occurrences) > 0 && event.Occurrences[0].VenueULID != nil {
+		venue = event.Occurrences[0].VenueULID
+	}
+	if venue != nil && *venue != "" {
 		ev.Location = map[string]any{
 			"@type": "Place",
-			"@id":   schema.BuildPlaceURI(baseURL, *event.PrimaryVenueULID),
+			"@id":   schema.BuildPlaceURI(baseURL, *venue),
+		}
+	} else if ev.VenueDisclosure == events.VenueDisclosureRegistrationRequired && len(event.Occurrences) > 0 {
+		if onlineURL := event.Occurrences[0].VirtualURL; onlineURL != nil && *onlineURL != "" {
+			ev.Location = schema.NewVirtualLocation(*onlineURL)
 		}
 	}
 

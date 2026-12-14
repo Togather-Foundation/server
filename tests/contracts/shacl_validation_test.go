@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/Togather-Foundation/server/internal/jsonld"
 )
 
 // fixed-date: static Turtle input for SHACL shape validation; no wall-clock comparison
@@ -70,6 +72,37 @@ func TestSHACLAllDayEventPasses(t *testing.T) {
 // sel:allDay true is rejected by the gate.
 func TestSHACLDateOnlyWithoutAllDayFails(t *testing.T) {
 	runSHACLValidation(t, shaclDateOnlyWithoutAllDayTTL, false)
+}
+
+func TestSHACLRegistrationGatedVenue(t *testing.T) {
+	event := map[string]any{
+		"@id":                 "https://example.org/events/01HYX3KQW7ERTV9XNBM2P8QJZF",
+		"@type":               "Event",
+		"name":                "Civic meetup",
+		"startDate":           "2026-01-01T19:00:00Z", // fixed-date: wire serialization fixture
+		"sel:venueDisclosure": "registration_required",
+		"sel:publicLocality":  map[string]any{"addressLocality": "Toronto"},
+		"offers": []any{map[string]any{
+			"@type": "Offer",
+			"url":   "https://example.org/register",
+		}},
+	}
+	wire, err := jsonld.SerializeToTurtle(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains([]byte(wire), []byte(`sel:publicLocality [ schema:addressLocality "Toronto" ]`)) ||
+		!bytes.Contains([]byte(wire), []byte(`schema:url <https://example.org/register>`)) {
+		t.Fatalf("registration details lost in Turtle:\n%s", wire)
+	}
+	runSHACLValidation(t, wire, true)
+
+	delete(event, "sel:publicLocality")
+	wire, err = jsonld.SerializeToTurtle(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runSHACLValidation(t, wire, false)
 }
 
 func runSHACLValidation(t *testing.T, data string, wantConform bool) {

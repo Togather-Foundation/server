@@ -32,12 +32,12 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,612,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2452,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2477,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/
 api-contract-v1.md,700,event;json;type;events;api;string;https;name
-federation-v1.md,642,federation;event;sync;node;api;events;uri;key
+federation-v1.md,646,federation;event;sync;node;api;events;uri;key
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 -->

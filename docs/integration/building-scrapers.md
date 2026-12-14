@@ -451,18 +451,38 @@ for event in events:
 
 ## Data Quality
 
+### Venues available after registration
+
+When the organizer explicitly withholds a physical address until registration,
+set `venueDisclosure` to `registration_required`. Supply the public city in
+`publicLocality.addressLocality` using publisher data or verified source
+configuration. Include the province or region and country when available. SEL
+checks the locality against the node's configured service boundary.
+
+Use `offers.url` for the public registration page. For hybrid events, set
+`eventAttendanceMode` to `https://schema.org/MixedEventAttendanceMode` even
+when the online access details also require registration. Set `virtualLocation`
+only when the organizer has published a URL for joining the event online.
+
+Omit the physical `location` while the address is withheld. If the organizer
+publishes the venue later, ingest the physical location using the same source
+URL, source event ID and occurrence start time. Public listings expose the
+locality and registration link while the venue is withheld, and the event stays
+out of venue and proximity results until it has a public venue.
+
 ### Validation Before Submission
 
 **Required Fields**:
 - `name` (string, 1-500 chars)
 - `startDate` (ISO8601 with timezone)
-- `location` (Place or VirtualLocation)
+- `location` (Place or VirtualLocation) or `virtualLocation` for a public venue
+- `publicLocality.addressLocality` and `offers.url` when `venueDisclosure` is `registration_required`
 
 **Validation Function**:
 
 ```python
 from datetime import datetime
-import re
+from urllib.parse import urlsplit
 
 def validate_event(event):
     errors = []
@@ -483,10 +503,21 @@ def validate_event(event):
             errors.append("Invalid startDate format (must be ISO8601)")
     
     # Location validation
-    if not event.get('location'):
+    location = event.get('location') or {}
+    virtual = event.get('virtualLocation') or {}
+    if event.get('venueDisclosure') == 'registration_required':
+        if not (event.get('publicLocality') or {}).get('addressLocality', '').strip():
+            errors.append("publicLocality.addressLocality is required")
+        registration = urlsplit((event.get('offers') or {}).get('url', ''))
+        if registration.scheme not in ('http', 'https') or not registration.hostname:
+            errors.append("offers.url must be an absolute HTTP(S) registration URL")
+    elif not location and not virtual:
         errors.append("Missing required field: location")
-    elif not event['location'].get('name'):
-        errors.append("location.name is required")
+    elif location.get('@type') == 'VirtualLocation' or virtual:
+        if not (virtual or location).get('url'):
+            errors.append("Virtual location URL is required")
+    elif not (location.get('name') or location.get('@id')):
+        errors.append("Physical location name or ID is required")
     
     # End date logic
     if event.get('endDate'):

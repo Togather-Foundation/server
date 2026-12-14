@@ -139,6 +139,7 @@ type Event struct {
 	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
 	Synthetic           bool               `json:"synthetic"`
 	LicenseAttributions []byte             `json:"license_attributions"`
+	PublicLocality      []byte             `json:"public_locality"`
 }
 
 type EventChange struct {
@@ -183,6 +184,7 @@ type EventOccurrence struct {
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 	IsAllDay           bool               `json:"is_all_day"`
+	VenueWithheld      bool               `json:"venue_withheld"`
 }
 
 type EventReviewQueue struct {

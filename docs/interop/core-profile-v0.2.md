@@ -631,7 +631,10 @@ Schema.org event subtypes are mapped to SEL domain categories:
 | `@type` | String | MUST | `Event`, `EventSeries`, or `Festival` |
 | `name` | String | MUST | Non-empty, max 500 chars |
 | `startDate` | DateTime | MUST | ISO 8601 with timezone |
-| `location` | Place/VirtualLocation/URI | MUST | Valid Place or VirtualLocation object or SEL URI |
+| `location` | Place/VirtualLocation/URI | MUST unless the physical venue is registration-gated | Valid Place or VirtualLocation object or SEL URI |
+| `sel:venueDisclosure` | String | MUST for a registration-gated physical venue | `registration_required` |
+| `sel:publicLocality` | Object | MUST for a registration-gated physical venue | Public `addressLocality` with region and country when available |
+| `offers` | Offer | MUST for a registration-gated physical venue | Public HTTP(S) registration URL in the offer |
 | `eventStatus` | URI | SHOULD | schema.org EventStatusType (defaults to EventScheduled) |
 
 #### Place (Minimum Viable)
@@ -701,17 +704,42 @@ sel:EventShape
         )
     ] ;
     
-    # Required: location
     sh:property [
         sh:path schema:location ;
-        sh:minCount 1 ;
         sh:or (
             [ sh:class schema:Place ]
             [ sh:class schema:VirtualLocation ]
             [ sh:nodeKind sh:IRI ]
         ) ;
-        sh:message "Event must have a Place, VirtualLocation, or URI" ;
     ] ;
+
+    # Events need a location or an explicit registration-gated physical venue.
+    sh:or (
+        [ sh:property [ sh:path schema:location ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path sel:venueDisclosure ; sh:hasValue "registration_required" ] ]
+    ) ;
+
+    # The registration-gated exception requires both a city and a registration URL.
+    sh:or (
+        [ sh:property [ sh:path sel:venueDisclosure ; sh:maxCount 0 ] ]
+        [
+            sh:property [
+                sh:path sel:venueDisclosure ;
+                sh:hasValue "registration_required" ;
+                sh:maxCount 1 ;
+            ] ;
+            sh:property [
+                sh:path ( sel:publicLocality schema:addressLocality ) ;
+                sh:minCount 1 ;
+                sh:minLength 1 ;
+            ] ;
+            sh:property [
+                sh:path ( schema:offers schema:url ) ;
+                sh:minCount 1 ;
+                sh:pattern "^https?://" ;
+            ] ;
+        ]
+    ) ;
     
     # Constraint: endDate >= startDate
     sh:sparql [
@@ -828,7 +856,7 @@ An event identity is defined by **name + startDate + location** (or virtual URL)
 
 **Virtual / Hybrid Events:**
 - If `eventAttendanceMode` is `OnlineEventAttendanceMode`, `location` MUST be `VirtualLocation` with a `url`.
-- If `MixedEventAttendanceMode`, `location` SHOULD include both a `Place` and a `VirtualLocation`.
+- If `MixedEventAttendanceMode`, `location` SHOULD include both a `Place` and a `VirtualLocation`. When attendance details are shared through registration, include only the locations the organizer has published.
 
 ---
 

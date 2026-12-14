@@ -44,6 +44,10 @@ SELECT ec.id,
   WHERE (sqlc.narg('after_sequence')::bigint IS NULL OR ec.sequence_number > sqlc.narg('after_sequence')::bigint)
     AND (sqlc.narg('after_timestamp')::timestamptz IS NULL OR ec.changed_at >= sqlc.narg('after_timestamp')::timestamptz)
     AND (sqlc.narg('action')::text IS NULL OR ec.action = sqlc.narg('action')::text)
+    -- Federation v1 cannot represent a registration-gated physical venue.
+    -- Once it is published, publish the new snapshot and keep gated history out.
+    AND e.public_locality IS NULL
+    AND (ec.snapshot->>'public_locality') IS NULL
     -- Federation v1 consumers expect CC0 and cannot import contributor obligations.
     -- Apply eligibility before pagination and check historical snapshots as well.
     AND e.license_status = 'cc0'

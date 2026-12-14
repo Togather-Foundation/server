@@ -161,10 +161,15 @@ func (h *EventsHandler) list(w http.ResponseWriter, r *http.Request, asHTML bool
 		item.URL = event.PublicURL
 		item.Keywords = event.Keywords
 		item.EventLicensing = schema.EventLicensingFromEvent(&event)
+		item.EventVenueDisclosure = schema.EventVenueDisclosureFromEvent(&event)
+		item.EventAttendanceMode = event.AttendanceMode
 
 		// Add startDate (required per Interop Profile §3.1)
 		if len(event.Occurrences) > 0 {
 			occ := event.Occurrences[0]
+			if item.VenueDisclosure != "" {
+				item.Offers = schema.OffersFromOccurrence(occ)
+			}
 			if occ.IsAllDay {
 				item.StartDate = timeutil.DateIn(occ.StartTime, timeutil.OccLoc(occ.Timezone, h.Loc))
 				item.EndDate = timeutil.DateInPtr(occ.EndTime, timeutil.OccLoc(occ.Timezone, h.Loc))
@@ -312,8 +317,12 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// to enrich and must not leave retrying jobs after fixture cleanup.
 	// Insert job synchronously - it's just a DB insert and should be fast.
 	// This ensures we know immediately if job insertion fails and prevents losing jobs on shutdown.
-	if result != nil && result.Event != nil && result.PlaceULID != "" && !result.IsDuplicate && h.RiverClient != nil {
-		_, err := h.RiverClient.Insert(r.Context(), jobs.GeocodeEventArgs{EventID: result.Event.ULID}, &river.InsertOpts{
+	if result != nil && result.Event != nil && result.PlaceULID != "" && h.RiverClient != nil {
+		var args river.JobArgs = jobs.GeocodeEventArgs{EventID: result.Event.ULID}
+		if result.IsDuplicate {
+			args = jobs.GeocodePlaceArgs{PlaceID: result.PlaceULID}
+		}
+		_, err := h.RiverClient.Insert(r.Context(), args, &river.InsertOpts{
 			Queue:       "geocoding",
 			MaxAttempts: jobs.GeocodingMaxAttempts,
 		})
@@ -326,7 +335,7 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// Enqueue reconciliation jobs for places and organizations (srv-titkr)
 	// This matches places/orgs against Artsdata's knowledge graph to establish sameAs links.
 	// Like geocoding, reconciliation is non-critical — log failures but don't block event creation.
-	if result != nil && result.Event != nil && !result.IsDuplicate && h.RiverClient != nil {
+	if result != nil && result.Event != nil && h.RiverClient != nil {
 		if result.PlaceULID != "" {
 			_, err := h.RiverClient.Insert(r.Context(), jobs.ReconciliationArgs{
 				EntityType: "place",
@@ -339,7 +348,7 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 				h.Logger.Warn().Err(err).Str("place_ulid", result.PlaceULID).Msg("failed to enqueue place reconciliation job")
 			}
 		}
-		if result.OrganizerULID != "" {
+		if !result.IsDuplicate && result.OrganizerULID != "" {
 			_, err := h.RiverClient.Insert(r.Context(), jobs.ReconciliationArgs{
 				EntityType: "organization",
 				EntityID:   result.OrganizerULID,
@@ -360,6 +369,13 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if result != nil && result.Event != nil {
 		event.Synthetic = result.Event.Synthetic
 		event.EventLicensing = schema.EventLicensingFromEvent(result.Event)
+		event.EventAttendanceMode = result.Event.AttendanceMode
+		event.EventVenueDisclosure = schema.EventVenueDisclosureFromEvent(result.Event)
+		if event.VenueDisclosure != "" && len(result.Event.Occurrences) > 0 {
+			event.Offers = schema.OffersFromOccurrence(result.Event.Occurrences[0])
+		} else if event.VenueDisclosure != "" && input.Offers != nil {
+			event.Offers = schema.OffersFromOccurrence(events.Occurrence{TicketURL: strings.TrimSpace(input.Offers.URL)})
+		}
 	}
 	event.Location = location
 
@@ -461,6 +477,7 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	event.IsAccessibleForFree = item.IsAccessibleForFree
 	event.EventStatus = item.EventStatus
 	event.EventAttendanceMode = item.AttendanceMode
+	event.EventVenueDisclosure = schema.EventVenueDisclosureFromEvent(item)
 
 	// Add startDate/endDate/doorTime from first occurrence (required per Interop Profile §3.1)
 	if len(item.Occurrences) > 0 {
@@ -478,15 +495,7 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		if occ.DoorTime != nil {
 			event.DoorTime = timeutil.RFC3339InPtr(occ.DoorTime, h.Loc)
 		}
-		// Build offers from first occurrence
-		if occ.TicketURL != "" || occ.PriceMin != nil {
-			offer := schema.NewOffer()
-			offer.URL = occ.TicketURL
-			offer.Price = occ.PriceMin
-			offer.PriceCurrency = occ.PriceCurrency
-			offer.Availability = occ.Availability
-			event.Offers = []schema.Offer{*offer}
-		}
+		event.Offers = schema.OffersFromOccurrence(occ)
 	}
 	if h.Loc != nil {
 		event.TimeZone = h.Loc.String()
@@ -557,6 +566,11 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 				sub.Location = h.resolveOccurrenceVenueLocation(r.Context(), h.BaseURL, *occ.VenueULID, h.PlaceResolver)
 			} else if occ.VirtualURL != nil && *occ.VirtualURL != "" {
 				sub.Location = schema.NewVirtualLocation(*occ.VirtualURL)
+			}
+			if occ.VenueWithheld {
+				sub.EventVenueDisclosure = schema.EventVenueDisclosureFromOccurrence(item, occ)
+				sub.EventAttendanceMode = item.AttendanceMode
+				sub.Offers = schema.OffersFromOccurrence(occ)
 			}
 			subEvents = append(subEvents, sub)
 		}
@@ -679,6 +693,17 @@ func eventURI(baseURL string, result *events.IngestResult) string {
 // resolveEventLocation resolves the venue ULID to an embedded Place object.
 // Falls back to URI string if the resolver is nil or the lookup fails.
 func (h *EventsHandler) resolveEventLocation(ctx context.Context, baseURL string, event *events.Event, resolver EventPlaceResolver) any {
+	if event.VenueDisclosure == events.VenueDisclosureRegistrationRequired {
+		if len(event.Occurrences) > 0 {
+			if url := event.Occurrences[0].VirtualURL; url != nil && *url != "" {
+				return schema.NewVirtualLocation(*url)
+			}
+		}
+		if event.VirtualURL != "" {
+			return schema.NewVirtualLocation(event.VirtualURL)
+		}
+		return nil
+	}
 	// Determine the venue ULID (prefer occurrence-level, fall back to primary)
 	var venueULID string
 	if len(event.Occurrences) > 0 && event.Occurrences[0].VenueULID != nil {

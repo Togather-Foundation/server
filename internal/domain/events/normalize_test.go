@@ -430,7 +430,7 @@ func TestNormalizeOccurrences(t *testing.T) {
 		},
 	}
 
-	result := normalizeOccurrences(occurrences)
+	result := normalizeOccurrences(occurrences, false)
 	require.Len(t, result, 1)
 	assert.Equal(t, "2026-02-01T10:00:00Z", result[0].StartDate)
 	assert.Equal(t, "2026-02-01T12:00:00Z", result[0].EndDate)
@@ -506,7 +506,7 @@ func TestNormalizeOccurrences_Deduplication(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			result := normalizeOccurrences(tt.input)
+			result := normalizeOccurrences(tt.input, false)
 			assert.Len(t, result, tt.wantLen)
 
 			if tt.wantJSON != nil {

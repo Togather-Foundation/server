@@ -99,22 +99,24 @@ func (s *IngestService) createEventCore(
 		Msg("createEventCore: after validation")
 
 	// ── 1.5. Geographic boundary check ──────────────────────────────────────
-	if err := CheckGeographicBoundary(validated, s.geoBoundaryConfig); err != nil {
+	boundaryErr := CheckGeographicBoundary(validated, s.geoBoundaryConfig)
+	if boundaryErr != nil {
 		switch {
 		case s.geoBoundaryConfig.Mode == "review":
 			warnings = append(warnings, ValidationWarning{
 				Field:   "location",
-				Message: err.Error(),
+				Message: boundaryErr.Error(),
 				Code:    "outside_geo_boundary",
 				Details: map[string]any{
 					"mode": s.geoBoundaryConfig.Mode,
 				},
 			})
-		case s.resolveLocationOnBoundaryFailure(ctx, &validated):
+		case validated.PublicLocality == nil && s.resolveLocationOnBoundaryFailure(ctx, &validated):
 			// The offline parse could not place the event, but the geocoder
 			// could. Accept with the resolved address instead of rejecting.
+			boundaryErr = nil
 		default:
-			return nil, err
+			return nil, boundaryErr
 		}
 	}
 
@@ -229,6 +231,17 @@ func (s *IngestService) createEventCore(
 
 				updates.Attributions = additionalLicenseAttributions(existing, attributions)
 				changed = changed || hasAttributionObligations(updates.Attributions)
+				if existing.PublicLocality != nil && validated.Location != nil && boundaryErr == nil {
+					published, placeULID, err := s.publishWithheldVenues(ctx, existing, validated, updates, sourceID, opts.IdempotencyKey)
+					if err != nil {
+						return nil, err
+					}
+					if published != nil {
+						return &CreateEventCoreResult{IngestResult: &IngestResult{
+							Event: published, PlaceULID: placeULID, IsDuplicate: true, IsMerged: true, Warnings: warnings,
+						}}, nil
+					}
+				}
 				if changed || len(updates.Attributions) > 0 {
 					existing, err = s.repo.UpdateEvent(ctx, existing.ULID, updates)
 					if err != nil {
@@ -433,6 +446,8 @@ func (s *IngestService) createEventCore(
 		Description:         validated.Description,
 		LifecycleState:      lifecycleState,
 		EventDomain:         eventDomain,
+		AttendanceMode:      validated.AttendanceMode,
+		PublicLocality:      validated.PublicLocality,
 		OrganizerID:         nil,
 		PrimaryVenueID:      nil,
 		VirtualURL:          virtualURL(validated),
@@ -453,58 +468,18 @@ func (s *IngestService) createEventCore(
 		locID := locationID(validated.Location)
 
 		if locID != "" && s.nodeDomain != "" {
-			// Canonical @id path
-			parsed, parseErr := ids.ParseEntityURI(s.nodeDomain, "places", locID, "")
-			if parseErr != nil {
-				return nil, fmt.Errorf("invalid parent location.@id %q: %w", locID, parseErr)
-			}
-			placeRecord, lookupErr := s.repo.GetPlaceByULID(ctx, parsed.ULID)
-			if lookupErr != nil {
-				if lookupErr == ErrNotFound {
-					return nil, ValidationError{
-						Field:   "location.@id",
-						Message: fmt.Sprintf("canonical place %q not found; ensure the place exists before referencing it by @id", locID),
-					}
-				}
-				return nil, fmt.Errorf("resolve parent location.@id %q: %w", locID, lookupErr)
-			}
-			if locationName := strings.TrimSpace(validated.Location.Name); locationName != "" {
-				if !placeNamesMatch(locationName, placeRecord.Name) {
-					return nil, ValidationError{
-						Field: "location.name",
-						Message: fmt.Sprintf(
-							"location.name %q does not match the canonical place name %q for @id %s; "+
-								"either omit name or correct it to match the referenced place",
-							locationName, placeRecord.Name, locID,
-						),
-					}
-				}
+			placeRecord, err := s.resolveCanonicalEventPlace(ctx, s.repo, *validated.Location)
+			if err != nil {
+				return nil, err
 			}
 			params.PrimaryVenueID = &placeRecord.ID
 			placeULID = placeRecord.ULID
 		} else if strings.TrimSpace(validated.Location.Name) != "" {
-			// Name-based path
 			dbRepo := s.repo
 			if opts.TxRepo != nil {
 				dbRepo = opts.TxRepo
 			}
-			generatedPlaceULID, err := ids.NewULID()
-			if err != nil {
-				return nil, fmt.Errorf("generate place ulid: %w", err)
-			}
-			place, err := dbRepo.UpsertPlace(ctx, PlaceCreateParams{
-				EntityCreateFields: EntityCreateFields{
-					ULID:            generatedPlaceULID,
-					Name:            validated.Location.Name,
-					StreetAddress:   validated.Location.StreetAddress,
-					PostalCode:      validated.Location.PostalCode,
-					AddressLocality: validated.Location.AddressLocality,
-					AddressRegion:   normalizeRegion(validated.Location.AddressRegion),
-					AddressCountry:  validated.Location.AddressCountry,
-				},
-				Latitude:  float64PtrNonZero(validated.Location.Latitude),
-				Longitude: float64PtrNonZero(validated.Location.Longitude),
-			})
+			place, generatedPlaceULID, err := upsertEventPlace(ctx, dbRepo, *validated.Location)
 			if err != nil {
 				return nil, err
 			}

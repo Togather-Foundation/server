@@ -68,3 +68,21 @@ func TestPublicPageEventProvenance(t *testing.T) {
 	require.Equal(t, true, payload["sel:synthetic"])
 	require.NotEqual(t, event.PublicURL, payload["@id"])
 }
+
+func TestPublicPageEventWithheldVenue(t *testing.T) {
+	const registration = "https://guild.host/events/example"
+	event := events.Event{
+		Name:            "Civic meetup",
+		ULID:            "01HX1234567890ABCDEFGHJKMN",
+		AttendanceMode:  events.AttendanceModeMixed,
+		VenueDisclosure: events.VenueDisclosureRegistrationRequired,
+		PublicLocality:  &events.PublicLocality{AddressLocality: "Toronto"},
+		Occurrences:     []events.Occurrence{{TicketURL: registration}},
+	}
+	payload := buildEventPayload(&event, "https://catalogue.invalid", time.UTC)
+	require.Equal(t, events.VenueDisclosureRegistrationRequired, payload["sel:venueDisclosure"])
+	require.Equal(t, events.AttendanceModeMixed, payload["eventAttendanceMode"])
+	require.Equal(t, "Toronto", payload["sel:publicLocality"].(map[string]any)["addressLocality"])
+	require.Equal(t, registration, payload["offers"].([]any)[0].(map[string]any)["url"])
+	require.NotContains(t, payload, "location")
+}

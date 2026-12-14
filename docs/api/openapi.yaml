@@ -1639,6 +1639,10 @@ paths:
         without emitting a delete row. Partners holding a copy must check the
         current public event's license before continuing to expose it.
 
+        Federation v1 starts distributing events with a registration-gated
+        physical venue once the venue has been published. Earlier snapshots
+        recorded while the venue was withheld are omitted before pagination.
+
         This is the unconditional public feed. `draft` and `pending_review`
         changes are omitted entirely. A delete row is exposed only if
         `events.first_published_at IS NOT NULL` and that timestamp is not after
@@ -4345,6 +4349,7 @@ paths:
         Federation v1 accepts a flat CC0 Event with the Schema.org or SEL v0.1
         context. A missing license retains the CC0 default. Explicit non-CC0
         terms, custom context aliases, or contributor notices return `400`.
+        Events with `sel:venueDisclosure` return `400` on this federation endpoint.
 
         The optional `sel:synthetic` field must be a Boolean; absence means
         false. Null and other types return `400`. The marker is retained on
@@ -6039,8 +6044,9 @@ components:
           description: >-
             Extraction pipeline for this source. Empty or "scraper" for
             default tier-based dispatch, "ics" for ICS feed extraction,
-            "bibliocommons_rss" for BiblioCommons library events RSS feeds.
-          enum: ["", "scraper", "ics", "bibliocommons_rss"]
+            "bibliocommons_rss" for BiblioCommons library events RSS feeds, or
+            "civic_tech_toronto" for the Civic Tech Toronto organizer and Guild sources.
+          enum: ["", "scraper", "ics", "bibliocommons_rss", "civic_tech_toronto"]
         tls_fingerprint:
           type: string
           description: >-
@@ -6258,7 +6264,7 @@ components:
     Event:
       type: object
       description: A cultural event in Schema.org Event format with SEL extensions for provenance and federation
-      required: ['@id', '@type', name, startDate, location]
+      required: ['@id', '@type', name, startDate]
       properties:
         '@context':
           oneOf:
@@ -6326,7 +6332,15 @@ components:
             is instead rendered in its own occurrence's timezone and labelled with the
             matching `timezone` value (see subEvent).
         location:
-          $ref: '#/components/schemas/Place'
+          anyOf:
+            - $ref: '#/components/schemas/Place'
+            - $ref: '#/components/schemas/VirtualLocationInput'
+        'sel:venueDisclosure':
+          type: string
+          enum: [registration_required]
+          description: The exact physical address is available after registration.
+        'sel:publicLocality':
+          $ref: '#/components/schemas/EventPublicLocality'
         organizer:
           $ref: '#/components/schemas/Organization'
         image:
@@ -6342,7 +6356,9 @@ components:
         isAccessibleForFree:
           type: boolean
         offers:
-          $ref: '#/components/schemas/Offer'
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
         sameAs:
           type: array
           items:
@@ -6469,6 +6485,25 @@ components:
           type: string
           description: IANA timezone identifier (e.g. America/Toronto).
 
+    EventPublicLocality:
+      type: object
+      description: Locality shared publicly for an event with a withheld physical venue.
+      required: [addressLocality]
+      properties:
+        '@type':
+          type: string
+          enum: [PostalAddress]
+        addressLocality:
+          type: string
+          minLength: 1
+          example: Toronto
+        addressRegion:
+          type: string
+          example: 'ON'
+        addressCountry:
+          type: string
+          example: CA
+
     EventInput:
       type: object
       description: |
@@ -6526,6 +6561,26 @@ components:
             - $ref: '#/components/schemas/VirtualLocationInput'
         virtualLocation:
           $ref: '#/components/schemas/VirtualLocationInput'
+        venueDisclosure:
+          type: string
+          enum: [registration_required]
+          description: |
+            Explicitly marks a physical venue whose exact address is available after
+            registration. Omit the physical location and supply publicLocality and
+            an absolute HTTP(S) registration URL in offers.url. Use virtualLocation
+            only for a public online attendance URL, if available.
+        publicLocality:
+          $ref: '#/components/schemas/EventPublicLocality'
+        eventAttendanceMode:
+          type: string
+          enum:
+            - 'https://schema.org/OfflineEventAttendanceMode'
+            - 'https://schema.org/MixedEventAttendanceMode'
+            - 'https://schema.org/OnlineEventAttendanceMode'
+          description: |
+            Attendance mode. A withheld physical venue requires offline or mixed
+            attendance. Use mixed when both options exist and online access requires
+            registration.
         organizer:
           $ref: '#/components/schemas/OrganizationInput'
         image:
@@ -6882,7 +6937,7 @@ components:
     EventSummary:
       type: object
       description: Compact event representation returned in public and admin list responses, including the original event URL when available. For the full record (organizer, offers, provenance) fetch the individual event by @id.
-      required: ['@id', '@type', name, startDate, location]
+      required: ['@id', '@type', name, startDate]
       properties:
         '@context':
           oneOf:
@@ -6970,7 +7025,23 @@ components:
             Doors-open time. Present on `subEvent` entries, rendered in the same
             occurrence zone as startDate (see timezone).
         location:
-          $ref: '#/components/schemas/Place'
+          anyOf:
+            - $ref: '#/components/schemas/Place'
+            - $ref: '#/components/schemas/VirtualLocationInput'
+        'sel:venueDisclosure':
+          type: string
+          enum: [registration_required]
+          description: The exact physical address is available after registration.
+        'sel:publicLocality':
+          $ref: '#/components/schemas/EventPublicLocality'
+        eventAttendanceMode:
+          type: string
+          format: uri
+        offers:
+          type: array
+          description: Public registration offer for an event with a withheld venue.
+          items:
+            $ref: '#/components/schemas/Offer'
         eventSchedule:
           $ref: '#/components/schemas/Schedule'
 

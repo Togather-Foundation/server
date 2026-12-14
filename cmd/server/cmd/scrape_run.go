@@ -294,6 +294,7 @@ func printSingleResult(r scraper.ScrapeResult) {
 	if r.DryRun {
 		if r.EventsFound == 0 {
 			fmt.Println("No events found")
+			printQualityWarnings(r)
 			return
 		}
 		fmt.Printf("[dry-run] source=%-28s  found=%-4d  would-submit=%d\n",
@@ -315,6 +316,21 @@ func printSingleResult(r scraper.ScrapeResult) {
 				}
 				if evt.Location != nil && evt.Location.Name != "" {
 					fmt.Printf("      venue: %s\n", evt.Location.Name)
+				}
+				if evt.Location != nil && evt.Location.StreetAddress != "" {
+					fmt.Printf("      street address: %s\n", evt.Location.StreetAddress)
+				}
+				if evt.AttendanceMode != "" {
+					fmt.Printf("      attendance mode: %s\n", evt.AttendanceMode)
+				}
+				if evt.VenueDisclosure != "" && evt.PublicLocality != nil {
+					fmt.Printf("      venue disclosure: %s (%s)\n", evt.VenueDisclosure, evt.PublicLocality.AddressLocality)
+				}
+				if evt.Offers != nil && evt.Offers.URL != "" {
+					fmt.Printf("      registration: %s\n", evt.Offers.URL)
+				}
+				if evt.VirtualLocation != nil && evt.VirtualLocation.URL != "" {
+					fmt.Printf("      online attendance: %s\n", evt.VirtualLocation.URL)
 				}
 			}
 			fmt.Println()

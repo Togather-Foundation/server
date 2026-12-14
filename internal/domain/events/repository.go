@@ -85,6 +85,8 @@ type Event struct {
 	LifecycleState      string
 	EventStatus         string
 	AttendanceMode      string
+	VenueDisclosure     string
+	PublicLocality      *PublicLocality
 	EventDomain         string
 	OrganizerID         *string
 	OrganizerULID       *string // ULID from organizations.ulid (for API)
@@ -123,6 +125,7 @@ type Occurrence struct {
 	DoorTime      *time.Time
 	VenueID       *string // UUID from event_occurrences.venue_id (for DB operations)
 	VenueULID     *string // ULID from places.ulid (for URI building)
+	VenueWithheld bool
 	VirtualURL    *string
 	TicketURL     string
 	PriceMin      *float64
@@ -160,6 +163,8 @@ type EventCreateParams struct {
 	Description         string
 	LifecycleState      string
 	EventDomain         string
+	AttendanceMode      string
+	PublicLocality      *PublicLocality
 	OrganizerID         *string
 	PrimaryVenueID      *string
 	VirtualURL          string
@@ -186,6 +191,7 @@ type OccurrenceCreateParams struct {
 	IsAllDay      bool
 	DoorTime      *time.Time
 	VenueID       *string
+	VenueWithheld bool
 	VirtualURL    *string
 	TicketURL     *string
 	PriceMin      *float64
@@ -208,6 +214,7 @@ type OccurrenceUpdateParams struct {
 	DoorTimeSet   bool
 	VenueID       *string
 	VenueIDSet    bool
+	PublishVenue  bool
 	VirtualURL    *string
 	VirtualURLSet bool
 	TicketURL     *string

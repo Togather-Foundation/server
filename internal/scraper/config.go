@@ -129,7 +129,8 @@ type SourceConfig struct {
 
 	// ExtractionMethod selects the extraction pipeline for this source.
 	// Values: "" or "scraper" (default tier-based dispatch), "ics" (ICS feed),
-	// "bibliocommons_rss" (BiblioCommons library events RSS feed).
+	// "bibliocommons_rss" (BiblioCommons library events RSS feed), or
+	// "civic_tech_toronto" (Civic Tech Toronto archive joined to Guild).
 	// When "ics", the scraper fetches the URL as an ICS feed and uses the
 	// ical package for parsing and mapping. When "bibliocommons_rss", it pages
 	// through the RSS feed (?page=N, up to max_pages). Tier and selector fields
@@ -155,7 +156,7 @@ type SourceConfig struct {
 	// RequestTimeoutSeconds overrides the default HTTP client timeout for this source.
 	// Value is in seconds (e.g. 120). When 0, uses the global default (30s).
 	// Use for slow sources that need longer timeouts.
-	// Only applies when extraction_method is "ics".
+	// Applies to "ics" and "civic_tech_toronto" sources.
 	RequestTimeoutSeconds int `yaml:"request_timeout_seconds,omitempty" json:"request_timeout_seconds,omitempty"`
 
 	// MaxBodyBytes overrides the default max body size for ICS feeds.
@@ -503,6 +504,9 @@ func (c SourceConfig) GetURLs() []string {
 // ExtractionMethodBiblioCommonsRSS selects the BiblioCommons events RSS extractor.
 const ExtractionMethodBiblioCommonsRSS = "bibliocommons_rss"
 
+// ExtractionMethodCivicTechToronto joins the organizer's meetup records with Guild.
+const ExtractionMethodCivicTechToronto = "civic_tech_toronto"
+
 // GetTimezone returns the effective IANA timezone name for this source.
 // Priority: per-source Timezone field → DEFAULT_TIMEZONE env var →
 // "America/Toronto" fallback. Each SEL node runs for one geographic
@@ -568,8 +572,8 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 	var errs []string
 	var warnings []string
 
-	// Feed-based methods parse the URL directly: tier/selectors/rest are not used.
-	isICS := cfg.ExtractionMethod == "ics" || cfg.ExtractionMethod == ExtractionMethodBiblioCommonsRSS
+	// Dedicated extractors do not use tier-based selectors or APIs.
+	directExtraction := cfg.ExtractionMethod == "ics" || cfg.ExtractionMethod == ExtractionMethodBiblioCommonsRSS || cfg.ExtractionMethod == ExtractionMethodCivicTechToronto
 
 	if strings.TrimSpace(cfg.Name) == "" {
 		errs = append(errs, "name: required")
@@ -642,11 +646,11 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		errs = append(errs, fmt.Sprintf("license attribution: %v", err))
 	}
 
-	if cfg.Tier == 1 && !isICS && strings.TrimSpace(cfg.Selectors.EventList) == "" {
+	if cfg.Tier == 1 && !directExtraction && strings.TrimSpace(cfg.Selectors.EventList) == "" {
 		errs = append(errs, "selectors.event_list: required for tier 1")
 	}
 
-	if cfg.Tier == 2 && !isICS && strings.TrimSpace(cfg.Selectors.EventList) == "" {
+	if cfg.Tier == 2 && !directExtraction && strings.TrimSpace(cfg.Selectors.EventList) == "" {
 		errs = append(errs, "selectors.event_list: required for tier 2")
 	}
 	if cfg.Selectors.LoadMore != nil {
@@ -705,7 +709,7 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		}
 	}
 
-	if cfg.Tier == 3 && !isICS {
+	if cfg.Tier == 3 && !directExtraction {
 		if cfg.GraphQL != nil && cfg.REST != nil {
 			errs = append(errs, "tier 3: graphql and rest are mutually exclusive; set exactly one")
 		} else if cfg.GraphQL == nil && cfg.REST == nil {
@@ -843,8 +847,18 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		if cfg.Tier != 0 {
 			warnings = append(warnings, fmt.Sprintf("extraction_method is \"bibliocommons_rss\": tier %d will be ignored (feed extraction does not use tier-based dispatch)", cfg.Tier))
 		}
+	case ExtractionMethodCivicTechToronto:
+		if cfg.URL != civicTorontoIndex || hasURLs || hasSitemap {
+			errs = append(errs, fmt.Sprintf(`extraction_method "civic_tech_toronto" requires url %s`, civicTorontoIndex))
+		}
+		if cfg.Tier != 0 {
+			errs = append(errs, `extraction_method "civic_tech_toronto" requires tier 0`)
+		}
+		if cfg.Timezone != "" && cfg.Timezone != civicTorontoTimeZone {
+			errs = append(errs, `extraction_method "civic_tech_toronto" requires America/Toronto timezone`)
+		}
 	default:
-		errs = append(errs, fmt.Sprintf("extraction_method: must be \"\" (default), \"scraper\", \"ics\", or \"bibliocommons_rss\", got %q", cfg.ExtractionMethod))
+		errs = append(errs, fmt.Sprintf("extraction_method: must be \"\" (default), \"scraper\", \"ics\", \"bibliocommons_rss\", or \"civic_tech_toronto\", got %q", cfg.ExtractionMethod))
 	}
 
 	if cfg.Domain != "" {

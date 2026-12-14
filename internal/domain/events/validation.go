@@ -53,6 +53,9 @@ type EventInput struct {
 	DoorTime                      string                `json:"doorTime,omitempty"`
 	AllDay                        bool                  `json:"allDay,omitempty"`
 	EventDomain                   string                `json:"eventDomain,omitempty"`
+	AttendanceMode                string                `json:"eventAttendanceMode,omitempty"`
+	VenueDisclosure               string                `json:"venueDisclosure,omitempty"`
+	PublicLocality                *PublicLocality       `json:"publicLocality,omitempty"`
 	Location                      *PlaceInput           `json:"location,omitempty"`
 	VirtualLocation               *VirtualLocationInput `json:"virtualLocation,omitempty"`
 	Organizer                     *OrganizationInput    `json:"organizer,omitempty"`
@@ -328,7 +331,10 @@ func ValidateEventInputWithWarnings(input EventInput, nodeDomain string, origina
 		return nil, err
 	}
 
-	if input.Location == nil && input.VirtualLocation == nil {
+	if err := validateVenueDisclosure(&input, cfg.AllowTestDomains); err != nil {
+		return nil, err
+	}
+	if input.Location == nil && input.VirtualLocation == nil && input.VenueDisclosure == "" {
 		return nil, ValidationError{Field: "location", Message: "location or virtualLocation required"}
 	}
 	if input.Location != nil {
@@ -535,6 +541,14 @@ func validateOccurrences(input EventInput, nodeDomain string, original *EventInp
 				return nil, ValidationError{Field: fieldPrefix + ".timezone", Message: "invalid timezone"}
 			}
 		}
+		if input.VenueDisclosure == VenueDisclosureRegistrationRequired {
+			if occ.VenueID != "" {
+				return nil, ValidationError{Field: fieldPrefix + ".venueId", Message: "must be omitted when the venue requires registration"}
+			}
+			if err := validateWithheldVirtualURL(fieldPrefix+".virtualUrl", occ.VirtualURL, input); err != nil {
+				return nil, err
+			}
+		}
 		if occ.VirtualURL != "" {
 			if err := validateURL(occ.VirtualURL); err != nil {
 				return nil, ValidationError{Field: fieldPrefix + ".virtualUrl", Message: "invalid URI"}
@@ -576,7 +590,7 @@ func validateOccurrences(input EventInput, nodeDomain string, original *EventInp
 // parentEventProvidesInheritableVenue reports whether the event input supplies a location
 // that the ingest layer can actually resolve to a PrimaryVenueID for occurrence inheritance.
 //
-// Three paths exist:
+// An explicitly withheld venue is independently inheritable. For public venues:
 //  1. input.Location with a non-empty @id — resolved authoritatively via GetPlaceByULID.
 //  2. input.Location with a non-empty Name — resolved via UpsertPlace.
 //  3. input.VirtualLocation with a non-empty URL — passed through as VirtualURL on the event.
@@ -593,10 +607,8 @@ func parentEventProvidesInheritableVenue(input EventInput) bool {
 			return true // name — resolved by ingest via UpsertPlace
 		}
 	}
-	if input.VirtualLocation != nil && strings.TrimSpace(input.VirtualLocation.URL) != "" {
-		return true
-	}
-	return false
+	return input.VenueDisclosure == VenueDisclosureRegistrationRequired ||
+		(input.VirtualLocation != nil && strings.TrimSpace(input.VirtualLocation.URL) != "")
 }
 
 func validatePlaceInput(place PlaceInput, nodeDomain string) error {

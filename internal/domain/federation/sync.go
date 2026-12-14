@@ -527,6 +527,9 @@ func (s *SyncService) validateJSONLD(payload map[string]any) error {
 	if hasNestedFederationProperties(payload) {
 		return fmt.Errorf("%w: federation requires a flat Event", ErrInvalidJSONLD)
 	}
+	if _, present := payload["sel:venueDisclosure"]; present {
+		return fmt.Errorf("%w: federation v1 does not support registration-gated physical venues", ErrInvalidJSONLD)
+	}
 	marker, present := payload["sel:synthetic"]
 	if _, isBoolean := marker.(bool); present && !isBoolean {
 		return fmt.Errorf("%w: sel:synthetic must be a boolean", ErrInvalidJSONLD)

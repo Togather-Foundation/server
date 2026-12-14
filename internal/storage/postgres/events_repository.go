@@ -49,6 +49,7 @@ type eventRow struct {
 	LifecycleState      string
 	EventStatus         *string
 	AttendanceMode      *string
+	PublicLocality      *events.PublicLocality
 	EventDomain         string
 	OrganizerID         *string
 	PrimaryVenueID      *string
@@ -72,6 +73,8 @@ type eventRow struct {
 	OccVenueID          *string
 	OccVenueULID        *string
 	OccVirtualURL       *string
+	OccVenueWithheld    bool
+	OccTicketURL        *string
 	SeriesID            *string
 	SeriesRRule         *string
 	SeriesTZID          *string
@@ -128,13 +131,13 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
 		limitPlusOne,
 	}
 	venueJoin := `LEFT JOIN places p ON p.id = COALESCE(o.venue_id, e.primary_venue_id)`
-	venuePredicate := `AND ($3 = '' OR p.ulid = $3)`
+	venuePredicate := `AND ($3 = '' OR (NOT o.venue_withheld AND p.ulid = $3))`
 	if filters.Latitude != nil && filters.Longitude != nil && filters.RadiusKm != nil {
 		venueJoin = ""
 		// IS TRUE keeps the uncorrelated IN from being pulled up into a join.
 		// PostgreSQL can hash nearby IDs once instead of rescanning matching
 		// events and occurrences for every venue in a dense radius.
-		venuePredicate = `AND (COALESCE(o.venue_id, e.primary_venue_id) IN (
+		venuePredicate = `AND NOT o.venue_withheld AND (COALESCE(o.venue_id, e.primary_venue_id) IN (
         SELECT p.id FROM places p
         WHERE ($3 = '' OR p.ulid = $3)
           AND ST_DWithin(p.geo_point::geography,
@@ -181,6 +184,7 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 	   keywords, in_language, is_accessible_for_free,
 	   created_at, updated_at, published_at,
 	   start_time, end_time, timezone, is_all_day, occ_venue_id, occ_venue_ulid, occ_virtual_url,
+	   public_locality, venue_withheld, ticket_url,
 	   series_id, series_rrule, series_tzid, series_exdates, series_rdates,
 	   series_start_date, series_end_date
   FROM (
@@ -193,6 +197,7 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 	       e.created_at, e.updated_at, e.published_at,
 	       o.start_time, o.end_time, o.timezone, o.is_all_day,
 	       o.venue_id AS occ_venue_id, ov.ulid AS occ_venue_ulid, o.virtual_url AS occ_virtual_url,
+	       e.public_locality, o.venue_withheld, o.ticket_url,
 	       e.series_id::text AS series_id,
 	       es.rrule AS series_rrule, es.schedule_timezone AS series_tzid,
 	       es.exdates AS series_exdates, es.rdates AS series_rdates,
@@ -268,6 +273,9 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 			&row.OccVenueID,
 			&row.OccVenueULID,
 			&row.OccVirtualURL,
+			&row.PublicLocality,
+			&row.OccVenueWithheld,
+			&row.OccTicketURL,
 			&row.SeriesID,
 			&row.SeriesRRule,
 			&row.SeriesTZID,
@@ -318,18 +326,24 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 		}
 		if row.StartTime.Valid {
 			occ := events.Occurrence{
-				StartTime:  row.StartTime.Time,
-				Timezone:   derefString(row.Timezone),
-				IsAllDay:   row.IsAllDay,
-				VenueID:    row.OccVenueID,
-				VenueULID:  row.OccVenueULID,
-				VirtualURL: row.OccVirtualURL,
+				StartTime:     row.StartTime.Time,
+				Timezone:      derefString(row.Timezone),
+				IsAllDay:      row.IsAllDay,
+				VenueID:       row.OccVenueID,
+				VenueULID:     row.OccVenueULID,
+				VirtualURL:    row.OccVirtualURL,
+				VenueWithheld: row.OccVenueWithheld,
+				TicketURL:     derefString(row.OccTicketURL),
 			}
 			if row.EndTime.Valid {
 				value := row.EndTime.Time
 				occ.EndTime = &value
 			}
 			event.Occurrences = []events.Occurrence{occ}
+			if occ.VenueWithheld {
+				event.VenueDisclosure = events.VenueDisclosureRegistrationRequired
+				event.PublicLocality = row.PublicLocality
+			}
 		}
 		if row.SeriesID != nil && row.SeriesRRule != nil {
 			rr := &events.RecurrenceRule{
@@ -409,6 +423,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 	   (o.end_time AT TIME ZONE o.timezone)::date AS local_end_date,
 	   o.door_time, o.venue_id, ov.ulid AS occ_venue_ulid, o.virtual_url,
 	   o.ticket_url, o.price_min, o.price_max, o.price_currency, o.availability,
+	   e.public_locality, COALESCE(o.venue_withheld, false),
 	   org.ulid AS organizer_ulid,
 	   e.series_id::text AS series_id,
 	   es.rrule, es.exdates, es.rdates, es.schedule_timezone,
@@ -483,6 +498,8 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 			priceMax            *float64
 			priceCurrency       *string
 			availability        *string
+			publicLocality      *events.PublicLocality
+			venueWithheld       bool
 			organizerULID       *string
 			seriesID            *string
 			seriesRRule         *string
@@ -538,6 +555,8 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 			&priceMax,
 			&priceCurrency,
 			&availability,
+			&publicLocality,
+			&venueWithheld,
 			&organizerULID,
 			&seriesID,
 			&seriesRRule,
@@ -563,6 +582,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 				LifecycleState:      lifecycleState,
 				EventStatus:         derefString(eventStatus),
 				AttendanceMode:      derefString(attendanceMode),
+				PublicLocality:      publicLocality,
 				EventDomain:         eventDomain,
 				OrganizerID:         organizerID,
 				OrganizerULID:       organizerULID,
@@ -629,6 +649,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 				IsAllDay:      isAllDay.Bool,
 				VenueID:       venueID,
 				VenueULID:     venueULID,
+				VenueWithheld: venueWithheld,
 				VirtualURL:    occurrenceURL,
 				TicketURL:     derefString(ticketURL),
 				PriceMin:      priceMin,
@@ -663,6 +684,9 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 	if event == nil {
 		return nil, events.ErrNotFound
 	}
+	if event.PublicLocality != nil && (len(event.Occurrences) == 0 || event.Occurrences[0].VenueWithheld) {
+		event.VenueDisclosure = events.VenueDisclosureRegistrationRequired
+	}
 	return event, nil
 }
 
@@ -691,7 +715,9 @@ INSERT INTO events (
 	dedup_hash,
 	series_id,
 	synthetic,
-	license_attributions
+	license_attributions,
+	attendance_mode,
+	public_locality
 ) VALUES (
 	$1,
 	$2,
@@ -713,14 +739,16 @@ INSERT INTO events (
 	NULLIF($18, ''),
 	$19,
 	$20,
-	COALESCE($21::jsonb, '[]'::jsonb)
+	COALESCE($21::jsonb, '[]'::jsonb),
+	COALESCE(NULLIF($22, ''), 'https://schema.org/OfflineEventAttendanceMode'),
+	$23::jsonb
 )
 RETURNING id, ulid, name, description, license_url, license_status, license_attributions, dedup_hash,
 	  lifecycle_state, event_status, attendance_mode, event_domain,
 	  organizer_id, primary_venue_id,
 	  virtual_url, image_url, public_url, synthetic, confidence, quality_score,
 	  keywords, in_language, is_accessible_for_free,
-	  created_at, updated_at
+	  created_at, updated_at, public_locality
 `,
 		params.ULID,
 		params.Name,
@@ -743,6 +771,8 @@ RETURNING id, ulid, name, description, license_url, license_status, license_attr
 		params.SeriesID,
 		params.Synthetic,
 		params.Attributions,
+		params.AttendanceMode,
+		params.PublicLocality,
 	)
 
 	var data eventRow
@@ -772,6 +802,7 @@ RETURNING id, ulid, name, description, license_url, license_status, license_attr
 		&data.IsAccessibleForFree,
 		&data.CreatedAt,
 		&data.UpdatedAt,
+		&data.PublicLocality,
 	); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, events.ErrNotFound
@@ -791,6 +822,7 @@ RETURNING id, ulid, name, description, license_url, license_status, license_attr
 		LifecycleState:      data.LifecycleState,
 		EventStatus:         derefString(data.EventStatus),
 		AttendanceMode:      derefString(data.AttendanceMode),
+		PublicLocality:      data.PublicLocality,
 		EventDomain:         data.EventDomain,
 		OrganizerID:         data.OrganizerID,
 		PrimaryVenueID:      data.PrimaryVenueID,
@@ -803,6 +835,9 @@ RETURNING id, ulid, name, description, license_url, license_status, license_attr
 		Keywords:            data.Keywords,
 		InLanguage:          data.InLanguage,
 		IsAccessibleForFree: data.IsAccessibleForFree,
+	}
+	if event.PublicLocality != nil {
+		event.VenueDisclosure = events.VenueDisclosureRegistrationRequired
 	}
 	if data.CreatedAt.Valid {
 		event.CreatedAt = data.CreatedAt.Time
@@ -830,8 +865,9 @@ INSERT INTO event_occurrences (
 	price_min,
 	price_max,
 	price_currency,
-	availability
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), NULLIF($13, ''))
+	availability,
+	venue_withheld
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), NULLIF($13, ''), $14)
 `,
 		params.EventID,
 		params.StartTime,
@@ -846,6 +882,7 @@ INSERT INTO event_occurrences (
 		params.PriceMax,
 		params.PriceCurrency,
 		params.Availability,
+		params.VenueWithheld,
 	)
 	if err != nil {
 		return mapDBContention(fmt.Errorf("create occurrence: %w", err))
@@ -1035,7 +1072,8 @@ func (r *EventRepository) FindByFeedEventID(ctx context.Context, feedURL string,
 	row := queryer.QueryRow(ctx, `
 SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
 	   e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
-	   e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at
+	   e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at,
+	   e.public_locality
   FROM events e
   JOIN event_sources es ON es.event_id = e.id
  WHERE rtrim(es.source_url, '/') = rtrim($1, '/') AND es.source_event_id = $2 AND e.synthetic = $3
@@ -1067,6 +1105,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 		&data.Keywords,
 		&data.CreatedAt,
 		&data.UpdatedAt,
+		&data.PublicLocality,
 	); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, events.ErrNotFound
@@ -1087,6 +1126,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 		EventDomain:    data.EventDomain,
 		OrganizerID:    data.OrganizerID,
 		PrimaryVenueID: data.PrimaryVenueID,
+		PublicLocality: data.PublicLocality,
 		VirtualURL:     derefString(data.VirtualURL),
 		ImageURL:       derefString(data.ImageURL),
 		PublicURL:      derefString(data.PublicURL),
@@ -2973,6 +3013,12 @@ func (r *EventRepository) UpdateEvent(ctx context.Context, ulid string, params e
 		updateParams.DedupHash = pgtype.Text{String: *params.DedupHash, Valid: true}
 	}
 
+	if params.PublishedVenueID != nil {
+		if err := updateParams.PublishedVenueID.Scan(*params.PublishedVenueID); err != nil {
+			return nil, fmt.Errorf("invalid public venue ID: %w", err)
+		}
+	}
+
 	if len(params.Attributions) > 0 {
 		attributions, err := json.Marshal(params.Attributions)
 		if err != nil {
@@ -4300,6 +4346,7 @@ func occurrenceRowToOccurrence(
 	endTime pgtype.Timestamptz,
 	timezone string,
 	isAllDay bool,
+	venueWithheld bool,
 	localDate pgtype.Date,
 	localEndDate pgtype.Date,
 	doorTime pgtype.Timestamptz,
@@ -4315,6 +4362,7 @@ func occurrenceRowToOccurrence(
 	occ := &events.Occurrence{
 		Timezone:      timezone,
 		IsAllDay:      isAllDay,
+		VenueWithheld: venueWithheld,
 		PriceCurrency: pgtextToString(priceCurrency),
 		Availability:  pgtextToString(availability),
 	}
@@ -4418,7 +4466,7 @@ func (r *EventRepository) InsertOccurrence(ctx context.Context, params events.Oc
 		row.ID, row.EventID,
 		row.StartTime, row.EndTime,
 		row.Timezone,
-		row.IsAllDay,
+		row.IsAllDay, row.VenueWithheld,
 		row.LocalDate, row.LocalEndDate,
 		row.DoorTime,
 		row.VenueID, pgtype.Text{String: row.VenueUlid, Valid: row.VenueUlid != ""},
@@ -4452,7 +4500,7 @@ func (r *EventRepository) GetOccurrenceByID(ctx context.Context, eventID string,
 		row.ID, row.EventID,
 		row.StartTime, row.EndTime,
 		row.Timezone,
-		row.IsAllDay,
+		row.IsAllDay, row.VenueWithheld,
 		row.LocalDate, row.LocalEndDate,
 		row.DoorTime,
 		row.VenueID, row.VenueUlid,
@@ -4494,6 +4542,7 @@ func (r *EventRepository) UpdateOccurrence(ctx context.Context, eventID string, 
 			return nil, fmt.Errorf("invalid venue ID: %w", err)
 		}
 	}
+	p.PublishVenue = pgtype.Bool{Bool: params.PublishVenue, Valid: params.PublishVenue}
 	p.VirtualUrlSet = pgtype.Bool{Bool: params.VirtualURLSet, Valid: params.VirtualURLSet}
 	if params.VirtualURLSet && params.VirtualURL != nil {
 		p.VirtualUrl = pgtype.Text{String: *params.VirtualURL, Valid: true}
@@ -4536,7 +4585,7 @@ func (r *EventRepository) UpdateOccurrence(ctx context.Context, eventID string, 
 		row.ID, row.EventID,
 		row.StartTime, row.EndTime,
 		row.Timezone,
-		row.IsAllDay,
+		row.IsAllDay, row.VenueWithheld,
 		row.LocalDate, row.LocalEndDate,
 		row.DoorTime,
 		row.VenueID, pgtype.Text{String: row.VenueUlid, Valid: row.VenueUlid != ""},

@@ -1,0 +1,15 @@
+name: "civic-tech-toronto"
+url: "https://civictech.ca/events/"
+extraction_method: "civic_tech_toronto"
+tier: 0
+schedule: "daily"
+trust_level: 7
+license: "CC0-1.0"
+domain: "community"
+timezone: "America/Toronto"
+enabled: true
+# The organizer archive declares CC BY-NC-SA 4.0. Its narrative descriptions
+# and images are excluded; the source uses factual event metadata and links.
+suppress_review_warnings:
+  - missing_description
+  - missing_image

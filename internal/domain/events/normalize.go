@@ -243,19 +243,27 @@ func NormalizeEventInput(input EventInput) EventInput {
 		input.Location = normalizePlaceInput(*input.Location)
 	}
 	if input.VirtualLocation != nil {
-		input.VirtualLocation = normalizeVirtualLocationInput(*input.VirtualLocation)
+		location := normalizeVirtualLocationInput(*input.VirtualLocation)
+		if input.VenueDisclosure == VenueDisclosureRegistrationRequired {
+			location.URL = strings.TrimSpace(input.VirtualLocation.URL)
+		}
+		input.VirtualLocation = location
 	}
 	if input.Organizer != nil {
 		input.Organizer = normalizeOrganizationInput(*input.Organizer)
 	}
 	if input.Offers != nil {
-		input.Offers = normalizeOfferInput(*input.Offers)
+		offer := normalizeOfferInput(*input.Offers)
+		if input.VenueDisclosure == VenueDisclosureRegistrationRequired {
+			offer.URL = strings.TrimSpace(input.Offers.URL)
+		}
+		input.Offers = offer
 	}
 	if input.Source != nil {
 		input.Source = normalizeSourceInput(*input.Source)
 	}
 	if len(input.Occurrences) > 0 {
-		input.Occurrences = normalizeOccurrences(input.Occurrences)
+		input.Occurrences = normalizeOccurrences(input.Occurrences, input.VenueDisclosure == VenueDisclosureRegistrationRequired)
 	}
 
 	return input
@@ -301,7 +309,7 @@ func normalizeSourceInput(source SourceInput) *SourceInput {
 	return &source
 }
 
-func normalizeOccurrences(values []OccurrenceInput) []OccurrenceInput {
+func normalizeOccurrences(values []OccurrenceInput, preserveVirtualURL bool) []OccurrenceInput {
 	result := make([]OccurrenceInput, 0, len(values))
 	for _, occ := range values {
 		occ.StartDate = strings.TrimSpace(occ.StartDate)
@@ -309,7 +317,11 @@ func normalizeOccurrences(values []OccurrenceInput) []OccurrenceInput {
 		occ.DoorTime = strings.TrimSpace(occ.DoorTime)
 		occ.Timezone = strings.TrimSpace(occ.Timezone)
 		occ.VenueID = strings.TrimSpace(occ.VenueID)
-		occ.VirtualURL = normalizeURL(occ.VirtualURL)
+		if preserveVirtualURL {
+			occ.VirtualURL = strings.TrimSpace(occ.VirtualURL)
+		} else {
+			occ.VirtualURL = normalizeURL(occ.VirtualURL)
+		}
 
 		// Apply timezone error correction to occurrence dates (same as top-level)
 		occ = correctOccurrenceEndDateTimezoneError(occ)

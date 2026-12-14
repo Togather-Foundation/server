@@ -80,6 +80,12 @@ Flag any URLs where a config already exists. If more than one such URL exists, a
 the user once: "The following configs already exist: X, Y, Z. Overwrite all, skip all,
 or decide per-URL?" Apply the answer to all subagents as their `conflict_policy`.
 
+For feeds that explicitly withhold a physical venue until registration, verify
+the public city and registration link during dry-run review. The
+[withheld-venue ingest guidance](../../docs/integration/building-scrapers.md#venues-available-after-registration)
+describes the fields an extraction method must supply. Keep RSVP pages separate
+from any public online attendance URL.
+
 ### Step 2b — Sitemap hint (optional)
 
 If the user mentions "sitemap" or the URL points to a sitemap XML, or you have prior

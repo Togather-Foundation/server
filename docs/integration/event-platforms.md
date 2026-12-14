@@ -1286,9 +1286,9 @@ provides per-group ICS feeds linked from the group's calendar page.
 
 **Critical gap (discovered Cohort 1, 2026-04-17):** Meetup ICS feeds **omit the `LOCATION`
 property** for all events, including outdoor and in-person groups that clearly have physical
-venues. The SEL ingest API requires either `location` or `virtualLocation` — without either,
-every event in the feed is rejected with `invalid location: location or virtualLocation required`.
-All 19 Meetup groups in Cohort 1 failed for this reason.
+venues. All 19 Meetup groups in Cohort 1 failed location validation. A feed that
+explicitly identifies registration-gated venues can use the
+[withheld-venue ingest fields](building-scrapers.md#venues-available-after-registration).
 
 **Root cause**: Meetup has been reducing ICS field coverage since ~2023. The `URL` field
 pointing to the meetup event page IS present in the feed.

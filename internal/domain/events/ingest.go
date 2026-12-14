@@ -225,13 +225,14 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 			}
 		}
 		occurrence := OccurrenceCreateParams{
-			EventID:    event.ID,
-			StartTime:  start,
-			EndTime:    end,
-			Timezone:   s.defaultTZ,
-			IsAllDay:   input.AllDay,
-			VenueID:    venueID,
-			VirtualURL: virtual,
+			EventID:       event.ID,
+			StartTime:     start,
+			EndTime:       end,
+			Timezone:      s.defaultTZ,
+			IsAllDay:      input.AllDay,
+			VenueID:       venueID,
+			VenueWithheld: input.VenueDisclosure == VenueDisclosureRegistrationRequired,
+			VirtualURL:    virtual,
 		}
 		if input.Offers != nil {
 			occurrence.TicketURL = nullableString(input.Offers.URL)
@@ -334,18 +335,19 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 		// Guard: DB requires venue_id OR virtual_url on every occurrence row.
 		// Validation should have caught this already, but defend here so a
 		// programming error or race doesn't produce a cryptic DB constraint failure.
-		if venueID == nil && virtual == nil {
+		if venueID == nil && virtual == nil && input.VenueDisclosure != VenueDisclosureRegistrationRequired {
 			return fmt.Errorf("create occurrence[%d]: no venue or virtual URL resolved (occurrence has no venueId/virtualUrl and parent event has no location)", i)
 		}
 		occurrence := OccurrenceCreateParams{
-			EventID:    event.ID,
-			StartTime:  start,
-			EndTime:    end,
-			Timezone:   tz,
-			IsAllDay:   allDay,
-			DoorTime:   door,
-			VenueID:    venueID,
-			VirtualURL: virtual,
+			EventID:       event.ID,
+			StartTime:     start,
+			EndTime:       end,
+			Timezone:      tz,
+			IsAllDay:      allDay,
+			DoorTime:      door,
+			VenueID:       venueID,
+			VenueWithheld: input.VenueDisclosure == VenueDisclosureRegistrationRequired,
+			VirtualURL:    virtual,
 		}
 		// Apply event-level offers to each occurrence as defaults
 		if input.Offers != nil {
@@ -461,6 +463,51 @@ func virtualURL(input EventInput) string {
 		return ""
 	}
 	return strings.TrimSpace(input.VirtualLocation.URL)
+}
+
+func (s *IngestService) resolveCanonicalEventPlace(ctx context.Context, repo Repository, location PlaceInput) (*PlaceRecord, error) {
+	locID := locationID(&location)
+	parsed, err := ids.ParseEntityURI(s.nodeDomain, "places", locID, "")
+	if err != nil {
+		return nil, fmt.Errorf("invalid parent location.@id %q: %w", locID, err)
+	}
+	place, err := repo.GetPlaceByULID(ctx, parsed.ULID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, ValidationError{
+			Field:   "location.@id",
+			Message: fmt.Sprintf("canonical place %q not found; ensure the place exists before referencing it by @id", locID),
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("resolve parent location.@id %q: %w", locID, err)
+	}
+	if name := strings.TrimSpace(location.Name); name != "" && !placeNamesMatch(name, place.Name) {
+		return nil, ValidationError{
+			Field: "location.name",
+			Message: fmt.Sprintf(
+				"location.name %q does not match the canonical place name %q for @id %s; "+
+					"either omit name or correct it to match the referenced place",
+				name, place.Name, locID,
+			),
+		}
+	}
+	return place, nil
+}
+
+func upsertEventPlace(ctx context.Context, repo Repository, location PlaceInput) (*PlaceRecord, string, error) {
+	generatedULID, err := ids.NewULID()
+	if err != nil {
+		return nil, "", fmt.Errorf("generate place ulid: %w", err)
+	}
+	place, err := repo.UpsertPlace(ctx, PlaceCreateParams{
+		EntityCreateFields: EntityCreateFields{
+			ULID: generatedULID, Name: location.Name, StreetAddress: location.StreetAddress,
+			PostalCode: location.PostalCode, AddressLocality: location.AddressLocality,
+			AddressRegion: normalizeRegion(location.AddressRegion), AddressCountry: location.AddressCountry,
+		},
+		Latitude: float64PtrNonZero(location.Latitude), Longitude: float64PtrNonZero(location.Longitude),
+	})
+	return place, generatedULID, err
 }
 
 // sourceName returns the human-readable source label.

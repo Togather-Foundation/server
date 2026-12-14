@@ -37,6 +37,34 @@
       "@id": "sel:licenseStatus",
       "@type": "http://www.w3.org/2001/XMLSchema#string"
     },
+    "sel:publicLocality": {
+      "@context": {
+        "PostalAddress": "schema:PostalAddress",
+        "addressLocality": "schema:addressLocality",
+        "addressRegion": "schema:addressRegion",
+        "addressCountry": "schema:addressCountry"
+      }
+    },
+    "eventAttendanceMode": {
+      "@id": "schema:eventAttendanceMode",
+      "@type": "@id"
+    },
+    "offers": {
+      "@id": "schema:offers",
+      "@context": {
+        "Offer": "schema:Offer",
+        "url": {
+          "@id": "schema:url",
+          "@type": "@id"
+        },
+        "price": "schema:price",
+        "priceCurrency": "schema:priceCurrency",
+        "availability": {
+          "@id": "schema:availability",
+          "@type": "@id"
+        }
+      }
+    },
     "takedownRequested": {
       "@id": "sel:takedownRequested",
       "@type": "http://www.w3.org/2001/XMLSchema#boolean"

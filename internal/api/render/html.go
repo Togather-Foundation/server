@@ -25,14 +25,17 @@ func RenderEventHTML(eventData map[string]any) (string, error) {
 		return "", fmt.Errorf("failed to marshal JSON-LD: %w", err)
 	}
 
-	var licensing schema.EventLicensing
-	if err := json.Unmarshal(jsonldBytes, &licensing); err != nil {
-		return "", fmt.Errorf("failed to read licence attribution: %w", err)
+	var event schema.Event
+	if err := json.Unmarshal(jsonldBytes, &event); err != nil {
+		return "", fmt.Errorf("failed to read event details: %w", err)
 	}
 
 	var body bytes.Buffer
 	body.WriteString(buildEventBody(name, description, startDate, location, organizer))
-	if err := eventPublicTemplates.ExecuteTemplate(&body, "attribution", licensing.Attributions); err != nil {
+	if err := eventPublicTemplates.ExecuteTemplate(&body, "registration", event); err != nil {
+		return "", fmt.Errorf("failed to render event registration: %w", err)
+	}
+	if err := eventPublicTemplates.ExecuteTemplate(&body, "attribution", event.Attributions); err != nil {
 		return "", fmt.Errorf("failed to render licence attribution: %w", err)
 	}
 	return buildHTML(name, "Event", body.String(), string(jsonldBytes)), nil
@@ -50,6 +53,14 @@ var eventPublicTemplates = template.Must(template.New("events").Funcs(template.F
 		return credits
 	},
 }).Parse(`
+{{define "registration"}}
+  {{if eq .VenueDisclosure "registration_required"}}
+  <p>{{with .PublicLocality}}{{.AddressLocality}} · {{end}}Address available after registration</p>
+  {{end}}
+  {{if .Offers}}
+    {{with (index .Offers 0).URL}}<p><a href="{{.}}">Register</a></p>{{end}}
+  {{end}}
+{{end}}
 {{define "attribution"}}
   {{with visibleCredits .}}<div class="attribution">
     <strong>Attribution</strong>
@@ -71,6 +82,7 @@ var eventPublicTemplates = template.Must(template.New("events").Funcs(template.F
     <h2><a href="{{.ID}}">{{.Name}}</a></h2>
     {{if .StartDate}}<time datetime="{{.StartDate}}">{{formatDate .StartDate}}</time>{{end}}
     {{if .Description}}<p>{{.Description}}</p>{{end}}
+    {{template "registration" .}}
     {{template "attribution" .Attributions}}
   </article>
   {{else}}

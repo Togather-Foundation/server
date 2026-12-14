@@ -4,7 +4,42 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/Togather-Foundation/server/internal/jsonld/schema"
 )
+
+func TestRenderRegistrationGatedVenue(t *testing.T) {
+	const registrationURL = "https://example.com/register"
+	payload := map[string]any{
+		"name":                "Civic meetup",
+		"sel:venueDisclosure": "registration_required",
+		"sel:publicLocality":  map[string]string{"addressLocality": "Toronto"},
+		"offers":              []schema.Offer{{URL: registrationURL}},
+	}
+	detail, err := RenderEventHTML(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var summary schema.EventSummary
+	if err := json.Unmarshal(data, &summary); err != nil {
+		t.Fatal(err)
+	}
+	list, err := RenderEventListHTML([]*schema.EventSummary{&summary}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range []string{detail, list} {
+		if !strings.Contains(page, "Toronto · Address available after registration") ||
+			!strings.Contains(page, `href="https://example.com/register">Register</a>`) {
+			t.Errorf("missing city, venue disclosure or registration action in %s", page)
+		}
+	}
+}
 
 func TestRenderEventHTML(t *testing.T) {
 	eventData := map[string]any{

@@ -150,6 +150,17 @@ func serializeProperty(prop string, value any) string {
 		return fmt.Sprintf("%s %t", predicate, v)
 
 	case map[string]any:
+		switch prop {
+		case "sel:publicLocality":
+			return serializeBlankNode(predicate, v, "addressLocality", "addressRegion", "addressCountry")
+		case "offers":
+			return serializeBlankNode(predicate, v, "url", "price", "priceCurrency", "availability")
+		case "location":
+			if extractType(v) == "VirtualLocation" {
+				return serializeBlankNode(predicate, v, "name", "url")
+			}
+		}
+
 		// Handle nested objects (like Place, Organization)
 		if nestedID, ok := v["@id"].(string); ok {
 			return fmt.Sprintf("%s <%s>", predicate, nestedID)
@@ -179,6 +190,26 @@ func serializeProperty(prop string, value any) string {
 		escaped := escapeLiteral(string(jsonBytes))
 		return fmt.Sprintf("%s \"%s\"", predicate, escaped)
 	}
+}
+
+func serializeBlankNode(predicate string, object map[string]any, keys ...string) string {
+	var properties []string
+	switch typ := extractType(object); typ {
+	case "Offer", "PostalAddress", "VirtualLocation":
+		properties = append(properties, "a schema:"+typ)
+	}
+	for _, key := range keys {
+		if value, ok := object[key].(string); ok {
+			if key == "url" || key == "availability" {
+				properties = append(properties, serializeProperty(key, iriEscaper.Replace(value)))
+			} else {
+				properties = append(properties, fmt.Sprintf(`%s "%s"`, predicateFor(key), escapeLiteral(value)))
+			}
+		} else if value, ok := object[key].(float64); ok {
+			properties = append(properties, serializeProperty(key, value))
+		}
+	}
+	return predicate + " [ " + strings.Join(properties, " ; ") + " ]"
 }
 
 // Turtle IRI references cannot contain these characters literally.

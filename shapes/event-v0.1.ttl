@@ -43,14 +43,40 @@ sel:EventShape
 
     sh:property [
         sh:path schema:location ;
-        sh:minCount 1 ;
         sh:or (
             [ sh:class schema:Place ]
             [ sh:class schema:VirtualLocation ]
             [ sh:nodeKind sh:IRI ]
         ) ;
-        sh:message "Event must have a Place, VirtualLocation, or URI" ;
     ] ;
+
+    # Events need a location or an explicit registration-gated physical venue.
+    sh:or (
+        [ sh:property [ sh:path schema:location ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path sel:venueDisclosure ; sh:hasValue "registration_required" ] ]
+    ) ;
+
+    # The registration-gated exception requires both a city and a registration URL.
+    sh:or (
+        [ sh:property [ sh:path sel:venueDisclosure ; sh:maxCount 0 ] ]
+        [
+            sh:property [
+                sh:path sel:venueDisclosure ;
+                sh:hasValue "registration_required" ;
+                sh:maxCount 1 ;
+            ] ;
+            sh:property [
+                sh:path ( sel:publicLocality schema:addressLocality ) ;
+                sh:minCount 1 ;
+                sh:minLength 1 ;
+            ] ;
+            sh:property [
+                sh:path ( schema:offers schema:url ) ;
+                sh:minCount 1 ;
+                sh:pattern "^https?://" ;
+            ] ;
+        ]
+    ) ;
 
     sh:property [
         sh:path schema:eventStatus ;

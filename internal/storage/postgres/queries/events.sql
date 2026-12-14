@@ -57,6 +57,8 @@ UPDATE events
        event_domain = COALESCE(sqlc.narg('event_domain'), event_domain),
        keywords = COALESCE(sqlc.narg('keywords'), keywords),
        dedup_hash = COALESCE(sqlc.narg('dedup_hash'), dedup_hash),
+       primary_venue_id = COALESCE(sqlc.narg('published_venue_id')::uuid, primary_venue_id),
+       public_locality = CASE WHEN sqlc.narg('published_venue_id')::uuid IS NOT NULL THEN NULL ELSE public_locality END,
        license_attributions = CASE
          WHEN sqlc.narg('attributions')::jsonb IS NULL THEN license_attributions
          ELSE combine_event_license_attributions(
@@ -282,7 +284,7 @@ INSERT INTO event_occurrences (
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at,
+          created_at, updated_at, venue_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid;
 
 -- name: GetOccurrenceByID :one
@@ -305,7 +307,8 @@ SELECT o.id,
        o.local_date,
        (o.end_time AT TIME ZONE o.timezone)::date AS local_end_date,
        o.created_at,
-       o.updated_at
+       o.updated_at,
+       o.venue_withheld
   FROM event_occurrences o
   LEFT JOIN places p ON p.id = o.venue_id
  WHERE o.id = sqlc.arg('id')::uuid
@@ -321,6 +324,7 @@ UPDATE event_occurrences
        timezone       = COALESCE(sqlc.narg('timezone'), timezone),
        door_time      = CASE WHEN sqlc.narg('door_time_set')::boolean THEN sqlc.narg('door_time') ELSE door_time END,
        venue_id       = CASE WHEN sqlc.narg('venue_id_set')::boolean THEN sqlc.narg('venue_id')::uuid ELSE venue_id END,
+       venue_withheld = venue_withheld AND NOT COALESCE(sqlc.narg('publish_venue')::boolean, false),
        virtual_url    = CASE WHEN sqlc.narg('virtual_url_set')::boolean THEN sqlc.narg('virtual_url') ELSE virtual_url END,
        ticket_url     = CASE WHEN sqlc.narg('ticket_url_set')::boolean THEN sqlc.narg('ticket_url') ELSE ticket_url END,
        price_min      = CASE WHEN sqlc.narg('price_min_set')::boolean THEN sqlc.narg('price_min') ELSE price_min END,
@@ -334,7 +338,7 @@ UPDATE event_occurrences
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at,
+          created_at, updated_at, venue_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid;
 
 -- name: DeleteOccurrenceByID :one

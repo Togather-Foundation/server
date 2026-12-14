@@ -39,6 +39,9 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 		DoorTime                      string                `json:"doorTime,omitempty"`
 		AllDay                        bool                  `json:"allDay,omitempty"`
 		EventDomain                   string                `json:"eventDomain,omitempty"`
+		AttendanceMode                string                `json:"eventAttendanceMode,omitempty"`
+		VenueDisclosure               string                `json:"venueDisclosure,omitempty"`
+		PublicLocality                *PublicLocality       `json:"publicLocality,omitempty"`
 		Location                      json.RawMessage       `json:"location,omitempty"`
 		VirtualLocation               *VirtualLocationInput `json:"virtualLocation,omitempty"`
 		Organizer                     json.RawMessage       `json:"organizer,omitempty"`
@@ -103,6 +106,9 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 	e.DoorTime = raw.DoorTime
 	e.AllDay = raw.AllDay
 	e.EventDomain = raw.EventDomain
+	e.AttendanceMode = raw.AttendanceMode
+	e.VenueDisclosure = raw.VenueDisclosure
+	e.PublicLocality = raw.PublicLocality
 	e.VirtualLocation = raw.VirtualLocation
 	e.URL = raw.URL
 	e.IsAccessibleForFree = raw.IsAccessibleForFree

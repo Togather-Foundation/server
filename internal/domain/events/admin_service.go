@@ -83,6 +83,8 @@ type UpdateEventParams struct {
 	// DedupHash rewrites the Layer-1 identity hash. Set when a feed rename
 	// changes the name (and therefore the hash) of an event it owns.
 	DedupHash *string
+	// PublishedVenueID resolves the event-level place after its last gated occurrence is published.
+	PublishedVenueID *string
 }
 
 // MergeEventsParams contains IDs for merging duplicate events
@@ -3090,7 +3092,7 @@ func (s *AdminService) UpdateOccurrenceOnEvent(ctx context.Context, eventULID st
 	} else {
 		proposedVirtualURL = current.VirtualURL
 	}
-	if proposedVenueID == nil && proposedVirtualURL == nil {
+	if !current.VenueWithheld && proposedVenueID == nil && proposedVirtualURL == nil {
 		if event.PrimaryVenueID != nil {
 			proposedVenueID = event.PrimaryVenueID
 		} else if event.VirtualURL != "" {
