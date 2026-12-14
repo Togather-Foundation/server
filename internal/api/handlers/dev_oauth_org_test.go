@@ -6,6 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/Togather-Foundation/server/internal/api/middleware"
+	"github.com/Togather-Foundation/server/internal/config"
+	"github.com/Togather-Foundation/server/internal/domain/developers"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/Togather-Foundation/server/internal/auth/oauth"
 	"github.com/rs/zerolog"
@@ -58,4 +65,38 @@ func TestGitHubCallbackOrganizationDenial(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGitHubCallbackAllowedOrganizationCreatesDeveloper(t *testing.T) {
+	repo := new(MockDeveloperRepository)
+	id := uuid.New()
+	githubID := int64(42)
+	username := "user"
+	dev := &developers.Developer{ID: id, Email: "user@example.com", Name: username, GitHubID: &githubID, GitHubUsername: &username, IsActive: true}
+	repo.On("GetDeveloperByGitHubID", mock.Anything, githubID).Return(nil, developers.ErrDeveloperNotFound).Once()
+	// The callback checks for an existing email, then the service checks it again before creating.
+	repo.On("GetDeveloperByEmail", mock.Anything, dev.Email).Return(nil, developers.ErrDeveloperNotFound).Twice()
+	repo.On("CreateDeveloper", mock.Anything, mock.MatchedBy(func(p developers.CreateDeveloperDBParams) bool {
+		return p.Email == dev.Email && p.Name == username && p.GitHubID != nil && *p.GitHubID == githubID && p.GitHubUsername != nil && *p.GitHubUsername == username && p.PasswordHash == nil
+	})).Return(dev, nil).Once()
+	repo.On("UpdateDeveloperLastLogin", mock.Anything, id).Return(nil).Once()
+	service := developers.NewService(repo, zerolog.Nop(), config.DeveloperConfig{})
+	handler := &DeveloperOAuthHandler{service: service, githubClient: orgOAuthFake{allowed: true}, logger: zerolog.Nop(), jwtSecretKey: []byte("test-secret"), jwtExpiry: 24 * time.Hour, issuer: "test"}
+	req := httptest.NewRequest(http.MethodGet, "/auth/github/callback?state=state&code=code", nil)
+	req.AddCookie(&http.Cookie{Name: "oauth_state", Value: "state"})
+	rec := httptest.NewRecorder()
+	handler.GitHubCallback(rec, req)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/dev/dashboard" {
+		t.Fatalf("unexpected response: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	found := false
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == middleware.DevAuthCookieName && cookie.Value != "" && cookie.HttpOnly {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing developer authentication cookie")
+	}
+	repo.AssertExpectations(t)
 }

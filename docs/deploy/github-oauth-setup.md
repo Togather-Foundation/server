@@ -189,7 +189,7 @@ You should see a "Sign in with GitHub" button.
 Click "Sign in with GitHub" and verify:
 
 1. **Redirect to GitHub**: URL should be `https://github.com/login/oauth/authorize?client_id=...`
-2. **GitHub authorization page**: Shows app name, organization (if applicable), and requested scopes (`user:email`)
+2. **GitHub authorization page**: Shows app name, organization (if applicable), and requested scopes (`user:email`, plus `read:org` when an organization allowlist is configured)
 3. **Authorize application**: Click "Authorize {app-name}"
 4. **Redirect back**: Should return to `https://your-domain.com/auth/github/callback?code=...&state=...`
 5. **Auto-login**: Redirected to `/dev/dashboard` with session cookie
@@ -259,6 +259,8 @@ When a user authenticates with a non-empty `GITHUB_ALLOWED_ORGS`:
 ### 3. Scope Requirements
 
 The server requests `read:org` automatically when `GITHUB_ALLOWED_ORGS` is non-empty. With the setting empty or unset, it requests only `user:email`.
+
+An organization may require an owner to [approve the OAuth app](https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization). If it uses SAML SSO, members may also need to [authorize the app with an active SSO session](https://docs.github.com/en/enterprise-cloud@latest/authentication/authenticating-with-single-sign-on/authorizing-an-app-for-single-sign-on). GitHub may omit the organization from the membership response until these requirements are met.
 
 ### 4. Use Cases
 
@@ -386,6 +388,10 @@ GITHUB_ALLOWED_ORGS=togather-foundation,partner-org,community-org
 **Alternative** (update scope to fetch private email):
 - Scope `user:email` should fetch private emails automatically
 - If not working, check GitHub API response in logs
+
+### "Not Authorized" Error
+
+When sign-in redirects to `/dev/login?error=not_authorized`, GitHub did not report membership in an allowed organization or the server could not complete the membership check. Confirm the slug in `GITHUB_ALLOWED_ORGS`, review the OAuth app approval and SSO requirements above, and check the server logs for GitHub API errors.
 
 ### "Account Conflict" Error
 
