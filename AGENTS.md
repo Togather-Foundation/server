@@ -235,8 +235,15 @@ verification and remaining work in the change description or handoff.
 - Use the configured review process. A queued or running review is not approval.
   Read the complete verdict; resolve requested changes and submit the new revision.
   Merge only the approved revision after all reviews sharing the branch clear.
-- If the session authorizes the agent to merge, merge/push after approval and
-  remove the merged work branch; otherwise hand off the approved revision.
+- After requesting review, delegate delivery to a lower-cost subagent using
+  [land-reviewed-work](skills/land-reviewed-work/SKILL.md). Give it the ticket,
+  exact pushed SHA, check evidence, and authorized landing and deployment scope.
+  The subagent owns waiting, merge checks, Git operations, tracker updates,
+  cleanup, and any authorized deployment and verification.
+- Keep the parent responsible for requested changes and actionable blockers.
+  If approval from the user is needed, ask once after all reviews pass with a
+  consolidated report and the exact proposed actions. With authorization already
+  given, finish delivery and report the verified result without another check-in.
 - Announce review handoff once. Report actionable verdicts, blockers, meaningful
   evidence or requested status; avoid repeated unchanged-status updates. Use
   supported notifications or cursored polling, inspect truncation, and preserve
@@ -260,7 +267,7 @@ git pull --rebase
 git push
 git status                            # must show "up to date with origin"
 # Request review through the configured process, with repo/branch/SHA and checks.
-# After approval, merge/cleanup when authorized by the session.
+# Delegate the review wait and authorized delivery through land-reviewed-work.
 scripts/agent-cleanup.sh              # remove agent output files
 ```
 

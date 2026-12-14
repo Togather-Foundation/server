@@ -24,7 +24,7 @@ its review rules and the configured tracker's current tool schemas.
 
 ## Handoff
 
-The orchestrator can give this to a lower-cost worker in a fresh context. In
+The orchestrator delegates this to a lower-cost worker in a fresh context. In
 Codex, start with Luna when available. Give one agent ownership per landing group.
 A group is the set of tickets and
 revisions that must land together. Independent groups can proceed independently
@@ -37,6 +37,7 @@ Landing group:
   - tracker board or project, ticket ID, review request or round, last event cursor if known
   - source branch or PR and full pushed SHA for each reviewed revision
 Authority: wait and report | merge/push and clean up after approval
+Authorized deployment: environment(s), or none
 Reviewed base and completed checks: <base SHA, checks and evidence>
 Special considerations: <dependencies, order, merge method, extra checks or explicitly authorized follow-up>
 Return to: <parent agent or configured notification route>; <deadline if applicable>
@@ -138,10 +139,14 @@ after the retry.
    task-owned worktrees and merged branches that still point at the expected
    revisions. Use compare-and-delete where supported to preserve a moved ref.
    Preserve files updated by others. Run any explicitly authorized follow-up
-   from the handoff. Deployment needs its own authorization.
+   from the handoff. When the handoff authorizes deployment, deploy the verified
+   landing SHA to the named environment and verify the live revision and health
+   using the [deployment checklist](../../docs/deploy/deployment-testing.md#quick-reference-for-agents).
+   Return deployment evidence or the specific blocker to the orchestrator.
+   Deployment needs its own authorization.
 6. Return `landed`, `approved` (wait-only), `changes requested`, `blocked`, or
    `waiting` with a checkpoint if the host suspends the watch before a verdict.
    Include ticket and review references, target and landing SHA if applicable,
-   checks, and incomplete actions. If the push succeeded and cleanup or a tracker
+   checks, any authorized deployment result, and incomplete actions. If the push succeeded and cleanup or a tracker
    update failed, say which actions remain and resume from the verified landing
    instead of attempting another merge.
