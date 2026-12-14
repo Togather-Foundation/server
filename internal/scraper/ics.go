@@ -238,13 +238,12 @@ func (s *Scraper) scrapeICS(ctx context.Context, source SourceConfig, opts Scrap
 	}
 
 	return s.runWithTracking(ctx, &result, func(ctx context.Context) (int, []events.EventInput, []string, error) {
-		// Apply source-specific timeout override if set.
-		timeout := fetchTimeout
+		// The ICS source timeout takes precedence over the global scrape option.
 		if source.RequestTimeoutSeconds > 0 {
-			timeout = time.Duration(source.RequestTimeoutSeconds) * time.Second
+			opts.RequestTimeout = time.Duration(source.RequestTimeoutSeconds) * time.Second
 		}
 		opts.TLSFingerprint = source.TLSFingerprint
-		httpClient := opts.HTTPClient(timeout)
+		httpClient := opts.HTTPClient(fetchTimeout)
 		maxBody := s.icsConfig.MaxBodyBytes
 		if maxBody <= 0 {
 			maxBody = defaultICSMaxBodyBytes
