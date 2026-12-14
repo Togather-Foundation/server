@@ -69,7 +69,7 @@ GET /api/v1/feeds/changes?action=create&limit=100
 
 ### Tombstone Integration
 
-Delete actions include tombstone metadata (`deletion_reason`, `superseded_by`) to help consumers handle merged or cancelled events correctly. Tombstones return HTTP 410 Gone when dereferenced.
+When requested and available, a delete entry’s snapshot includes tombstone metadata (`deletion_reason`, `superseded_by`) to help consumers handle merged or cancelled events correctly. Tombstones return HTTP 410 Gone when dereferenced.
 
 Example tombstone in change feed:
 
@@ -313,18 +313,18 @@ All error handling uses RFC 7807 problem details with environment-aware detail l
 ### Change Feed
 
 ```http
-GET /api/v1/feeds/changes?after=<cursor>&limit=<n>&action=<create|update|delete>
+GET /api/v1/feeds/changes?since=<cursor>&limit=<n>&include_snapshot=true
 ```
 
 **Query Parameters:**
-- `since` (optional): Resume from cursor (base64url-encoded, e.g., `c2VxXzEwNDg1NzY`) **or**
+- `since` (optional): Pass the `next_cursor` returned by the previous page **or**
   an RFC 3339 timestamp, which is applied as a `changed_at >= since` filter. A value
   that parses as a timestamp is used as a filter; anything else is decoded as a cursor.
   See [API Contract v1 §5.6](./api-contract-v1.md#56-query-parameters).
 - `after` (optional): Legacy alias for `since` cursor parameter (deprecated, use `since`)
 - `limit` (optional): Max changes to return (default: 50, max: 200)
 - `action` (optional): Filter by action type (`create`, `update`, `delete`)
-- `include_snapshot` (optional): Include full event snapshot (default: false). Snapshots are only attached to create/update rows that were recorded while the event was publicly visible and whose event is still public (rows with no recorded lifecycle fall back to the current event state); delete rows carry a tombstone payload only for previously-public events.
+- `include_snapshot` (optional): Set to `true` to include an event projection or tombstone where available (default: `false`). Snapshots are only attached to create/update rows that were recorded while the event was publicly visible and whose event is still public (rows with no recorded lifecycle fall back to the current event state); delete rows carry a tombstone payload only for previously-public events.
 
 **Public visibility:** The change feed is an unconditional public feed. `draft` and
 `pending_review` changes are omitted entirely. A delete row is exposed only if the

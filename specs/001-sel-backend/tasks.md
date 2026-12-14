@@ -232,7 +232,7 @@ description: "Task list for SEL backend implementation"
 
 **Goal**: Cursor-based change feed for create/update/delete events
 
-**Independent Test**: GET /api/v1/feeds/changes returns ordered changes with cursor and tombstones for deletes
+**Independent Test**: GET /api/v1/feeds/changes?include_snapshot=true returns ordered changes with pagination and tombstone snapshots for eligible deletes
 
 ### Tests for User Story 6 (TDD - write first)
 

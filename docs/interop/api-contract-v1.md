@@ -547,7 +547,7 @@ curl "https://toronto.togather.foundation/api/v1/feeds/changes?limit=100&include
 **Continue from the last cursor:**
 
 ```bash
-curl "https://toronto.togather.foundation/api/v1/feeds/changes?since=c2VxXzEwNDg1NzY&limit=100"
+curl "https://toronto.togather.foundation/api/v1/feeds/changes?since=c2VxXzEwNDg1NzY&limit=100&include_snapshot=true"
 ```
 
 ### 5.10 Federation sync
