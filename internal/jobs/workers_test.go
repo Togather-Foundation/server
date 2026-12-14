@@ -1,20 +1,29 @@
 package jobs
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/config"
+	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/domain/organizations"
 	"github.com/Togather-Foundation/server/internal/domain/places"
 	"github.com/Togather-Foundation/server/internal/geoloc"
 	"github.com/Togather-Foundation/server/internal/identity"
 	"github.com/Togather-Foundation/server/internal/kg"
 	"github.com/Togather-Foundation/server/internal/kg/artsdata"
+	"github.com/Togather-Foundation/server/internal/storage/postgres"
+	"github.com/Togather-Foundation/server/tests/testhelpers/clock"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
+	"github.com/rs/zerolog"
 )
 
 func TestDeduplicationArgs_Kind(t *testing.T) {
@@ -98,6 +107,136 @@ func TestBatchIngestionWorker_Kind(t *testing.T) {
 	worker := BatchIngestionWorker{}
 	if worker.Kind() != JobKindBatchIngestion {
 		t.Errorf("Kind() = %q, want %q", worker.Kind(), JobKindBatchIngestion)
+	}
+}
+
+type batchBoundaryResolver struct {
+	calls int
+}
+
+func (r *batchBoundaryResolver) Resolve(context.Context, string) (geoloc.Parts, bool) {
+	r.calls++
+	return geoloc.Parts{Locality: "Toronto", Region: "Ontario", CountryCode: "CA"}, true
+}
+
+// A resolved event hits the dedup path, keeping the rest of the ingest
+// pipeline and River enqueue outside the storage needed by this test.
+type batchBoundaryRepository struct {
+	events.Repository
+}
+
+func (batchBoundaryRepository) FindByDedupHash(context.Context, string, bool) (*events.Event, error) {
+	return &events.Event{ULID: "existing-event", Description: "An upcoming concert", LicenseStatus: "cc0"}, nil
+}
+
+func (batchBoundaryRepository) GetSourceTrustLevel(context.Context, string) (int, error) {
+	return 5, nil
+}
+
+func TestBatchIngestionWorker_WorkBoundaryBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		resolverEnabled bool
+		wantLookups     int
+		wantOutcomes    []string
+	}{
+		{"enabled", true, 1, []string{"resolved", "skipped", "skipped"}},
+		{"disabled", false, 0, []string{"", "", ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inputs := make([]events.EventInput, 0, 3)
+			start := clock.FutureTime(1).Format(time.RFC3339)
+			for _, name := range []string{"First concert", "Second concert", "Third concert"} {
+				inputs = append(inputs, events.EventInput{
+					Name:        name,
+					Description: "An upcoming concert",
+					StartDate:   start,
+					Location: &events.PlaceInput{
+						Name:            "Concert hall",
+						StreetAddress:   "450 Dupont St, Toronto, ON M5R 3P3, Canada",
+						AddressLocality: "ON M5R 3P3",
+						AddressRegion:   "Canada",
+						AddressCountry:  "CA",
+					},
+				})
+			}
+
+			resolver := &batchBoundaryResolver{}
+			ingest := events.NewIngestService(batchBoundaryRepository{}, "example.invalid", "America/Toronto", config.ValidationConfig{}, zerolog.Nop()).
+				WithGeographicBoundaryConfig(config.GeographicBoundaryConfig{
+					Regions: []string{"Ontario"}, Localities: []string{"Toronto"},
+				})
+			if tc.resolverEnabled {
+				ingest.WithLocationResolver(resolver)
+			}
+
+			var logs bytes.Buffer
+			var results []map[string]json.RawMessage
+			worker := BatchIngestionWorker{
+				IngestService:              ingest,
+				Logger:                     slog.New(slog.NewJSONHandler(&logs, nil)),
+				BoundaryFallbackMaxLookups: 1,
+				storeResults: func(ctx context.Context, params postgres.CreateBatchIngestionResultParams) error {
+					if got := geoloc.BudgetFromContext(ctx) != nil; got != tc.resolverEnabled {
+						t.Errorf("result context has budget = %t, want %t", got, tc.resolverEnabled)
+					}
+					return json.Unmarshal(params.Results, &results)
+				},
+			}
+			job := &river.Job[BatchIngestionArgs]{
+				JobRow: &rivertype.JobRow{Attempt: 1},
+				Args:   BatchIngestionArgs{BatchID: "boundary-budget-batch", Events: inputs},
+			}
+			if err := worker.Work(context.Background(), job); err != nil {
+				t.Fatalf("Work() failed: %v", err)
+			}
+			if resolver.calls != tc.wantLookups {
+				t.Errorf("resolver called %d times, want %d", resolver.calls, tc.wantLookups)
+			}
+			if len(results) != len(tc.wantOutcomes) {
+				t.Fatalf("got %d results, want %d", len(results), len(tc.wantOutcomes))
+			}
+			for i, want := range tc.wantOutcomes {
+				outcome, present := results[i]["location_resolution"]
+				if want == "" {
+					if present {
+						t.Errorf("result %d has unexpected location_resolution = %s", i, outcome)
+					}
+				} else if string(outcome) != `"`+want+`"` {
+					t.Errorf("result %d location_resolution = %s, want %q", i, outcome, want)
+				}
+			}
+
+			summaries := 0
+			scanner := bufio.NewScanner(bytes.NewReader(logs.Bytes()))
+			for scanner.Scan() {
+				var entry struct {
+					Message    string          `json:"msg"`
+					Resolved   json.RawMessage `json:"resolved"`
+					Unresolved json.RawMessage `json:"unresolved"`
+					Skipped    json.RawMessage `json:"skipped"`
+				}
+				if err := json.Unmarshal(scanner.Bytes(), &entry); err != nil {
+					t.Fatalf("decode log line: %v", err)
+				}
+				if entry.Message == "batch location resolution summary" {
+					summaries++
+					if string(entry.Resolved) != "1" || string(entry.Unresolved) != "0" || string(entry.Skipped) != "2" {
+						t.Errorf("summary resolved/unresolved/skipped = %q/%q/%q, want 1/0/2", entry.Resolved, entry.Unresolved, entry.Skipped)
+					}
+				}
+			}
+			if err := scanner.Err(); err != nil {
+				t.Fatal(err)
+			}
+			wantSummaries := 0
+			if tc.resolverEnabled {
+				wantSummaries = 1
+			}
+			if summaries != wantSummaries {
+				t.Errorf("got %d location resolution summaries, want %d. Logs:\n%s", summaries, wantSummaries, logs.String())
+			}
+		})
 	}
 }
 

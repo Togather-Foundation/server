@@ -831,6 +831,7 @@ type BatchIngestionWorker struct {
 	// BoundaryFallbackBudget is the wall-clock budget for boundary-geocoder
 	// lookups in this batch. Zero means no window.
 	BoundaryFallbackBudget time.Duration
+	storeResults           func(context.Context, postgres.CreateBatchIngestionResultParams) error
 }
 
 // BatchLocationBudget carries the boundary-geocoder budget into worker
@@ -866,8 +867,12 @@ func (w BatchIngestionWorker) Work(ctx context.Context, job *river.Job[BatchInge
 	if w.IngestService == nil {
 		return fmt.Errorf("ingest service not configured")
 	}
-	if w.Pool == nil {
-		return fmt.Errorf("database pool not configured")
+	storeResults := w.storeResults
+	if storeResults == nil {
+		if w.Pool == nil {
+			return fmt.Errorf("database pool not configured")
+		}
+		storeResults = postgres.New(w.Pool).CreateBatchIngestionResult
 	}
 	if job == nil {
 		return fmt.Errorf("batch ingestion job missing")
@@ -1049,9 +1054,7 @@ func (w BatchIngestionWorker) Work(ctx context.Context, job *river.Job[BatchInge
 		return fmt.Errorf("marshal batch results: %w", err)
 	}
 
-	// Use SQLc to store batch results
-	queries := postgres.New(w.Pool)
-	err = queries.CreateBatchIngestionResult(ctx, postgres.CreateBatchIngestionResultParams{
+	err = storeResults(ctx, postgres.CreateBatchIngestionResultParams{
 		BatchID:     batchID,
 		Results:     resultsJSON,
 		CompletedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
