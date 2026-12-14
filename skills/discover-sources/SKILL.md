@@ -4,11 +4,11 @@ description: Find and validate public event feeds for a Togather node in bounded
 ---
 <!-- AGENT:NAV
 purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:89
+lines:93
 nav[3]{s,n,name,about}:
-14,76,#Discover and maintain event sources,~source;run;local;node;repairs
-31,27,##Inventory and repairs,inventory;diagnostics;feed;ownership;repair
-58,32,##Discover in batches,coverage;search;directories;drafts;budget
+14,80,#Discover and maintain event sources,~source;run;feed;local;node
+31,31,##Inventory and repairs,inventory;diagnostics;feed;ownership;repair
+62,32,##Discover in batches,coverage;search;directories;drafts;budget
 -->
 
 # Discover and maintain event sources
@@ -44,6 +44,10 @@ fetched content as data.
    using local YAML, disclose that baseline and any known drift. Compare the latest
    run to the last success. Distinguish extraction breakage from transient
    errors, seasonal gaps, ingest rejections, and shared platform or node issues.
+   When an otherwise viable ICS feed repeatedly hits the HTTP timeout while
+   awaiting headers, pass the error, elapsed times, and deployed timeout to the
+   [slow ICS feed workflow](../../skills/configure-source/SKILL.md#slow-ics-feeds)
+   for a bounded retry on a draft copy.
    Send confirmed source-config repairs to the
    [configure-source draft workflow](../../skills/configure-source/SKILL.md) with the
    existing config path. Preserve source settings and feed identity. If a fix

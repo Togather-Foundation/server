@@ -43,9 +43,9 @@ source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cl
 skills/agentmap-maintain/
 SKILL.md,34,nav;files;agentmap;block;read;agent;lines;markdown
 skills/configure-source/
-SKILL.md,196,url;source;scraper;worker;sitemap;configs;domain;urls
+SKILL.md,213,url;source;scraper;worker;sitemap;configs;domain;urls
 skills/discover-sources/
-SKILL.md,89,node;discovery;maintenance;repair;inventory;ledger;platform;draft
+SKILL.md,93,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 skills/land-reviewed-work/
 SKILL.md,152,review;merge;ticket;landing;return;reviewed;push;target
 skills/release/
