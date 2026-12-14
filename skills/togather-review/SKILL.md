@@ -12,20 +12,20 @@ metadata:
 ---
 <!-- AGENT:NAV
 purpose:~source;server;review;togather;key;batch;queue;api
-lines:288
+lines:302
 nav[12]{s,n,name,about}:
-31,258,#Togather Review Queue Guidebook,~source;server;review;togather;key
-44,186,##Workflow,~source;server;togather;key;review
+31,272,#Togather Review Queue Guidebook,~source;server;review;togather;key
+44,200,##Workflow,~source;server;togather;key;review
 54,7,###Step 1: Survey,~key;server;togather;source;admin
 61,31,###Step 2: Batch approve by source,~source;review;server;batch;approve
 92,12,###Step 3: Batch approve remaining patterns by name,~name;approve;batch;key;recurring
-104,115,###Step 4: Consolidate weekly series,~source;event;events;key;member
-144,75,####Gather the evidence,~member;storytime;2026;cluster;family
-219,11,###Step 5: Verify and report,~key;server;source;togather;report
-230,15,##Hard Constraints,~approve;batch;events;never;reject
-245,16,##Guard allowlist,~guard;binary;file;gateway;path
-261,22,##Reference Files,~source;batch;references;directory;file
-283,6,##Verification,~items;review;decision;names;near
+104,129,###Step 4: Consolidate weekly series,~source;event;events;key;member
+144,89,####Gather the evidence,~member;storytime;2026;cluster;family
+233,11,###Step 5: Verify and report,~key;server;source;togather;report
+244,15,##Hard Constraints,~approve;batch;events;never;reject
+259,16,##Guard allowlist,~guard;binary;file;gateway;path
+275,22,##Reference Files,~source;batch;references;directory;file
+297,6,##Verification,~items;review;decision;names;near
 -->
 
 # Togather Review Queue Guidebook
@@ -146,11 +146,25 @@ data for scripting.
 The detector only proposes clusters that meet these mechanical preconditions: one
 primary venue, the same weekday, a 7-day step between linked members whose local
 start times are within 30 minutes, and similar member names. Clusters are built
-from pairwise links, so a long chain can drift more than 30 minutes end to end —
-the header prints the first member's time, not a shared one. Different branches
-cannot appear at all, and `--transfer-occurrences` keeps one occurrence per distinct slot. The
-only question left is the one a machine cannot answer: **are these events the
-same programme, for the same audience, published once per week?**
+from pairwise links, so a long chain can drift more than 30 minutes end to end.
+The header prints the suggested canonical member's earliest qualifying time.
+
+Each member needs at least one qualifying occurrence at the cluster's primary
+venue. An occurrence with no venue override uses the primary venue. Occurrences
+at other branches are excluded from the printed evidence and cluster occurrence
+counts. `--transfer-occurrences` considers every occurrence on each retired
+member, including those other branches, and keeps one occurrence per distinct
+slot. If a member's schedule may cross branches, check its full `subEvent` list
+before consolidating. Each entry represents one occurrence. If its `location`
+is empty, check the event's top-level `location` for the primary venue.
+
+```bash
+source .env && curl -fsS "$TOGATHER_BASE_URL/api/v1/events/<event-ulid>" \
+  | jq '.subEvent[] | {startDate, location}'
+```
+
+Use the evidence to decide whether the members are the same weekly programme
+for the same audience.
 
 For each cluster, **read every member name, date, and the description evidence**:
 
