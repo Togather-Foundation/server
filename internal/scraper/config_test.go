@@ -2590,6 +2590,7 @@ func TestSourceConfig_DBRoundTrip(t *testing.T) {
 				GraphQLConfig:                 params.GraphQLConfig,
 				RestConfig:                    params.RestConfig,
 				SitemapConfig:                 params.SitemapConfig,
+				EnrichConfig:                  params.EnrichConfig,
 				DefaultLocation:               params.DefaultLocation,
 				ExtractionMethod:              params.ExtractionMethod,
 				InsecureSkipVerify:            params.InsecureSkipVerify,
