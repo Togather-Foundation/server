@@ -1,3 +1,29 @@
+<!-- AGENT:NAV
+purpose:~events;enabled;event;page;tier;url;disabled;selectors
+lines:487
+nav[20]{s,n,name,about}:
+27,461,#GTA Event Source Configs,~events;enabled;event;page;tier
+34,40,##Tiers,~source;extraction;ics;scrape;selectors
+74,27,##Headless Config Fields,~wait;headless;selector;button;card
+101,7,##Top-Level Fields,~review;arts;companion;cross;source
+108,154,##Status Summary,~enabled;events;disabled;page;url
+110,9,###Tier 0,~json;enabled;auto;extracted;html
+119,42,###Tier 1,~enabled;page;disabled;events;tpl
+161,32,###Tier 2,~enabled;disabled;url;events;containers
+193,69,###Tier 3,~org;eventbrite;events;date;start
+262,82,##Selector Syntax,~selectors;attribute;description;event;data>Standard CSS selectors
+264,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
+283,11,###Explicit calendar and clock fields,~date;explicit;fields;pages;dates
+299,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
+320,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
+344,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;roy-thomson-massey-hall.yaml;coc.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;four-oh-one-richmond.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;toronto-reference-library.yaml;crows-theatre.yaml;harbourfront-centre.yaml;rcmusic;imagine-native.yaml;tarragon-theatre.yaml;moca.yaml;lula-lounge.yaml;dance-immersion.yaml;hot-docs.yaml
+384,5,###rom.yaml,~events;whats;rom;url;120
+389,5,###toronto-symphony-orchestra.yaml,~card;event;date;events;189
+460,8,###xtsc.yaml,~event;events;zuluru;data;dates
+468,10,###york-university.yaml,~mec;ics;feed;tier;events
+478,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
+-->
+
 # GTA Event Source Configs
 
 This directory contains YAML configuration files for each scrape source.
@@ -36,10 +62,14 @@ Two operational prerequisites for full coverage:
 
 Platform details: `docs/integration/event-platforms.md` § "BiblioCommons (public libraries)".
 
-**Civic Tech Toronto** uses the `civic_tech_toronto` extraction method with the
-organizer's meetup index as the feed URL. See the
-[source workflow](../../docs/integration/scraper.md#civic-tech-toronto) for
-validation and sync.
+**Civic Tech Toronto** uses the organizer's meetup index as its primary source,
+same-origin event and venue detail selectors, and a Guild ICS calendar as a
+supplemental feed. The exact registration URL joins the two feeds. Its source
+identity remains the organizer event URL and event ID. After deploying the
+enrichment support, run `make migrate-up` and `server scrape sync` to update the
+existing source config in the database; sync preserves its enabled status. See
+the [linked detail and enrichment guide](../../docs/integration/scraper.md#reusable-linked-details-and-supplemental-feeds)
+for the config contract and dry-run workflow.
 
 ## Headless Config Fields (Tier 2 YAML)
 

@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -80,4 +81,78 @@ func TestDetailListingAnchorIsEventContainer(t *testing.T) {
 		require.Len(t, got, 1)
 		require.Equal(t, "https://venue.example/event/torre", got[0].URL)
 	}
+}
+
+type linkedDetailFixture map[string]string
+
+func (fixture linkedDetailFixture) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, ok := fixture[req.URL.String()]
+	if req.URL.Path == "/robots.txt" {
+		body, ok = "User-agent: *\nAllow: /\n", true
+	}
+	if !ok {
+		return nil, fmt.Errorf("unexpected fetch %s", req.URL)
+	}
+	contentType := "text/html"
+	if strings.HasPrefix(body, "BEGIN:VCALENDAR") {
+		contentType = "text/calendar"
+	}
+	return &http.Response{
+		StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {contentType}},
+		Body: io.NopCloser(strings.NewReader(body)), Request: req,
+	}, nil
+}
+
+func TestDetailPagesLoadsLinkedVenueAndPreservesPrimaryIdentity(t *testing.T) {
+	t.Parallel()
+	const (
+		feed         = "https://publisher.example/calendar"
+		eventURL     = "https://publisher.example/meetings/96/"
+		registration = "https://registration.example/book/96?ticket=public#register"
+	)
+	source := SourceConfig{
+		URL: feed, Timezone: "America/Toronto", Tier: 1,
+		Selectors: SelectorConfig{
+			URL: "a",
+			DetailPages: &DetailPagesConfig{
+				MaxPages: 1, EventIDPattern: `/meetings/([0-9]+)/$`,
+				Organizer: &DetailOrganizerConfig{Name: "Public organizer", URL: "https://publisher.example/"},
+				Selectors: SelectorConfig{
+					EventList: "article", Name: "h1", RegistrationURL: ".rsvp",
+					ExplicitDate: &ExplicitDateConfig{Date: DateFieldSelector{Selector: "time::datetime"}},
+				},
+				Venue: &LinkedVenueConfig{
+					Link: ".venue", Name: "h1", Address: ".address", AddressCountry: "CA",
+					AddressPattern: `^(?P<street_address>[^,]+), (?P<address_locality>[^,]+), (?P<address_region>[A-Z]{2}) (?P<postal_code>.*)$`,
+				},
+			},
+		},
+	}
+	transport := linkedDetailFixture{
+		eventURL:                                `<article><h1>December meetup</h1><time datetime="2026-12-18"></time><a class="rsvp" href="` + registration + `">Register</a><a class="venue" href="/places/main">Public hall</a></article>`,
+		"https://publisher.example/places/main": `<article><h1>Public Hall</h1><p class="address">55 Example St, Toronto, ON A1A 1A1</p></article>`,
+	}
+	rows, warnings, err := fetchDetailDates(context.Background(), source, []RawEvent{{URL: eventURL, Name: "December meetup"}}, ScrapeOptions{Transport: transport, RateLimitMs: 1}, zerolog.Nop())
+	require.NoError(t, err)
+	require.Empty(t, warnings)
+	require.Len(t, rows, 1)
+	got, err := NormalizeRawEvent(rows[0], source, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Equal(t, feed, got.Source.URL)
+	require.Equal(t, "96", got.Source.EventID)
+	require.Equal(t, eventURL, got.URL)
+	require.NotNil(t, got.Offers)
+	require.Equal(t, registration, got.Offers.URL)
+	require.NotNil(t, got.Organizer)
+	require.Equal(t, "Public organizer", got.Organizer.Name)
+	require.Equal(t, "https://publisher.example/", got.Organizer.URL)
+	require.Nil(t, got.VirtualLocation)
+	require.True(t, got.AllDay)
+	require.NotNil(t, got.Location)
+	require.Equal(t, "Public Hall", got.Location.Name)
+	require.Equal(t, "55 Example St", got.Location.StreetAddress)
+	require.Equal(t, "Toronto", got.Location.AddressLocality)
+	require.Equal(t, "ON", got.Location.AddressRegion)
+	require.Equal(t, "A1A 1A1", got.Location.PostalCode)
+	require.Equal(t, "CA", got.Location.AddressCountry)
 }

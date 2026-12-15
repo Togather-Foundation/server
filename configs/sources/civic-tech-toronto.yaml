@@ -1,7 +1,6 @@
 name: "civic-tech-toronto"
 url: "https://civictech.ca/events/"
-extraction_method: "civic_tech_toronto"
-tier: 0
+tier: 1
 schedule: "daily"
 trust_level: 7
 license: "CC0-1.0"
@@ -13,3 +12,60 @@ enabled: true
 suppress_review_warnings:
   - missing_description
   - missing_image
+
+selectors:
+  event_list: "#meetupsGrid article.card"
+  name: "a[href^='/events/'] strong"
+  url: "a[href^='/events/']"
+  explicit_date:
+    date:
+      selector: "small"
+      pattern: '(?i)^\s*([a-z]+\s+\d{1,2},\s+\d{4})\s*[–-]'
+  detail_pages:
+    max_pages: 3
+    event_id_pattern: "/events/([0-9]+)/$"
+    organizer:
+      name: "Civic Tech Toronto"
+      url: "https://civictech.ca/"
+    selectors:
+      event_list: "article.mobilenegativemargin"
+      name: "header h1"
+      explicit_date:
+        date:
+          selector: "aside > p:has(a[role='button']) + p"
+          pattern: '^Date: (.+)$'
+      registration_url: "aside a[role='button'][href^='https://guild.host/events/']"
+    venue:
+      link: "aside a[href^='/venues/']"
+      name: "article h1"
+      address: ".venue-details > p:first-of-type"
+      address_pattern: '^Address:\s*(?P<street_address>.+),\s*(?P<address_locality>[^,]+),\s*(?P<address_region>[^ ]+)\s+(?P<postal_code>[A-Z][0-9][A-Z]\s?[0-9][A-Z][0-9])(?:,\s*Canada)?$'
+      address_country: "CA"
+
+enrich:
+  url: "https://guild.host/civic-tech-toronto/calendar"
+  extraction_method: "ics"
+  primary_key: "registration_url"
+  secondary_key: "url"
+  fields:
+    - start_date
+    - end_date
+    - attendance_mode
+    - virtual_location
+    - venue_disclosure
+  required_fields:
+    - timed_start
+    - registration_url
+  same_local_date: true
+  event_page:
+    url_path_pattern: '^/events/[^/]+$'
+    venue_gate:
+      selector: "p"
+      text: "Address available to attendees"
+    virtual_gate:
+      selector: "p"
+      text: "Link available to attendees"
+    public_locality:
+      address_locality: "Toronto"
+      address_region: "ON"
+      address_country: "CA"

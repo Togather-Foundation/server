@@ -103,6 +103,12 @@ func SourceConfigFromDomain(src domainScraper.Source, logger zerolog.Logger) (So
 		cfg.REST = &rest
 	}
 
+	if len(src.EnrichConfig) > 0 {
+		if err := json.Unmarshal(src.EnrichConfig, &cfg.Enrich); err != nil {
+			return SourceConfig{}, fmt.Errorf("decode enrichment config for %q: %w", src.Name, err)
+		}
+	}
+
 	if len(src.SitemapConfig) > 0 {
 		var sitemap SitemapConfig
 		if err := json.Unmarshal(src.SitemapConfig, &sitemap); err != nil {

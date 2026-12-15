@@ -987,6 +987,10 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 			}
 		}
 
+		if config.Selectors.RegistrationURL != "" {
+			raw.RegistrationURL = registrationLink(s, config.Selectors.RegistrationURL, pageURL)
+		}
+
 		if config.Selectors.Image != "" {
 			src, exists := s.Find(config.Selectors.Image).First().Attr("src")
 			if exists && src != "" {

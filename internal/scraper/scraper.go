@@ -422,34 +422,38 @@ func (s *Scraper) ScrapeSource(ctx context.Context, sourceName string, opts Scra
 		}
 	}
 
-	// Dedicated extraction: dispatch before sitemap/tier since extraction_method
-	// is orthogonal to tier numbers.
-	switch found.ExtractionMethod {
+	return s.scrapeConfiguredSource(ctx, *found, opts)
+}
+
+func (s *Scraper) scrapeConfiguredSource(ctx context.Context, source SourceConfig, opts ScrapeOptions) (ScrapeResult, error) {
+	if errs := validateEnrichConfig(source); len(errs) > 0 {
+		return ScrapeResult{}, fmt.Errorf("source %q has invalid enrichment: %s", source.Name, strings.Join(errs, "; "))
+	}
+	switch source.ExtractionMethod {
 	case "ics":
-		return s.scrapeICS(ctx, *found, opts)
+		return s.scrapeICS(ctx, source, opts)
 	case ExtractionMethodBiblioCommonsRSS:
-		return s.scrapeBiblioCommonsRSS(ctx, *found, opts)
-	case ExtractionMethodCivicTechToronto:
-		return s.scrapeCivicTechToronto(ctx, *found, opts)
-	}
-
-	// Sitemap-based scraping: dispatch before the tier switch since sitemap
-	// is a URL discovery mechanism that delegates to the configured tier.
-	if found.Sitemap != nil {
-		return s.scrapeSitemap(ctx, *found, opts)
-	}
-
-	switch found.Tier {
-	case 0:
-		return s.scrapeTier0(ctx, *found, opts)
-	case 1:
-		return s.scrapeTier1(ctx, *found, opts)
-	case 2:
-		return s.scrapeTier2(ctx, *found, opts)
-	case 3:
-		return s.scrapeTier3(ctx, *found, opts)
+		return s.scrapeBiblioCommonsRSS(ctx, source, opts)
+	case "", "scraper":
 	default:
-		return ScrapeResult{}, fmt.Errorf("unknown tier %d for source %s", found.Tier, sourceName)
+		return ScrapeResult{}, fmt.Errorf("source %q uses unsupported extraction method %q; run server scrape sync to refresh the saved configuration", source.Name, source.ExtractionMethod)
+	}
+
+	if source.Sitemap != nil {
+		return s.scrapeSitemap(ctx, source, opts)
+	}
+
+	switch source.Tier {
+	case 0:
+		return s.scrapeTier0(ctx, source, opts)
+	case 1:
+		return s.scrapeTier1(ctx, source, opts)
+	case 2:
+		return s.scrapeTier2(ctx, source, opts)
+	case 3:
+		return s.scrapeTier3(ctx, source, opts)
+	default:
+		return ScrapeResult{}, fmt.Errorf("unknown tier %d for source %s", source.Tier, source.Name)
 	}
 }
 
@@ -489,36 +493,9 @@ func (s *Scraper) ScrapeAll(ctx context.Context, opts ScrapeOptions) ([]ScrapeRe
 			Int("total", len(configs)).
 			Msg("scraper: starting source")
 
-		var (
-			res       ScrapeResult
-			scrapeErr error
-		)
-		// Dedicated extraction: dispatch before sitemap/tier since extraction_method
-		// is orthogonal to tier numbers.
-		if cfg.ExtractionMethod == "ics" {
-			res, scrapeErr = s.scrapeICS(ctx, cfg, opts)
-		} else if cfg.ExtractionMethod == ExtractionMethodBiblioCommonsRSS {
-			res, scrapeErr = s.scrapeBiblioCommonsRSS(ctx, cfg, opts)
-		} else if cfg.ExtractionMethod == ExtractionMethodCivicTechToronto {
-			res, scrapeErr = s.scrapeCivicTechToronto(ctx, cfg, opts)
-		} else if cfg.Sitemap != nil {
-			// Sitemap-based scraping.
-			res, scrapeErr = s.scrapeSitemap(ctx, cfg, opts)
-		} else {
-			switch cfg.Tier {
-			case 0:
-				res, scrapeErr = s.scrapeTier0(ctx, cfg, opts)
-			case 1:
-				res, scrapeErr = s.scrapeTier1(ctx, cfg, opts)
-			case 2:
-				res, scrapeErr = s.scrapeTier2(ctx, cfg, opts)
-			case 3:
-				res, scrapeErr = s.scrapeTier3(ctx, cfg, opts)
-			default:
-				scrapeErr = fmt.Errorf("unknown tier %d for source %s", cfg.Tier, cfg.Name)
-			}
-		}
+		res, scrapeErr := s.scrapeConfiguredSource(ctx, cfg, opts)
 		if scrapeErr != nil {
+			res.SourceName, res.SourceURL, res.Tier, res.DryRun = cfg.Name, cfg.URL, cfg.Tier, opts.DryRun
 			res.Error = scrapeErr
 		}
 		results = append(results, res)
@@ -670,13 +647,20 @@ func (s *Scraper) scrapeTier1(ctx context.Context, source SourceConfig, opts Scr
 		}
 		warnings = append(warnings, detailWarnings...)
 
-		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, time.Now())
+		found := len(rawEvents)
+		now := time.Now()
+		rawEvents, enrichWarnings, enrichErr := s.enrichRawEvents(ctx, source, rawEvents, opts, now)
+		warnings = append(warnings, enrichWarnings...)
+		if enrichErr != nil {
+			return found, nil, warnings, enrichErr
+		}
+		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, now)
 		if skipped > 0 {
 			s.logger.Warn().Str("source", source.Name).Int("skipped", skipped).
 				Msg("scraper: tier 1 events skipped during normalisation")
 		}
 
-		return len(rawEvents), validEvents, warnings, nil
+		return found, validEvents, warnings, nil
 	}, source), nil
 }
 

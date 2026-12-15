@@ -6048,8 +6048,9 @@ components:
           description: >-
             Extraction pipeline for this source. Empty or "scraper" for
             default tier-based dispatch, "ics" for ICS feed extraction,
-            "bibliocommons_rss" for BiblioCommons library events RSS feeds, or
-            "civic_tech_toronto" for the Civic Tech Toronto organizer and Guild sources.
+            or "bibliocommons_rss" for BiblioCommons library events RSS feeds.
+            The deprecated "civic_tech_toronto" value may be returned before
+            source configs are synced. Sync source configs to replace it.
           enum: ["", "scraper", "ics", "bibliocommons_rss", "civic_tech_toronto"]
         tls_fingerprint:
           type: string

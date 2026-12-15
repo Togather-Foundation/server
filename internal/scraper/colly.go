@@ -161,15 +161,27 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 			}
 		}
 
+		registrationURL := ""
+		if config.Selectors.RegistrationURL != "" {
+			registrationURL = registrationLink(h.DOM, config.Selectors.RegistrationURL, h.Request.URL.String())
+		}
+
 		// Skip events with no name.
 		if staticName == "" {
 			return
 		}
 
+		static := RawEvent{
+			OccurrenceID: staticOccurrenceID, Name: staticName, Location: staticLocation,
+			Description: staticDescription, URL: staticURL, Image: staticImage,
+			RegistrationURL: registrationURL,
+		}
+
 		// Date extraction: prefer date_selectors (smart assembler) over
 		// start_date/end_date (single-selector legacy path).
 		if config.Selectors.ExplicitDate != nil {
-			raw := RawEvent{Name: staticName, OccurrenceID: staticOccurrenceID, Location: staticLocation, Description: staticDescription, URL: staticURL, Image: staticImage, ExplicitDate: extractExplicitDate(h.DOM, config.Selectors.ExplicitDate)}
+			raw := static
+			raw.ExplicitDate = extractExplicitDate(h.DOM, config.Selectors.ExplicitDate)
 			mu.Lock()
 			results = append(results, raw)
 			mu.Unlock()
@@ -208,43 +220,22 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 			if len(dateRows) > 1 {
 				// Multi-row case: emit one RawEvent per row.
 				for _, row := range dateRows {
-					raw := RawEvent{
-						OccurrenceID: staticOccurrenceID,
-						Name:         staticName,
-						Location:     staticLocation,
-						Description:  staticDescription,
-						URL:          staticURL,
-						Image:        staticImage,
-						DateParts:    row, // Each row's parts
-					}
+					raw := static
+					raw.DateParts = row
 					mu.Lock()
 					results = append(results, raw)
 					mu.Unlock()
 				}
 			} else if len(dateRows) == 1 {
 				// Single-row case: emit one RawEvent.
-				raw := RawEvent{
-					OccurrenceID: staticOccurrenceID,
-					Name:         staticName,
-					Location:     staticLocation,
-					Description:  staticDescription,
-					URL:          staticURL,
-					Image:        staticImage,
-					DateParts:    dateRows[0],
-				}
+				raw := static
+				raw.DateParts = dateRows[0]
 				mu.Lock()
 				results = append(results, raw)
 				mu.Unlock()
 			} else {
 				// No rows matched; try fallback single-text-per-selector approach (backward compat).
-				raw := RawEvent{
-					OccurrenceID: staticOccurrenceID,
-					Name:         staticName,
-					Location:     staticLocation,
-					Description:  staticDescription,
-					URL:          staticURL,
-					Image:        staticImage,
-				}
+				raw := static
 				for _, sel := range config.Selectors.DateSelectors {
 					text := strings.TrimSpace(h.ChildText(sel))
 					raw.DateParts = append(raw.DateParts, text)
@@ -255,14 +246,7 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 			}
 		} else {
 			// Legacy start_date/end_date selectors.
-			raw := RawEvent{
-				OccurrenceID: staticOccurrenceID,
-				Name:         staticName,
-				Location:     staticLocation,
-				Description:  staticDescription,
-				URL:          staticURL,
-				Image:        staticImage,
-			}
+			raw := static
 
 			if config.Selectors.StartDate != "" {
 				raw.StartDate = extractDateFromElement(h, config.Selectors.StartDate)

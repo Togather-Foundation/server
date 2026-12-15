@@ -103,6 +103,8 @@ type SourceConfig struct {
 	// REST holds Tier 3 REST JSON feed options. Ignored for tier 0/1/2.
 	// Exactly one of GraphQL or REST must be set for tier 3.
 	REST *RestConfig `yaml:"rest,omitempty" json:"rest,omitempty"`
+	// Enrich optionally adds fields from one secondary feed to a Tier 1 source.
+	Enrich *EnrichConfig `yaml:"enrich,omitempty" json:"enrich,omitempty"`
 	// Sitemap holds sitemap-based URL discovery options. When set, the scraper
 	// fetches the sitemap XML and scrapes each matching URL individually using
 	// the source's configured tier. Mutually exclusive with urls (but url is
@@ -129,8 +131,7 @@ type SourceConfig struct {
 
 	// ExtractionMethod selects the extraction pipeline for this source.
 	// Values: "" or "scraper" (default tier-based dispatch), "ics" (ICS feed),
-	// "bibliocommons_rss" (BiblioCommons library events RSS feed), or
-	// "civic_tech_toronto" (Civic Tech Toronto archive joined to Guild).
+	// "bibliocommons_rss" (BiblioCommons library events RSS feed).
 	// When "ics", the scraper fetches the URL as an ICS feed and uses the
 	// ical package for parsing and mapping. When "bibliocommons_rss", it pages
 	// through the RSS feed (?page=N, up to max_pages). Tier and selector fields
@@ -156,7 +157,7 @@ type SourceConfig struct {
 	// RequestTimeoutSeconds overrides the default HTTP client timeout for this source.
 	// Value is in seconds (e.g. 120). When 0, uses the global default (30s).
 	// Use for slow sources that need longer timeouts.
-	// Applies to "ics" and "civic_tech_toronto" sources.
+	// Applies to ICS and enrichment feed requests.
 	RequestTimeoutSeconds int `yaml:"request_timeout_seconds,omitempty" json:"request_timeout_seconds,omitempty"`
 
 	// MaxBodyBytes overrides the default max body size for ICS feeds.
@@ -172,8 +173,11 @@ type SourceConfig struct {
 }
 
 type DetailPagesConfig struct {
-	MaxPages  int            `yaml:"max_pages" json:"max_pages"`
-	Selectors SelectorConfig `yaml:"selectors" json:"selectors"`
+	MaxPages       int                    `yaml:"max_pages" json:"max_pages"`
+	Selectors      SelectorConfig         `yaml:"selectors" json:"selectors"`
+	EventIDPattern string                 `yaml:"event_id_pattern,omitempty" json:"event_id_pattern,omitempty"`
+	Venue          *LinkedVenueConfig     `yaml:"venue,omitempty" json:"venue,omitempty"`
+	Organizer      *DetailOrganizerConfig `yaml:"organizer,omitempty" json:"organizer,omitempty"`
 }
 
 // SitemapConfig holds sitemap-based URL discovery options. When set on a
@@ -242,24 +246,25 @@ func (d *DefaultLocationConfig) ToPlaceInput() *events.PlaceInput {
 // (Rod headless) scraping. All fields map to their YAML and JSONB column
 // names via the yaml/json struct tags.
 type SelectorConfig struct {
-	// DetailPages fetches dates from same-origin listing detail URLs.
+	// DetailPages fetches dates and configured facts from same-origin event pages.
 	DetailPages *DetailPagesConfig `yaml:"detail_pages,omitempty" json:"detail_pages,omitempty"`
 	// OccurrenceIDFromStart derives an ID from the event URL and published start.
 	OccurrenceIDFromStart bool            `yaml:"occurrence_id_from_start,omitempty" json:"occurrence_id_from_start,omitempty"`
 	LoadMore              *LoadMoreConfig `yaml:"load_more,omitempty" json:"load_more,omitempty"`
 	// OccurrenceID extracts a publisher's stable occurrence identifier from
 	// each event card. When configured, an empty value rejects that event.
-	OccurrenceID string              `yaml:"occurrence_id,omitempty" json:"occurrence_id,omitempty"`
-	ExplicitDate *ExplicitDateConfig `yaml:"explicit_date,omitempty" json:"explicit_date,omitempty"`
-	EventList    string              `yaml:"event_list" json:"event_list"`
-	Name         string              `yaml:"name" json:"name"`
-	StartDate    string              `yaml:"start_date" json:"start_date"`
-	EndDate      string              `yaml:"end_date" json:"end_date"`
-	Location     string              `yaml:"location" json:"location"`
-	Description  string              `yaml:"description" json:"description"`
-	URL          string              `yaml:"url" json:"url"`
-	Image        string              `yaml:"image" json:"image"`
-	Pagination   string              `yaml:"pagination" json:"pagination"`
+	OccurrenceID    string              `yaml:"occurrence_id,omitempty" json:"occurrence_id,omitempty"`
+	ExplicitDate    *ExplicitDateConfig `yaml:"explicit_date,omitempty" json:"explicit_date,omitempty"`
+	EventList       string              `yaml:"event_list" json:"event_list"`
+	Name            string              `yaml:"name" json:"name"`
+	StartDate       string              `yaml:"start_date" json:"start_date"`
+	EndDate         string              `yaml:"end_date" json:"end_date"`
+	Location        string              `yaml:"location" json:"location"`
+	Description     string              `yaml:"description" json:"description"`
+	URL             string              `yaml:"url" json:"url"`
+	RegistrationURL string              `yaml:"registration_url,omitempty" json:"registration_url,omitempty"`
+	Image           string              `yaml:"image" json:"image"`
+	Pagination      string              `yaml:"pagination" json:"pagination"`
 	// DateSelectors is a list of CSS selectors that each extract a text
 	// fragment containing part of the event date/time information (e.g.
 	// one selector for the date, another for the time). The scraper
@@ -504,9 +509,6 @@ func (c SourceConfig) GetURLs() []string {
 // ExtractionMethodBiblioCommonsRSS selects the BiblioCommons events RSS extractor.
 const ExtractionMethodBiblioCommonsRSS = "bibliocommons_rss"
 
-// ExtractionMethodCivicTechToronto joins the organizer's meetup records with Guild.
-const ExtractionMethodCivicTechToronto = "civic_tech_toronto"
-
 // GetTimezone returns the effective IANA timezone name for this source.
 // Priority: per-source Timezone field → DEFAULT_TIMEZONE env var →
 // "America/Toronto" fallback. Each SEL node runs for one geographic
@@ -573,7 +575,7 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 	var warnings []string
 
 	// Dedicated extractors do not use tier-based selectors or APIs.
-	directExtraction := cfg.ExtractionMethod == "ics" || cfg.ExtractionMethod == ExtractionMethodBiblioCommonsRSS || cfg.ExtractionMethod == ExtractionMethodCivicTechToronto
+	directExtraction := cfg.ExtractionMethod == "ics" || cfg.ExtractionMethod == ExtractionMethodBiblioCommonsRSS
 
 	if strings.TrimSpace(cfg.Name) == "" {
 		errs = append(errs, "name: required")
@@ -631,6 +633,7 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 			errs = append(errs, "detail_pages.selectors.pagination: not supported")
 		}
 		errs = append(errs, validateExplicitDate(d.Selectors.ExplicitDate)...)
+		errs = append(errs, validateLinkedDetails(cfg.Selectors)...)
 	}
 	if cfg.Selectors.OccurrenceIDFromStart && cfg.Selectors.OccurrenceID != "" {
 		errs = append(errs, "selectors.occurrence_id_from_start and selectors.occurrence_id cannot both be set")
@@ -847,19 +850,10 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		if cfg.Tier != 0 {
 			warnings = append(warnings, fmt.Sprintf("extraction_method is \"bibliocommons_rss\": tier %d will be ignored (feed extraction does not use tier-based dispatch)", cfg.Tier))
 		}
-	case ExtractionMethodCivicTechToronto:
-		if cfg.URL != civicTorontoIndex || hasURLs || hasSitemap {
-			errs = append(errs, fmt.Sprintf(`extraction_method "civic_tech_toronto" requires url %s`, civicTorontoIndex))
-		}
-		if cfg.Tier != 0 {
-			errs = append(errs, `extraction_method "civic_tech_toronto" requires tier 0`)
-		}
-		if cfg.Timezone != "" && cfg.Timezone != civicTorontoTimeZone {
-			errs = append(errs, `extraction_method "civic_tech_toronto" requires America/Toronto timezone`)
-		}
 	default:
-		errs = append(errs, fmt.Sprintf("extraction_method: must be \"\" (default), \"scraper\", \"ics\", \"bibliocommons_rss\", or \"civic_tech_toronto\", got %q", cfg.ExtractionMethod))
+		errs = append(errs, fmt.Sprintf("extraction_method: must be \"\" (default), \"scraper\", \"ics\", or \"bibliocommons_rss\", got %q", cfg.ExtractionMethod))
 	}
+	errs = append(errs, validateEnrichConfig(cfg)...)
 
 	if cfg.Domain != "" {
 		switch cfg.Domain {

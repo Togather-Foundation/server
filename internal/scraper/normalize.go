@@ -220,15 +220,22 @@ func occurrencesFromRawMessages(raws []json.RawMessage) []events.OccurrenceInput
 
 // RawEvent holds extracted fields, including plain text from HTML selectors.
 type RawEvent struct {
-	OccurrenceID string
-	ExplicitDate *ExplicitDateValues
-	Name         string
-	StartDate    string
-	EndDate      string
-	Location     string
-	Description  string
-	URL          string
-	Image        string
+	SourceEventID   string
+	RegistrationURL string
+	Place           *events.PlaceInput
+	VirtualLocation *events.VirtualLocationInput
+	AttendanceMode  string
+	VenueDisclosure string
+	PublicLocality  *events.PublicLocality
+	OccurrenceID    string
+	ExplicitDate    *ExplicitDateValues
+	Name            string
+	StartDate       string
+	EndDate         string
+	Location        string
+	Description     string
+	URL             string
+	Image           string
 	// DateParts holds text extracted from date_selectors (one entry per
 	// selector). When populated, the smart date assembler combines these
 	// into RFC 3339 start/end dates, replacing StartDate/EndDate.
@@ -239,6 +246,7 @@ type RawEvent struct {
 	// originalName preserves grouping and fallback source identity for
 	// names decoded from a headless JSON response.
 	originalName string
+	enrichment   enrichTiming
 }
 
 func (raw RawEvent) sourceIdentityName() string {
@@ -282,14 +290,6 @@ func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events
 		return events.EventInput{}, err
 	}
 
-	var loc *events.PlaceInput
-	if raw.Location != "" {
-		loc = &events.PlaceInput{Name: raw.Location}
-	}
-	if loc == nil {
-		loc = source.DefaultLocation.ToPlaceInput()
-	}
-
 	return events.EventInput{
 		Type:                          "Event",
 		Name:                          raw.Name,
@@ -300,7 +300,13 @@ func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events
 		Description:                   raw.Description,
 		URL:                           raw.URL,
 		Image:                         raw.Image,
-		Location:                      loc,
+		Location:                      rawPlace(raw, source),
+		VirtualLocation:               raw.VirtualLocation,
+		AttendanceMode:                raw.AttendanceMode,
+		VenueDisclosure:               raw.VenueDisclosure,
+		PublicLocality:                raw.PublicLocality,
+		Offers:                        rawRegistrationOffer(raw),
+		Organizer:                     rawOrganizer(source),
 		License:                       source.License,
 		AttributionText:               source.AttributionText,
 		AttributionURL:                source.AttributionURL,
@@ -323,6 +329,9 @@ func NormalizeRawEvent(raw RawEvent, source SourceConfig, now time.Time) (events
 // rawEventIsAllDay reports whether a raw source event should be marked all-day:
 // either its DateParts or its StartDate carry no time component.
 func rawEventIsAllDay(raw RawEvent) bool {
+	if raw.enrichment.startDate != "" {
+		return sourceValueIsAllDay(raw.enrichment.startDate)
+	}
 	if raw.ExplicitDate != nil {
 		return raw.ExplicitDate.StartTime == "" && (!raw.ExplicitDate.UseDoorsAsStart || raw.ExplicitDate.DoorsTime == "")
 	}
@@ -398,14 +407,6 @@ func consolidateOccurrences(raws []RawEvent, source SourceConfig, now time.Time)
 		return events.EventInput{}, err
 	}
 
-	var loc *events.PlaceInput
-	if first.Location != "" {
-		loc = &events.PlaceInput{Name: first.Location}
-	}
-	if loc == nil {
-		loc = source.DefaultLocation.ToPlaceInput()
-	}
-
 	// Use the first occurrence's start date as the event's primary StartDate.
 	// This is a convention for backward compatibility.
 	startDate := ""
@@ -431,7 +432,13 @@ func consolidateOccurrences(raws []RawEvent, source SourceConfig, now time.Time)
 		Description:                   first.Description,
 		URL:                           first.URL,
 		Image:                         first.Image,
-		Location:                      loc,
+		Location:                      rawPlace(first, source),
+		VirtualLocation:               first.VirtualLocation,
+		AttendanceMode:                first.AttendanceMode,
+		VenueDisclosure:               first.VenueDisclosure,
+		PublicLocality:                first.PublicLocality,
+		Offers:                        rawRegistrationOffer(first),
+		Organizer:                     rawOrganizer(source),
 		Occurrences:                   occurrences,
 		License:                       source.License,
 		AttributionText:               source.AttributionText,
@@ -471,6 +478,9 @@ func eventIDForJSONLD(raw json.RawMessage, urlStr, pageURL string) string {
 // eventIDFromRaw returns a stable dedup key for a Tier 1 scraped event.
 // Prefers the event URL. Falls back to a hash of name+startDate+sourceName.
 func eventIDFromRaw(raw RawEvent, source SourceConfig) string {
+	if raw.SourceEventID != "" {
+		return raw.SourceEventID
+	}
 	if source.Selectors.OccurrenceID != "" || source.Selectors.OccurrenceIDFromStart {
 		return "occurrence:" + raw.OccurrenceID
 	}
@@ -484,6 +494,31 @@ func eventIDFromRaw(raw RawEvent, source SourceConfig) string {
 		sum = sum*31 + int(c)
 	}
 	return fmt.Sprintf("scraped:%s:%d", source.Name, sum)
+}
+
+func rawPlace(raw RawEvent, source SourceConfig) *events.PlaceInput {
+	if raw.Place != nil {
+		return raw.Place
+	}
+	if raw.Location != "" {
+		return &events.PlaceInput{Name: raw.Location}
+	}
+	return source.DefaultLocation.ToPlaceInput()
+}
+
+func rawRegistrationOffer(raw RawEvent) *events.OfferInput {
+	if raw.RegistrationURL == "" {
+		return nil
+	}
+	return &events.OfferInput{URL: raw.RegistrationURL}
+}
+
+func rawOrganizer(source SourceConfig) *events.OrganizationInput {
+	details := source.Selectors.DetailPages
+	if details == nil || details.Organizer == nil {
+		return nil
+	}
+	return &events.OrganizationInput{Name: details.Organizer.Name, URL: details.Organizer.URL}
 }
 
 // parseDate attempts to extract a date/datetime string from a json.RawMessage.

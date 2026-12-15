@@ -84,6 +84,26 @@ Flag any URLs where a config already exists. If more than one such URL exists, a
 the user once: "The following configs already exist: X, Y, Z. Overwrite all, skip all,
 or decide per-URL?" Apply the answer to all subagents as their `conflict_policy`.
 
+When two publisher feeds describe the same events, check whether the primary
+listing has stable event records and identity while a supported secondary feed
+supplies missing fields. Keep both in one primary source config with an `enrich`
+block; do not create a second source config merely to obtain supplemental fields.
+Choose stable, unique keys on both feeds and verify they match exactly (including
+case, query strings and trailing slashes). Configure only fields whose values
+the secondary feed authoritatively supplies. Set `required_fields` for data
+needed to pass validation, and use `same_local_date: true` when both feeds must
+refer to the same local event date. Dry-run and inspect match, ambiguous match,
+fallback and invalid-record warnings, and confirm source URL/event ID still come
+from the primary listing. See the [supplemental feed guide](../../docs/integration/scraper.md#enriching-a-primary-source-from-a-supplemental-feed)
+for supported YAML fields and limits.
+
+If primary event pages expose details absent from listing cards, use
+`selectors.detail_pages` when its same-origin selectors can express the page.
+Extract the stable source event ID from its primary event URL and verify that
+detail-page failures do not silently leave a listing-only event in the dry run.
+For a linked physical venue, verify its address fields and boundary against the
+venue page before recommending the config.
+
 For feeds that explicitly withhold a physical venue until registration, verify
 the public city and registration link during dry-run review. The
 [withheld-venue ingest guidance](../../docs/integration/building-scrapers.md#venues-available-after-registration)

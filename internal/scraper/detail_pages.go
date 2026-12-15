@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/rs/zerolog"
 )
 
@@ -31,12 +33,28 @@ func sameOrigin(a, b *url.URL) bool {
 	return a != nil && b != nil && (a.Scheme == "http" || a.Scheme == "https") && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host) && b.User == nil
 }
 
-// fetchDetailDates is fail-closed: no listing clock is retained after a failed
-// or capped detail fetch. It never changes the public URL or feed identity.
+// fetchDetailDates loads dates and configured facts from organizer detail pages.
+// A failed or capped detail fetch drops the listing. The public event URL and
+// feed URL always remain the listing values.
 func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, opts ScrapeOptions, logger zerolog.Logger) ([]RawEvent, []string, error) {
 	cfg := source.Selectors.DetailPages
 	if cfg == nil {
 		return raw, nil, nil
+	}
+	var idPattern, addressPattern *regexp.Regexp
+	if cfg.EventIDPattern != "" {
+		var err error
+		idPattern, err = regexp.Compile(cfg.EventIDPattern)
+		if err != nil || idPattern.NumSubexp() != 1 {
+			return nil, nil, fmt.Errorf("detail_pages.event_id_pattern must have one capture")
+		}
+	}
+	if cfg.Venue != nil {
+		var err error
+		addressPattern, err = regexp.Compile(cfg.Venue.AddressPattern)
+		if err != nil || addressPattern.SubexpIndex("street_address") < 0 {
+			return nil, nil, fmt.Errorf("detail_pages.venue.address_pattern must have a street_address capture")
+		}
 	}
 	base := resolveTransport(source.TLSFingerprint, opts.Transport, logger)
 	if base == nil {
@@ -52,6 +70,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 	var result []RawEvent
 	var failures, attempted int
 	cache := make(map[string]*RawEvent)
+	venueCache := make(map[string]*events.PlaceInput)
 	delay := time.Second
 	if opts.RateLimitMs > 0 {
 		delay = time.Duration(opts.RateLimitMs) * time.Millisecond
@@ -81,13 +100,19 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			cache[listing.URL] = nil
 			continue
 		}
+		var sourceEventID string
+		if idPattern != nil {
+			match := idPattern.FindStringSubmatch(listing.URL)
+			if len(match) != 2 || strings.TrimSpace(match[1]) == "" {
+				failures++
+				cache[listing.URL] = nil
+				continue
+			}
+			sourceEventID = match[1]
+		}
 		if attempted > 0 {
-			timer := time.NewTimer(delay)
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return nil, nil, ctx.Err()
-			case <-timer.C:
+			if err := waitForDetailRequest(ctx, delay); err != nil {
+				return nil, nil, err
 			}
 		}
 		attempted++
@@ -105,6 +130,11 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 		clone.Selectors = cfg.Selectors
 		clone.MaxPages = 1
 		clone.Selectors.DetailPages = nil
+		if cfg.Venue != nil {
+			// The detail's link is used only for fetching the venue. The
+			// listing URL remains the public event URL and identity input.
+			clone.Selectors.URL = cfg.Venue.Link
+		}
 		details, _, err := extractor.ScrapeWithSelectors(requestCtx, clone)
 		cancel()
 		if ctx.Err() != nil {
@@ -123,6 +153,32 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			cache[listing.URL] = nil
 			continue
 		}
+		detail.SourceEventID = sourceEventID
+		if cfg.Venue != nil && detail.URL != "" {
+			place, exists := venueCache[detail.URL]
+			if !exists {
+				if err := waitForDetailRequest(ctx, delay); err != nil {
+					return nil, nil, err
+				}
+				venueCtx, cancelVenue := context.WithTimeout(ctx, timeout)
+				doc, venueErr := fetchLinkedDetailPage(venueCtx, &http.Client{Transport: base, Timeout: timeout}, origin, detail.URL, logger)
+				cancelVenue()
+				if ctx.Err() != nil {
+					return nil, nil, ctx.Err()
+				}
+				if venueErr == nil {
+					place, venueErr = extractLinkedVenue(doc, *cfg.Venue, addressPattern)
+				}
+				if venueErr != nil {
+					logger.Warn().Err(venueErr).Str("url", listing.URL).Msg("scraper: could not extract linked venue")
+					failures++
+					cache[listing.URL] = nil
+					continue
+				}
+				venueCache[detail.URL] = place
+			}
+			detail.Place = place
+		}
 		cache[listing.URL] = &detail
 		result = append(result, mergeDetailDate(listing, detail))
 	}
@@ -131,10 +187,30 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 	}
 	return result, nil, nil
 }
+
+func waitForDetailRequest(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
 func mergeDetailDate(listing, detail RawEvent) RawEvent {
 	listing.StartDate = detail.StartDate
 	listing.EndDate = detail.EndDate
 	listing.DateParts = detail.DateParts
 	listing.ExplicitDate = detail.ExplicitDate
+	if detail.RegistrationURL != "" {
+		listing.RegistrationURL = detail.RegistrationURL
+	}
+	if detail.SourceEventID != "" {
+		listing.SourceEventID = detail.SourceEventID
+	}
+	if detail.Place != nil {
+		listing.Place = detail.Place
+	}
 	return listing
 }

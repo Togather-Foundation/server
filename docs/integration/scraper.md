@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~source;url;event;events;scrape;sources;server;scraper
-lines:2491
+lines:2577
 nav[94]{s,n,name,about}:
-101,2391,#Integrated Event Scraper,~source;url;event;events;scrape
+101,2477,#Integrated Event Scraper,~source;url;event;events;scrape
 116,19,##Table of Contents,~config;database;workflow;adding;agentic
 135,69,##Config Storage: YAML + Database,~source;yaml;configs;file;scrape
 144,10,###How the scraper resolves configs at runtime,~source;scraper;configs;database;file
@@ -26,7 +26,7 @@ nav[94]{s,n,name,about}:
 579,16,###Tier 1 — Colly CSS Selectors,colly;css;pagination;noscript;selectors
 595,13,###Tier 2 — Headless Browser,~headless;config;selectors;tier;block
 608,54,###Tier 3 — API: GraphQL or REST JSON,~event;field;json;arrays;objects>GraphQL variant;REST JSON variant
-662,994,##Source Configuration,~event;url;source;date;events
+662,1080,##Source Configuration,~event;url;source;date;events
 673,27,###Event licence and attribution,~licence;attribution;toronto;event;credit
 700,111,###Per-Feed Provenance and Source Identity,~source;feed;trust;config;url>Reconciling historical source rows
 811,107,###Event Identity: `(feed URL sourceEventId)`,feed;url;sourceEventId;rename;dedup_hash;pending;review
@@ -41,61 +41,61 @@ nav[94]{s,n,name,about}:
 1165,40,###Quality Warnings,~selector;date;events;matched;container
 1205,38,###Full Config with Tier 2 Headless,~iframe;wait;event;events;selector
 1243,60,###BiblioCommons RSS,~events;page;max;run;feed>Coverage caps and truncation warnings
-1303,32,###Civic Tech Toronto,~civic;source;tech;toronto;guild
-1335,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
-1375,51,###Full Config with Tier 3 REST,~url;field;name;json;template
-1426,8,###Required Fields,~string;name;scrape;url;api
-1434,26,###Optional Fields,~tier;source;event;url;default
-1460,24,###Per-source event exclusions,~pattern;event;private;exclude;url
-1484,75,###Per-source review-warning suppression,~review;event;duplicate;series;api
-1559,37,###Headless Config Fields,~wait;selector;button;iframe;string
-1596,18,###Intercept Config Fields,~field;map;events;json;response
-1614,17,###GraphQL Config Fields,~field;date;graphql;start;url
-1631,25,###REST Config Fields,~field;json;url;string;array
-1656,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
-1673,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
-1682,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
-1717,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
-1727,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
-1740,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
-1750,16,###Validation Rules,~sitemap;url;non;urls;valid
-1766,9,###Database Storage,~config;export;scrape;server;sitemap
-1775,25,##Periodic Scheduling,~sources;periodic;registered;schedule;scraper
-1800,64,##Scraper Global Config,~admin;scraper;api;job;scrape
-1814,9,###Admin API,~admin;api;config;key;scraper
-1823,22,###Admin SSE Push,~admin;job;events;scraper;cookie
-1845,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
-1864,46,##Database Run Tracking,~default;events;int;scrape;completed
-1870,21,###Schema,~default;int;events;text;completed
-1891,19,###Lifecycle,~scrape;completed;events;runs;started
-1910,55,##Environment Variables,~scraper;event;timeout;api;day
-1919,14,###Polling Configuration,~scraper;timeout;chain;poll;source
-1933,32,###Past-Event Filtering,~event;day;2026;dates;enddate
-1965,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
-1971,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
-1993,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
-2046,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
-2070,19,###Makefile Targets,~scrape;staging;sources;reset;add
-2089,28,###Manual Commands,~key;run;server;scrape;source
-2117,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
-2178,31,###Verifying Results,~api;admin;events;curl;domain
-2209,76,##Adding New Sources,~source;events;sources;com;configure
-2211,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
-2241,17,###Manual path,~file;scrape;server;source;config
-2258,15,###Currently Configured Sources,~whats;events;season;com;url
-2273,12,###Currently Configured Sources,~sources;disabled;events;api;com
-2285,28,##Observability,~label;scraper;source;tier;togather
-2287,26,###Prometheus Metrics,~label;scraper;source;tier;togather
-2313,82,##Public URL Submission,~url;status;urls;admin;api
-2320,9,###Endpoint,~per;urls;api;authentication;days
-2329,14,###Request,~https;another;api;application;calendar
-2343,28,###Response,~url;status;accepted;days;duplicate
-2371,24,###Admin Endpoints,~admin;status;patch;submissions;api
-2395,90,##Agentic Scraping Workflow,~source;scraper;sources;yaml;configs
-2401,11,###Tool comparison,~url;agent;configure;git;skill
-2412,14,###How they relate,~worker;scraper;com;configs;https
-2426,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
-2485,7,##Security Design,~api;checks;mib;redirect;responses
+1303,118,###Reusable linked details and supplemental feeds,~url;event;primary;venue;source>Civic Tech Toronto config migration;Linked event and venue details;Enriching a primary source from a supplemental feed
+1421,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
+1461,51,###Full Config with Tier 3 REST,~url;field;name;json;template
+1512,8,###Required Fields,~string;name;scrape;url;api
+1520,26,###Optional Fields,~tier;source;event;url;default
+1546,24,###Per-source event exclusions,~pattern;event;private;exclude;url
+1570,75,###Per-source review-warning suppression,~review;event;duplicate;series;api
+1645,37,###Headless Config Fields,~wait;selector;button;iframe;string
+1682,18,###Intercept Config Fields,~field;map;events;json;response
+1700,17,###GraphQL Config Fields,~field;date;graphql;start;url
+1717,25,###REST Config Fields,~field;json;url;string;array
+1742,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
+1759,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
+1768,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
+1803,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
+1813,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
+1826,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
+1836,16,###Validation Rules,~sitemap;url;non;urls;valid
+1852,9,###Database Storage,~config;export;scrape;server;sitemap
+1861,25,##Periodic Scheduling,~sources;periodic;registered;schedule;scraper
+1886,64,##Scraper Global Config,~admin;scraper;api;job;scrape
+1900,9,###Admin API,~admin;api;config;key;scraper
+1909,22,###Admin SSE Push,~admin;job;events;scraper;cookie
+1931,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
+1950,46,##Database Run Tracking,~default;events;int;scrape;completed
+1956,21,###Schema,~default;int;events;text;completed
+1977,19,###Lifecycle,~scrape;completed;events;runs;started
+1996,55,##Environment Variables,~scraper;event;timeout;api;day
+2005,14,###Polling Configuration,~scraper;timeout;chain;poll;source
+2019,32,###Past-Event Filtering,~event;day;2026;dates;enddate
+2051,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
+2057,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
+2079,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
+2132,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
+2156,19,###Makefile Targets,~scrape;staging;sources;reset;add
+2175,28,###Manual Commands,~key;run;server;scrape;source
+2203,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
+2264,31,###Verifying Results,~api;admin;events;curl;domain
+2295,76,##Adding New Sources,~source;events;sources;com;configure
+2297,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
+2327,17,###Manual path,~file;scrape;server;source;config
+2344,15,###Currently Configured Sources,~whats;events;season;com;url
+2359,12,###Currently Configured Sources,~sources;disabled;events;api;com
+2371,28,##Observability,~label;scraper;source;tier;togather
+2373,26,###Prometheus Metrics,~label;scraper;source;tier;togather
+2399,82,##Public URL Submission,~url;status;urls;admin;api
+2406,9,###Endpoint,~per;urls;api;authentication;days
+2415,14,###Request,~https;another;api;application;calendar
+2429,28,###Response,~url;status;accepted;days;duplicate
+2457,24,###Admin Endpoints,~admin;status;patch;submissions;api
+2481,90,##Agentic Scraping Workflow,~source;scraper;sources;yaml;configs
+2487,11,###Tool comparison,~url;agent;configure;git;skill
+2498,14,###How they relate,~worker;scraper;com;configs;https
+2512,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
+2571,7,##Security Design,~api;checks;mib;redirect;responses
 -->
 
 # Integrated Event Scraper
@@ -1300,37 +1300,123 @@ Both warnings are part of the run's quality warnings and are persisted in
 [Database Run Tracking](#database-run-tracking)), so a completed run record shows the
 caps that were hit.
 
-### Civic Tech Toronto
+### Reusable linked details and supplemental feeds
 
-The existing `civic_tech_toronto` adapter is a temporary exception to the
-config-only rule. A reusable replacement would
-let YAML declare the input feeds, their field mappings, the join key and the
-output field precedence. For Civic Tech Toronto, the join key is the exact
-Guild RSVP URL, the organizer record supplies the public venue, and Guild
-supplies the start and end times. Preserve the source event ID so the migration
-updates existing meetups in place.
+#### Linked event and venue details
 
-The `civic_tech_toronto` adapter uses
-[Civic Tech Toronto's upcoming meetup listings](https://civictech.ca/events/)
-and matches each meetup to the organizer's Guild calendar by its direct Guild
-event URL. The organizer's [index shows up to three upcoming meetups](https://github.com/CivicTechTO/civictech.ca/blob/main/_pages/list-meetups.md).
-The daily scrape picks up later meetups as they enter the index. The organizer
-supplies the public venue and Guild supplies the
-attendance time and registration URL. The adapter stores public factual metadata
-and source links, omitting publisher descriptions and images covered by the
-archive's [CC BY-NC-SA licence](https://github.com/CivicTechTO/archives/blob/main/LICENSE).
+For a Tier 1 or Tier 2 listing where event URLs expose details missing from the
+listing cards, configure `selectors.detail_pages`. The scraper follows the
+primary event URL on the same origin, extracts the detail fields with the
+configured selectors, and merges the dates and other configured values into the
+listing record. `selectors.detail_pages.max_pages` caps fetched detail pages;
+`selectors.url` must extract the primary event URL. A detail fetch that fails,
+does not yield a date, or exceeds the cap drops that listing and adds a
+`detail_pages_incomplete` warning. The detail URL remains the public event URL,
+and the listing remains the canonical feed URL. This setting supports Tier 1
+and Tier 2 sources without sitemap discovery.
 
-Apply migrations before syncing this configuration. To check current upcoming
-coverage without writing events, run the adapter using the current build.
+```yaml
+selectors:
+  url: "a.event-link"
+  detail_pages:
+    max_pages: 100
+    event_id_pattern: "/events/([0-9]+)/$" # one capture becomes source.eventId
+    organizer:
+      name: "Example Organizer"
+      url: "https://example.org/"
+    selectors:
+      event_list: "article.event"
+      name: "h1"
+      start_date: "time"
+      registration_url: "a.register"
+```
+
+Use `event_id_pattern` with exactly one capture to derive a stable source event
+ID from the primary event URL. Do not combine it with the occurrence ID
+selectors. `organizer.name` sets the listing-wide organizer (and `organizer.url`
+is optional). For venues linked from the event page, `venue.link` selects the
+venue link; `venue.name` and `venue.address` select fields on that venue page.
+`venue.address_pattern` must use named captures, including `street_address`,
+and may capture `address_locality`, `address_region`, `postal_code`, and
+`address_country`. `venue.address_country` supplies a static fallback. Event
+and venue detail requests stay on the listing origin, including redirects.
+See the [Civic Tech Toronto source config](../../configs/sources/civic-tech-toronto.yaml)
+for a complete linked venue example.
+
+#### Enriching a primary source from a supplemental feed
+
+Use the top-level `enrich` block when a primary listing has the canonical event
+records and identity but a secondary feed supplies selected fields such as
+times. The primary source remains responsible for event name, public event URL,
+source identity, and the other fields unless explicitly selected for enrichment.
+The supplemental feed URL and extraction method live in the same YAML config;
+they do not create a second source identity. Currently `enrich` supports Tier 1
+selector sources without sitemap discovery and an ICS secondary feed.
+
+```yaml
+enrich:
+  url: "https://example.org/calendar.ics"
+  extraction_method: ics
+  primary_key: registration_url
+  secondary_key: url
+  fields: [start_date, end_date]
+  required_fields: [timed_start, registration_url]
+  same_local_date: true
+```
+
+In the current implementation, `primary_key` is `url` or `registration_url`,
+and `secondary_key` is `url`. The join is exact: case, query parameters, and
+trailing slashes must match. Missing or multiple secondary matches produce
+quality warnings and fall back to the primary record when it still satisfies
+`required_fields` and normal ingest validation. If distinct primary records share
+a matched key, the first valid event claims it. Cancelled events are skipped.
+`start_date` and `end_date` take nonempty values
+from the ICS event; `attendance_mode`, `virtual_location`, and
+`venue_disclosure` are read from the matched event page and require
+`event_page`.
+
+Supported `required_fields` are `timed_start`, `end_date`, and
+`registration_url`. They check the final candidate after enrichment or fallback:
+`timed_start` requires a timed start, while the other fields require an end date
+or a valid absolute HTTP(S) registration URL. `same_local_date: true` rejects a
+secondary start whose local calendar date (in the source timezone) differs from
+the primary record. In dry-run output, check the `enrich_missing_primary_key`,
+`enrich_no_match`, `enrich_ambiguous_match`, `enrich_duplicate_primary_key`,
+`enrich_cancelled_match`, `enrich_invalid_match`, and `enrich_invalid_record`
+warnings alongside the resulting fields. A secondary feed fetch or parse error
+fails the scrape.
+
+An optional `event_page` block reads a matched public event page on the
+secondary feed's origin. The page must match `url_path_pattern` and publish a
+JSON-LD Event whose URL exactly matches the joined calendar URL. Its
+`eventAttendanceMode` and `location` supply the structured attendance data;
+`venue_gate` and `virtual_gate` can match explicit page text, and
+a matching venue gate supplies `public_locality` when `venue_disclosure` is
+selected and the primary has no public place. Configure gate selectors for
+explicit notices that details are withheld until registration. Keep the RSVP
+link separate from the online attendance URL.
+
+#### Civic Tech Toronto config migration
+
+For Civic Tech Toronto, the primary source is the organizer's upcoming meetup
+index and the secondary source is its Guild ICS calendar. The exact Guild RSVP
+URL joins the organizer's `registration_url` to the calendar `url`; the
+organizer pages supply the venue. The calendar supplies start and end times, and
+the matched Guild page supplies attendance details. The index lists up to three events,
+so daily runs discover later entries as they appear. Its narrative descriptions
+and images are excluded under the archive's
+[CC BY-NC-SA licence](https://github.com/CivicTechTO/archives/blob/main/LICENSE).
+
+Migration 000069 adds storage for the enrichment block. The standard deploy
+runs migrations and syncs the bundled YAML. For a manual upgrade, apply the
+migration before running the new scraper, then run `server scrape sync` with the
+bundled YAML. Sync preserves the existing row and its enabled status. Test the
+config directly before sync, then verify the DB-backed source:
 
 ```bash
 server scrape source --source-file configs/sources/civic-tech-toronto.yaml --dry-run --verbose
+server scrape source civic-tech-toronto --dry-run --verbose
 ```
-
-After validating the output, sync the config with `server scrape sync` and check
-the database-backed source with `server scrape source civic-tech-toronto --dry-run`.
-If the source was previously synced while disabled, enable it in the scraper
-admin UI. Sync preserves the existing database row's enabled status.
 
 ### Full Config with Tier 3 GraphQL
 

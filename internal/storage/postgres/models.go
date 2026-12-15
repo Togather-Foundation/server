@@ -578,6 +578,7 @@ type ScraperSource struct {
 	HorizonDays                   pgtype.Int4        `json:"horizon_days"`
 	AttributionText               string             `json:"attribution_text"`
 	AttributionUrl                string             `json:"attribution_url"`
+	EnrichConfig                  []byte             `json:"enrich_config"`
 }
 
 type ScraperSubmission struct {

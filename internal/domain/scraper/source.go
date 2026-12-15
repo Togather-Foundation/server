@@ -62,6 +62,7 @@ type Source struct {
 	RestConfig []byte // JSONB-encoded RestConfig; nil for non-Tier-3 REST sources
 	// Sitemap fields (URL discovery)
 	SitemapConfig []byte // JSONB-encoded SitemapConfig; nil for non-sitemap sources
+	EnrichConfig  []byte // JSONB-encoded enrichment settings, when configured
 	// DefaultLocation fallback venue for single-venue sources
 	DefaultLocation []byte // JSONB-encoded DefaultLocationConfig; nil when not set
 	// ExtractionMethod selects tier-based scraping or a dedicated feed adapter.
@@ -118,6 +119,7 @@ type UpsertParams struct {
 	RestConfig []byte // JSONB-encoded RestConfig; nil for non-Tier-3 REST sources
 	// Sitemap fields (URL discovery)
 	SitemapConfig []byte // JSONB-encoded SitemapConfig; nil for non-sitemap sources
+	EnrichConfig  []byte // JSONB-encoded enrichment settings, when configured
 	// DefaultLocation fallback venue for single-venue sources
 	DefaultLocation []byte // JSONB-encoded DefaultLocationConfig; nil when not set
 	// ExtractionMethod selects tier-based scraping or a dedicated feed adapter.

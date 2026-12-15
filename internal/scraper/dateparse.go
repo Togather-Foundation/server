@@ -591,6 +591,17 @@ func combineAndNormalizeDateParts(dateParts []string, timezone string, now time.
 //
 // Returns the RFC 3339 startDate and endDate (endDate may be empty).
 func normalizeStartDate(raw RawEvent, timezone string, now time.Time) (startDate, endDate string, yearWasInferred bool) {
+	startDate, endDate, yearWasInferred = normalizePrimaryDates(raw, timezone, now)
+	if raw.enrichment.startDate != "" {
+		startDate = raw.enrichment.startDate
+	}
+	if raw.enrichment.endDate != "" {
+		endDate = raw.enrichment.endDate
+	}
+	return startDate, endDate, yearWasInferred
+}
+
+func normalizePrimaryDates(raw RawEvent, timezone string, now time.Time) (startDate, endDate string, yearWasInferred bool) {
 	if raw.ExplicitDate != nil {
 		return normalizeExplicitDate(raw.ExplicitDate, timezone, now)
 	}

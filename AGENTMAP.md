@@ -1,8 +1,10 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:43
-files[27]{path,lines,about}:
+lines:45
+files[28]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
+configs/sources/
+README.md,487,events;enabled;event;page;tier;url;disabled;selectors
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
@@ -32,7 +34,7 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2491,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2577,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/

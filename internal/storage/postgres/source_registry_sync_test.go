@@ -68,6 +68,40 @@ func TestScraperSourceSync_RenameBeforeAttribution(t *testing.T) {
 	require.Equal(t, 2, n)
 }
 
+func TestScraperSourceSync_EnrichmentConfigRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewScraperSourceRepository(pool)
+	params := scraper.UpsertParams{
+		Name: "enriched-source", URL: "https://enrichment.example.org/events",
+		Schedule: "manual", TrustLevel: 5, License: "CC0-1.0", Enabled: true, MaxPages: 5,
+		EnrichConfig: []byte(`{"url":"https://calendar.example.org/events.ics","extraction_method":"ics"}`),
+	}
+	// The previous slot can still run before source sync after the schema upgrade.
+	legacy := params
+	legacy.EnrichConfig = nil
+	legacy.ExtractionMethod = "civic_tech_toronto"
+	legacyRow, err := repo.Upsert(ctx, legacy)
+	require.NoError(t, err)
+
+	params.ExtractionMethod = "scraper"
+	_, err = repo.SyncConfig(ctx, params)
+	require.NoError(t, err)
+	stored, err := repo.GetByName(ctx, params.Name)
+	require.NoError(t, err)
+	require.Equal(t, legacyRow.ID, stored.ID)
+	require.Equal(t, params.ExtractionMethod, stored.ExtractionMethod)
+	require.JSONEq(t, string(params.EnrichConfig), string(stored.EnrichConfig))
+
+	params.EnrichConfig = nil
+	_, err = repo.SyncConfig(ctx, params)
+	require.NoError(t, err)
+	withoutEnrichment, err := repo.GetByName(ctx, params.Name)
+	require.NoError(t, err)
+	require.Equal(t, stored.ID, withoutEnrichment.ID)
+	require.Empty(t, withoutEnrichment.EnrichConfig)
+}
+
 func TestScraperSourceSync_ConfiguredPolicyWinsOverOlderGeneric(t *testing.T) {
 	ctx := context.Background()
 	pool, _ := setupPostgres(t, ctx)

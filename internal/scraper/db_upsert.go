@@ -70,6 +70,15 @@ func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, e
 		}
 	}
 
+	var enrichConfigJSON []byte
+	if cfg.Enrich != nil {
+		var err error
+		enrichConfigJSON, err = json.Marshal(cfg.Enrich)
+		if err != nil {
+			return domainScraper.UpsertParams{}, fmt.Errorf("encode enrichment config: %w", err)
+		}
+	}
+
 	var defaultLocationJSON []byte
 	if cfg.DefaultLocation != nil {
 		var encErr error
@@ -125,6 +134,7 @@ func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, e
 		GraphQLConfig:                 graphqlConfigJSON,
 		RestConfig:                    restConfigJSON,
 		SitemapConfig:                 sitemapConfigJSON,
+		EnrichConfig:                  enrichConfigJSON,
 		DefaultLocation:               defaultLocationJSON,
 		ExtractionMethod:              cfg.ExtractionMethod,
 		InsecureSkipVerify:            cfg.InsecureSkipVerify,
