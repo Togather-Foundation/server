@@ -1,6 +1,10 @@
 package tools
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/Togather-Foundation/server/internal/domain/events"
+)
 
 // Public tool output schemas describe the objects emitted by the existing
 // response builders. Use raw schemas because the SDK's ToolOutputSchema can't
@@ -71,15 +75,27 @@ func eventFields() map[string]outputSchema {
 		"sel:licenseId": textValue, "license": textValue,
 		"sel:attributionText": textValue, "sel:attributionURL": textValue, "sel:sourceUrl": textValue,
 	}, "sel:licenseId")
+	publicLocality := objectSchema(map[string]outputSchema{
+		"@type": stringValue("PostalAddress"), "addressLocality": textValue,
+		"addressRegion": textValue, "addressCountry": textValue,
+	}, "@type", "addressLocality")
+	offer := objectSchema(map[string]outputSchema{
+		"@type": stringValue("Offer"), "url": textValue,
+		"price": numberValue, "priceCurrency": textValue, "availability": textValue,
+	}, "@type")
 	return map[string]outputSchema{
 		"@type": stringValue("Event"),
 		"@id":   textValue, "name": textValue, "url": textValue,
 		"startDate": textValue, "endDate": textValue, "allDay": boolValue,
 		"sel:synthetic": boolValue,
 		"license":       textValue, "sel:licenseStatus": textValue,
-		"sel:attributions": arraySchema(attribution),
-		"location":         {"oneOf": []outputSchema{textValue, objectSchema(placeFields(), "@type", "name"), virtualLocation}},
-		"organizer":        {"oneOf": []outputSchema{textValue, embeddedOrganization}},
+		"sel:attributions":    arraySchema(attribution),
+		"sel:venueDisclosure": stringValue(events.VenueDisclosureRegistrationRequired),
+		"sel:publicLocality":  publicLocality,
+		"offers":              arraySchema(offer),
+		"eventAttendanceMode": textValue,
+		"location":            {"oneOf": []outputSchema{textValue, objectSchema(placeFields(), "@type", "name"), virtualLocation}},
+		"organizer":           {"oneOf": []outputSchema{textValue, embeddedOrganization}},
 	}
 }
 

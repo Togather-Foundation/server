@@ -98,8 +98,8 @@ RETURNING *;
 --                  not already present (mirrors the legacy appendWarnings semantics)
 --
 -- refresh_payload rewrites the review snapshot (payloads + all-day marker) on
--- conflict. Times, provenance (source_id/source_external_id/dedup_hash),
--- status, review metadata and created_at are never touched on conflict.
+-- conflict. reopen_decided resets a prior decision and refreshes its dedup
+-- hash. Times, source identity, and created_at are preserved on conflict.
 INSERT INTO event_review_queue (
   synthetic,
   event_id,
@@ -168,6 +168,13 @@ SET
       ), '[]'::jsonb)
     )
   END,
+  status = CASE WHEN sqlc.arg('reopen_decided')::boolean THEN 'pending' ELSE event_review_queue.status END,
+  reviewed_by = CASE WHEN sqlc.arg('reopen_decided')::boolean THEN NULL ELSE event_review_queue.reviewed_by END,
+  reviewed_at = CASE WHEN sqlc.arg('reopen_decided')::boolean THEN NULL ELSE event_review_queue.reviewed_at END,
+  review_notes = CASE WHEN sqlc.arg('reopen_decided')::boolean THEN NULL ELSE event_review_queue.review_notes END,
+  rejection_reason = CASE WHEN sqlc.arg('reopen_decided')::boolean THEN NULL ELSE event_review_queue.rejection_reason END,
+  dedup_hash = CASE WHEN sqlc.arg('reopen_decided')::boolean AND event_review_queue.status <> 'pending'
+    THEN EXCLUDED.dedup_hash ELSE event_review_queue.dedup_hash END,
   duplicate_of_event_id = COALESCE(EXCLUDED.duplicate_of_event_id, event_review_queue.duplicate_of_event_id),
   updated_at = NOW()
 RETURNING id, status, (xmax = 0) AS inserted;

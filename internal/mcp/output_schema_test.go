@@ -23,7 +23,11 @@ const (
 	schemaTestID         = "01HYX3KQW7ERTV9XNBM2P8QJZF"
 	schemaTestDeletedID  = "01HYX3KQW7ERTV9XNBM2P8QJZG"
 	schemaTestFallbackID = "01HYX3KQW7ERTV9XNBM2P8QJZH"
+	schemaTestGatedID    = "01HYX3KQW7ERTV9XNBM2P8QJZJ"
+	schemaTestStreamID   = "01HYX3KQW7ERTV9XNBM2P8QJZK"
 	schemaTestBase       = "https://test.example"
+	schemaRegistration   = "https://test.example/workshop/register"
+	schemaStream         = "https://test.example/watch/live"
 )
 
 func TestPublicToolOutputSchemas(t *testing.T) {
@@ -79,6 +83,9 @@ func TestPublicToolOutputSchemas(t *testing.T) {
 			require.Equal(t, "", payload["endDate"]) // all-day event with no end
 			require.Contains(t, payload["location"], "geo")
 			require.Contains(t, payload["organizer"], "address")
+			require.NotContains(t, payload, "sel:venueDisclosure")
+			require.NotContains(t, payload, "sel:publicLocality")
+			require.NotContains(t, payload, "offers")
 		}},
 		{"event list with item context", "events", nil, func(t *testing.T, payload map[string]any) {
 			require.NotContains(t, payload, "@context")
@@ -89,6 +96,21 @@ func TestPublicToolOutputSchemas(t *testing.T) {
 		{"event list with document context", "events", map[string]any{"context": "document"}, func(t *testing.T, payload map[string]any) {
 			require.Contains(t, payload, "@context")
 			require.NotContains(t, payload["items"].([]any)[0], "@context")
+		}},
+		{"gated event detail", "events", map[string]any{"id": schemaTestGatedID}, func(t *testing.T, payload map[string]any) {
+			assertGatedEvent(t, payload)
+			require.NotContains(t, payload, "location")
+		}},
+		{"gated event list", "events", map[string]any{"query": "gated", "city": "Toronto", "context": "document"}, func(t *testing.T, payload map[string]any) {
+			items := payload["items"].([]any)
+			require.Len(t, items, 1)
+			item := items[0].(map[string]any)
+			assertGatedEvent(t, item)
+			require.NotContains(t, item, "location")
+		}},
+		{"gated event public stream", "events", map[string]any{"id": schemaTestStreamID}, func(t *testing.T, payload map[string]any) {
+			assertGatedEvent(t, payload)
+			require.Equal(t, map[string]any{"@type": "VirtualLocation", "url": schemaStream}, payload["location"])
 		}},
 		{"event empty", "events", empty, assertEmptyPage},
 		{"event persisted tombstone", "events", deleted, assertTombstone},
@@ -121,6 +143,14 @@ func TestPublicToolOutputSchemas(t *testing.T) {
 			for i, kind := range []string{"event", "place", "organization"} {
 				require.Equal(t, kind, items[i].(map[string]any)["type"])
 			}
+		}},
+		{"search gated event", "search", map[string]any{"query": "gated", "types": []string{"event"}}, func(t *testing.T, payload map[string]any) {
+			items := payload["items"].([]any)
+			require.Len(t, items, 1)
+			item := items[0].(map[string]any)
+			require.Equal(t, "event", item["type"])
+			assertGatedEvent(t, item)
+			require.NotContains(t, item, "location")
 		}},
 		{"search empty", "search", empty, func(t *testing.T, payload map[string]any) {
 			require.Empty(t, payload["items"])
@@ -184,6 +214,16 @@ func assertTombstone(t *testing.T, payload map[string]any) {
 	require.Equal(t, true, payload["sel:tombstone"])
 }
 
+func assertGatedEvent(t *testing.T, payload map[string]any) {
+	t.Helper()
+	require.Equal(t, events.VenueDisclosureRegistrationRequired, payload["sel:venueDisclosure"])
+	require.Equal(t, events.AttendanceModeMixed, payload["eventAttendanceMode"])
+	require.Equal(t, map[string]any{
+		"@type": "PostalAddress", "addressLocality": "Toronto", "addressRegion": "ON", "addressCountry": "CA",
+	}, payload["sel:publicLocality"])
+	require.Equal(t, []any{map[string]any{"@type": "Offer", "url": schemaRegistration}}, payload["offers"])
+}
+
 type schemaEventsRepo struct {
 	events.Repository
 	t *testing.T
@@ -203,6 +243,9 @@ func (r schemaEventsRepo) List(_ context.Context, filters events.Filters, _ even
 	if filters.Query == "empty" {
 		return events.ListResult{}, nil
 	}
+	if filters.Query == "gated" {
+		return events.ListResult{Events: []events.Event{schemaGatedEvent(schemaTestGatedID)}}, nil
+	}
 	return events.ListResult{Events: []events.Event{schemaEvent()}, NextCursor: "more"}, nil
 }
 
@@ -210,12 +253,35 @@ func (schemaEventsRepo) GetPublicByULID(_ context.Context, id string) (*events.E
 	if id == schemaTestDeletedID {
 		return nil, events.ErrNotFound
 	}
+	if id == schemaTestGatedID || id == schemaTestStreamID {
+		event := schemaGatedEvent(id)
+		return &event, nil
+	}
 	event := schemaEvent()
 	if id == schemaTestFallbackID {
 		event.ULID = id
 		event.LifecycleState = "deleted"
 	}
 	return &event, nil
+}
+
+func schemaGatedEvent(id string) events.Event {
+	start := time.Date(2026, 12, 15, 19, 0, 0, 0, time.UTC)
+	event := events.Event{
+		ULID: id, Name: "Gated hybrid workshop", LifecycleState: "published",
+		AttendanceMode: events.AttendanceModeMixed, VenueDisclosure: events.VenueDisclosureRegistrationRequired,
+		PublicLocality: &events.PublicLocality{AddressLocality: "Toronto", AddressRegion: "ON", AddressCountry: "CA"},
+		// A different occurrence at a public venue must not provide the location of this one.
+		PrimaryVenueULID: newString(schemaTestID),
+		Occurrences: []events.Occurrence{
+			{StartTime: start, VenueWithheld: true, TicketURL: schemaRegistration},
+			{StartTime: start.AddDate(0, 0, 7), VenueULID: newString(schemaTestID)},
+		},
+	}
+	if id == schemaTestStreamID {
+		event.Occurrences[0].VirtualURL = newString(schemaStream)
+	}
+	return event
 }
 
 func (schemaEventsRepo) GetPublicTombstoneByEventULID(_ context.Context, id string) (*events.Tombstone, error) {

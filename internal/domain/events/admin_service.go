@@ -3111,9 +3111,37 @@ func (s *AdminService) UpdateOccurrenceOnEvent(ctx context.Context, eventULID st
 		}
 	}
 
+	params.PublishVenue = current.VenueWithheld && proposedVenueID != nil
+	if current.VenueWithheld && !params.PublishVenue {
+		registration := current.TicketURL
+		if params.TicketURLSet {
+			registration = stringOrEmpty(params.TicketURL)
+		}
+		if err := validateRegistrationURL("ticket_url", registration, s.validationConfig.AllowTestDomains); err != nil {
+			return nil, err
+		}
+		virtual := event.VirtualURL
+		if proposedVirtualURL != nil && strings.TrimSpace(*proposedVirtualURL) != "" {
+			virtual = *proposedVirtualURL
+		}
+		if strings.TrimSpace(virtual) == strings.TrimSpace(registration) {
+			return nil, ValidationError{Field: "ticket_url", Message: "must differ from the public virtual URL"}
+		}
+	}
 	occ, err := txRepo.UpdateOccurrence(ctx, event.ID, occurrenceID, params)
 	if err != nil {
 		return nil, fmt.Errorf("update occurrence: %w", err)
+	}
+
+	if params.PublishVenue {
+		hasWithheldSibling := slices.ContainsFunc(event.Occurrences, func(sibling Occurrence) bool {
+			return sibling.ID != occurrenceID && sibling.VenueWithheld
+		})
+		if !hasWithheldSibling {
+			if _, err := txRepo.UpdateEvent(ctx, event.ULID, UpdateEventParams{PublishedVenueID: proposedVenueID}); err != nil {
+				return nil, fmt.Errorf("update event after admin venue publication: %w", err)
+			}
+		}
 	}
 
 	if err := txCommitter.Commit(ctx); err != nil {

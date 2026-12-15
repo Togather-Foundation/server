@@ -231,14 +231,16 @@ func (s *IngestService) createEventCore(
 
 				updates.Attributions = additionalLicenseAttributions(existing, attributions)
 				changed = changed || hasAttributionObligations(updates.Attributions)
-				if existing.PublicLocality != nil && validated.Location != nil && boundaryErr == nil {
-					published, placeULID, err := s.publishWithheldVenues(ctx, existing, validated, updates, sourceID, opts.IdempotencyKey)
+				if existing.PublicLocality != nil && validated.Location != nil {
+					review := withheldVenueReview{original: input, warnings: warnings, outsideBoundary: boundaryErr != nil}
+					published, placeULID, err := s.publishWithheldVenues(ctx, existing, validated, updates, sourceID, opts.IdempotencyKey, review)
 					if err != nil {
 						return nil, err
 					}
 					if published != nil {
 						return &CreateEventCoreResult{IngestResult: &IngestResult{
-							Event: published, PlaceULID: placeULID, IsDuplicate: true, IsMerged: true, Warnings: warnings,
+							Event: published, PlaceULID: placeULID, IsDuplicate: true, IsMerged: true,
+							NeedsReview: published.LifecycleState == "pending_review", Warnings: warnings,
 						}}, nil
 					}
 				}

@@ -1709,6 +1709,11 @@ func (h *AdminHandler) UpdateOccurrence(w http.ResponseWriter, r *http.Request) 
 			problem.Write(w, r, http.StatusUnprocessableEntity, "https://sel.events/problems/occurrence-location-required", "Occurrence must have a venue or virtual URL", err, h.Env)
 			return
 		}
+		var validationErr events.ValidationError
+		if errors.As(err, &validationErr) {
+			problem.Write(w, r, http.StatusUnprocessableEntity, "https://sel.events/problems/validation-error", validationErr.Error(), err, h.Env)
+			return
+		}
 		if h.writeRetryableError(w, r, err) {
 			return
 		}

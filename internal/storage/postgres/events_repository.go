@@ -3794,6 +3794,7 @@ func (r *EventRepository) UpsertReviewRow(ctx context.Context, params events.Rev
 		EventStartTime:    pgtype.Timestamptz{Time: params.EventStartTime, Valid: true},
 		EventAllDay:       params.EventAllDay,
 		RefreshPayload:    params.RefreshPayload,
+		ReopenDecided:     params.ReopenDecided,
 		WarningsMode:      string(warningsMode),
 	}
 	if params.EventEndTime != nil {

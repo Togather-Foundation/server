@@ -215,3 +215,182 @@ func TestRegistrationGatedVenuePublishesOnlyMatchingOccurrence(t *testing.T) {
 	require.Equal(t, "Toronto", list.Events[0].PublicLocality.AddressLocality)
 	require.Nil(t, list.Events[0].Occurrences[0].VenueID)
 }
+
+func TestRegistrationGatedVenueAdminOccurrenceUpdate(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewEventRepository(pool, zerolog.Nop())
+	cfg := config.ValidationConfig{MaxFutureDays: 365}
+	admin := events.NewAdminService(repo, false, "America/Toronto", cfg, "https://sel.togather.foundation", zerolog.Nop())
+	ingest := events.NewIngestService(repo, "sel.togather.foundation", "America/Toronto", cfg, zerolog.Nop())
+	start := clock.FutureTime(1)
+	second := clock.FutureTime(2)
+	const registration = "https://guild.host/registration"
+	const virtual = "https://guild.host/stream?channel=7"
+	created, err := ingest.Ingest(ctx, events.EventInput{
+		Name: "Civic meetup series", Description: "Community technology meetup.",
+		VenueDisclosure: events.VenueDisclosureRegistrationRequired,
+		PublicLocality:  &events.PublicLocality{AddressLocality: "Toronto", AddressRegion: "ON"},
+		AttendanceMode:  events.AttendanceModeMixed,
+		Offers:          &events.OfferInput{URL: registration},
+		Occurrences: []events.OccurrenceInput{
+			{StartDate: start.Format(time.RFC3339), VirtualURL: virtual},
+			{StartDate: second.Format(time.RFC3339)},
+		},
+	})
+	require.NoError(t, err)
+	before, err := repo.GetPublicByULID(ctx, created.Event.ULID)
+	require.NoError(t, err)
+	require.Len(t, before.Occurrences, 2)
+
+	secondDoorTime := second.Add(-time.Hour)
+	edited, err := admin.UpdateOccurrenceOnEvent(ctx, before.ULID, before.Occurrences[1].ID, events.OccurrenceUpdateParams{
+		DoorTime: &secondDoorTime, DoorTimeSet: true,
+	})
+	require.NoError(t, err)
+	require.True(t, edited.VenueWithheld)
+	require.True(t, edited.DoorTime.Equal(secondDoorTime))
+	require.Equal(t, registration, edited.TicketURL)
+	require.Nil(t, edited.VenueID)
+	require.Nil(t, edited.VirtualURL)
+
+	for _, ticketURL := range []*string{
+		nil,
+		withheldVenueTestString(" "),
+		withheldVenueTestString("not a URL"),
+		withheldVenueTestString("https://user:password@guild.host/registration"),
+		withheldVenueTestString(virtual),
+	} {
+		_, err := admin.UpdateOccurrenceOnEvent(ctx, before.ULID, before.Occurrences[0].ID, events.OccurrenceUpdateParams{
+			TicketURL: ticketURL, TicketURLSet: true,
+		})
+		var validationErr events.ValidationError
+		require.ErrorAs(t, err, &validationErr)
+		require.Equal(t, "ticket_url", validationErr.Field)
+	}
+	_, err = admin.UpdateOccurrenceOnEvent(ctx, before.ULID, before.Occurrences[0].ID, events.OccurrenceUpdateParams{
+		VirtualURL: withheldVenueTestString(registration), VirtualURLSet: true,
+	})
+	require.ErrorContains(t, err, "must differ from the public virtual URL")
+
+	place := insertPlace(t, ctx, pool, "Public hall", "Toronto", "ON")
+	first, err := admin.UpdateOccurrenceOnEvent(ctx, before.ULID, before.Occurrences[0].ID, events.OccurrenceUpdateParams{
+		VenueID: &place.ID, VenueIDSet: true,
+	})
+	require.NoError(t, err)
+	require.False(t, first.VenueWithheld)
+	require.Equal(t, virtual, *first.VirtualURL)
+	partial, err := repo.GetPublicByULID(ctx, before.ULID)
+	require.NoError(t, err)
+	require.NotNil(t, partial.PublicLocality)
+	require.Nil(t, partial.PrimaryVenueID)
+	require.True(t, partial.Occurrences[1].VenueWithheld)
+
+	secondEdited, err := admin.UpdateOccurrenceOnEvent(ctx, before.ULID, before.Occurrences[1].ID, events.OccurrenceUpdateParams{
+		VenueID: &place.ID, VenueIDSet: true, TicketURLSet: true,
+	})
+	require.NoError(t, err)
+	require.False(t, secondEdited.VenueWithheld)
+	finished, err := repo.GetPublicByULID(ctx, before.ULID)
+	require.NoError(t, err)
+	require.Nil(t, finished.PublicLocality)
+	require.Empty(t, finished.VenueDisclosure)
+	require.Equal(t, place.ID, *finished.PrimaryVenueID)
+	require.Equal(t, registration, finished.Occurrences[0].TicketURL)
+	require.Empty(t, finished.Occurrences[1].TicketURL)
+}
+
+func TestRegistrationGatedVenuePublicationBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name, initialCity, initialRegion string
+		approveOriginal                  bool
+	}{
+		{"public event", "Toronto", "ON", false},
+		{"pending event", "Vancouver", "BC", false},
+		{"previously approved event", "Vancouver", "BC", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			pool, _ := setupPostgres(t, ctx)
+			logger := zerolog.Nop()
+			repo := NewEventRepository(pool, logger)
+			cfg := config.ValidationConfig{MaxFutureDays: 365}
+			boundary := config.GeographicBoundaryConfig{Localities: []string{"Toronto"}, Regions: []string{"ON"}, Mode: "review"}
+			admin := events.NewAdminService(repo, false, "America/Toronto", cfg, "https://sel.togather.foundation", logger)
+			ingest := events.NewIngestService(repo, "sel.togather.foundation", "America/Toronto", cfg, logger).WithGeographicBoundaryConfig(boundary)
+			input := events.EventInput{
+				Name: "Civic meetup", Description: "Community technology meetup.", StartDate: clock.FutureTime(1).Format(time.RFC3339),
+				VenueDisclosure: events.VenueDisclosureRegistrationRequired,
+				PublicLocality:  &events.PublicLocality{AddressLocality: tc.initialCity, AddressRegion: tc.initialRegion},
+				Offers:          &events.OfferInput{URL: "https://guild.host/registration"},
+				Source:          &events.SourceInput{URL: "https://guild.host/calendar.ics", EventID: "civic-meetup-1", Name: "civic-tech"},
+			}
+			created, err := ingest.Ingest(ctx, input)
+			require.NoError(t, err)
+			if tc.approveOriginal {
+				initialReview, err := repo.GetReviewByEventUlid(ctx, created.Event.ULID)
+				require.NoError(t, err)
+				_, err = admin.ApproveEventWithReview(ctx, created.Event.ULID, initialReview.ID, "reviewer", nil)
+				require.NoError(t, err)
+			}
+
+			initial, err := repo.GetByULID(ctx, created.Event.ULID)
+			require.NoError(t, err)
+			require.Len(t, initial.Occurrences, 1)
+			input.VenueDisclosure = ""
+			input.PublicLocality = nil
+			input.Location = &events.PlaceInput{Name: "Vancouver hall", AddressLocality: "Vancouver", AddressRegion: "BC"}
+
+			boundary.Mode = "reject"
+			ingest.WithGeographicBoundaryConfig(boundary)
+			_, err = ingest.Ingest(ctx, input)
+			var outside *events.ErrOutsideGeographicBoundary
+			require.ErrorAs(t, err, &outside)
+			stillGated, err := repo.GetByULID(ctx, initial.ULID)
+			require.NoError(t, err)
+			require.Equal(t, initial.LifecycleState, stillGated.LifecycleState)
+			require.True(t, stillGated.Occurrences[0].VenueWithheld)
+			require.Nil(t, stillGated.PrimaryVenueID)
+
+			boundary.Mode = "review"
+			ingest.WithGeographicBoundaryConfig(boundary)
+			updated, err := ingest.Ingest(ctx, input)
+			require.NoError(t, err)
+			require.True(t, updated.IsDuplicate)
+			require.True(t, updated.IsMerged)
+			require.True(t, updated.NeedsReview)
+			require.Contains(t, updated.Warnings, events.ValidationWarning{
+				Field: "location", Message: outside.Error(), Code: "outside_geo_boundary", Details: map[string]any{"mode": "review"},
+			})
+			require.Equal(t, initial.ULID, updated.Event.ULID)
+			require.Equal(t, "pending_review", updated.Event.LifecycleState)
+			require.Equal(t, initial.Occurrences[0].ID, updated.Event.Occurrences[0].ID)
+			require.False(t, updated.Event.Occurrences[0].VenueWithheld)
+			require.NotNil(t, updated.Event.PrimaryVenueID)
+			_, err = repo.GetPublicByULID(ctx, initial.ULID)
+			require.ErrorIs(t, err, events.ErrNotFound)
+
+			review, err := repo.GetReviewByEventUlid(ctx, initial.ULID)
+			require.NoError(t, err)
+			require.Equal(t, "pending", review.Status)
+			require.Nil(t, review.ReviewedBy)
+			require.Contains(t, string(review.Warnings), "outside_geo_boundary")
+			require.Contains(t, string(review.NormalizedPayload), "Vancouver hall")
+
+			_, err = admin.ApproveEventWithReview(ctx, initial.ULID, review.ID, "reviewer", nil)
+			require.NoError(t, err)
+			public, err := repo.GetPublicByULID(ctx, initial.ULID)
+			require.NoError(t, err)
+			require.Equal(t, updated.Event.PrimaryVenueID, public.PrimaryVenueID)
+			require.Empty(t, public.VenueDisclosure)
+
+			var count int
+			require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM events").Scan(&count))
+			require.Equal(t, 1, count)
+		})
+	}
+}
+
+func withheldVenueTestString(value string) *string {
+	return &value
+}

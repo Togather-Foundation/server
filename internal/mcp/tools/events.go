@@ -500,6 +500,7 @@ func buildListItem(event events.Event, baseURL string, placeRes PlaceResolver, o
 	}
 
 	addEventLicensing(item, &event)
+	addEventVenueDiscovery(item, &event)
 	return item
 }
 
@@ -554,6 +555,7 @@ func buildEventPayload(ctx context.Context, event *events.Event, baseURL string,
 	}
 
 	addEventLicensing(payload, event)
+	addEventVenueDiscovery(payload, event)
 
 	if event.FederationURI != nil && *event.FederationURI != "" {
 		payload["sameAs"] = *event.FederationURI
@@ -575,16 +577,35 @@ func addEventLicensing(payload map[string]any, event *events.Event) {
 	}
 }
 
+func addEventVenueDiscovery(payload map[string]any, event *events.Event) {
+	if event.AttendanceMode != "" {
+		payload["eventAttendanceMode"] = event.AttendanceMode
+	}
+	disclosure := schema.EventVenueDisclosureFromEvent(event)
+	if disclosure.VenueDisclosure == "" {
+		return
+	}
+	payload["sel:venueDisclosure"] = disclosure.VenueDisclosure
+	payload["sel:publicLocality"] = disclosure.PublicLocality
+	if len(event.Occurrences) > 0 {
+		if offers := schema.OffersFromOccurrence(event.Occurrences[0]); len(offers) > 0 {
+			payload["offers"] = offers
+		}
+	}
+}
+
 // resolveEventLocation resolves the event's venue to an embedded Place object.
 // Falls back to URI string if the resolver is nil or the lookup fails.
 // Falls back to VirtualLocation if no physical venue is set.
 func resolveEventLocation(ctx context.Context, event events.Event, baseURL string, resolver PlaceResolver, logger zerolog.Logger) any {
-	// Determine the venue ULID (prefer occurrence-level, fall back to primary)
+	// A withheld occurrence can share an event with a public venue for another occurrence.
 	var venueULID string
-	if len(event.Occurrences) > 0 && event.Occurrences[0].VenueULID != nil {
-		venueULID = *event.Occurrences[0].VenueULID
-	} else if event.PrimaryVenueULID != nil {
-		venueULID = *event.PrimaryVenueULID
+	if event.VenueDisclosure != events.VenueDisclosureRegistrationRequired {
+		if len(event.Occurrences) > 0 && event.Occurrences[0].VenueULID != nil {
+			venueULID = *event.Occurrences[0].VenueULID
+		} else if event.PrimaryVenueULID != nil {
+			venueULID = *event.PrimaryVenueULID
+		}
 	}
 
 	if venueULID != "" {

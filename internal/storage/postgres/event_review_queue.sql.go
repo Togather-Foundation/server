@@ -1275,6 +1275,13 @@ SET
       ), '[]'::jsonb)
     )
   END,
+  status = CASE WHEN $14::boolean THEN 'pending' ELSE event_review_queue.status END,
+  reviewed_by = CASE WHEN $14::boolean THEN NULL ELSE event_review_queue.reviewed_by END,
+  reviewed_at = CASE WHEN $14::boolean THEN NULL ELSE event_review_queue.reviewed_at END,
+  review_notes = CASE WHEN $14::boolean THEN NULL ELSE event_review_queue.review_notes END,
+  rejection_reason = CASE WHEN $14::boolean THEN NULL ELSE event_review_queue.rejection_reason END,
+  dedup_hash = CASE WHEN $14::boolean AND event_review_queue.status <> 'pending'
+    THEN EXCLUDED.dedup_hash ELSE event_review_queue.dedup_hash END,
   duplicate_of_event_id = COALESCE(EXCLUDED.duplicate_of_event_id, event_review_queue.duplicate_of_event_id),
   updated_at = NOW()
 RETURNING id, status, (xmax = 0) AS inserted
@@ -1294,6 +1301,7 @@ type UpsertReviewQueueEntryParams struct {
 	DuplicateOfEventID pgtype.UUID        `json:"duplicate_of_event_id"`
 	RefreshPayload     bool               `json:"refresh_payload"`
 	WarningsMode       string             `json:"warnings_mode"`
+	ReopenDecided      bool               `json:"reopen_decided"`
 }
 
 type UpsertReviewQueueEntryRow struct {
@@ -1318,8 +1326,8 @@ type UpsertReviewQueueEntryRow struct {
 //	               not already present (mirrors the legacy appendWarnings semantics)
 //
 // refresh_payload rewrites the review snapshot (payloads + all-day marker) on
-// conflict. Times, provenance (source_id/source_external_id/dedup_hash),
-// status, review metadata and created_at are never touched on conflict.
+// conflict. reopen_decided resets a prior decision and refreshes its dedup
+// hash. Times, source identity, and created_at are preserved on conflict.
 func (q *Queries) UpsertReviewQueueEntry(ctx context.Context, arg UpsertReviewQueueEntryParams) (UpsertReviewQueueEntryRow, error) {
 	row := q.db.QueryRow(ctx, upsertReviewQueueEntry,
 		arg.EventID,
@@ -1335,6 +1343,7 @@ func (q *Queries) UpsertReviewQueueEntry(ctx context.Context, arg UpsertReviewQu
 		arg.DuplicateOfEventID,
 		arg.RefreshPayload,
 		arg.WarningsMode,
+		arg.ReopenDecided,
 	)
 	var i UpsertReviewQueueEntryRow
 	err := row.Scan(&i.ID, &i.Status, &i.Inserted)

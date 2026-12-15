@@ -51,14 +51,12 @@ func validateVenueDisclosure(input *EventInput, allowTestDomains bool) error {
 	locality.AddressCountry = strings.TrimSpace(locality.AddressCountry)
 	input.PublicLocality = &locality
 
-	if input.Offers == nil || strings.TrimSpace(input.Offers.URL) == "" {
-		return ValidationError{Field: "offers.url", Message: "public registration URL is required"}
+	registration := ""
+	if input.Offers != nil {
+		registration = input.Offers.URL
 	}
-	registration, err := url.Parse(strings.TrimSpace(input.Offers.URL))
-	if err != nil || (registration.Scheme != "https" && registration.Scheme != "http") ||
-		registration.Hostname() == "" || registration.User != nil ||
-		(!allowTestDomains && isReservedTestDomain(registration.Hostname())) {
-		return ValidationError{Field: "offers.url", Message: "invalid public registration URL"}
+	if err := validateRegistrationURL("offers.url", registration, allowTestDomains); err != nil {
+		return err
 	}
 	if input.AttendanceMode == AttendanceModeOnline {
 		return ValidationError{Field: "eventAttendanceMode", Message: "withheld physical venues require offline or mixed attendance"}
@@ -78,6 +76,20 @@ func validateVenueDisclosure(input *EventInput, allowTestDomains bool) error {
 	return validateWithheldVirtualURL("virtualLocation.url", virtualURL(*input), *input)
 }
 
+func validateRegistrationURL(field, raw string, allowTestDomains bool) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ValidationError{Field: field, Message: "public registration URL is required"}
+	}
+	registration, err := url.Parse(raw)
+	if err != nil || (registration.Scheme != "https" && registration.Scheme != "http") ||
+		registration.Hostname() == "" || registration.User != nil ||
+		(!allowTestDomains && isReservedTestDomain(registration.Hostname())) {
+		return ValidationError{Field: field, Message: "invalid public registration URL"}
+	}
+	return nil
+}
+
 func validateWithheldVirtualURL(field, virtual string, input EventInput) error {
 	if strings.TrimSpace(virtual) == "" {
 		return nil
@@ -91,9 +103,15 @@ func validateWithheldVirtualURL(field, virtual string, input EventInput) error {
 	return nil
 }
 
+type withheldVenueReview struct {
+	original        EventInput
+	warnings        []ValidationWarning
+	outsideBoundary bool
+}
+
 // publishWithheldVenues applies an authoritative feed update to stored
 // occurrences with matching dates. Venue publication and provenance commit together.
-func (s *IngestService) publishWithheldVenues(ctx context.Context, existing *Event, input EventInput, updates UpdateEventParams, sourceID, idempotencyKey string) (*Event, string, error) {
+func (s *IngestService) publishWithheldVenues(ctx context.Context, existing *Event, input EventInput, updates UpdateEventParams, sourceID, idempotencyKey string, review withheldVenueReview) (*Event, string, error) {
 	repo, tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
 		return nil, "", fmt.Errorf("begin venue publication: %w", err)
@@ -145,8 +163,17 @@ func (s *IngestService) publishWithheldVenues(ctx context.Context, existing *Eve
 			updates.DedupHash = &venueHash
 		}
 	}
-	if _, err := repo.UpdateEvent(ctx, event.ULID, updates); err != nil {
+	if review.outsideBoundary {
+		updates.LifecycleState = stringPtr("pending_review")
+	}
+	updatedEvent, err := repo.UpdateEvent(ctx, event.ULID, updates)
+	if err != nil {
 		return nil, "", fmt.Errorf("update event after venue publication: %w", err)
+	}
+	if updatedEvent.LifecycleState == "pending_review" {
+		if err := review.record(ctx, repo, updatedEvent, event.Occurrences[0], input, sourceID); err != nil {
+			return nil, "", err
+		}
 	}
 	if err := s.recordSourceWithRepo(ctx, repo, event, input, sourceID); err != nil {
 		return nil, "", fmt.Errorf("record published venue source: %w", err)
@@ -164,6 +191,31 @@ func (s *IngestService) publishWithheldVenues(ctx context.Context, existing *Eve
 		return nil, "", fmt.Errorf("commit venue publication: %w", err)
 	}
 	return updated, place.ULID, nil
+}
+
+func (review withheldVenueReview) record(ctx context.Context, repo Repository, event *Event, firstOccurrence Occurrence, input EventInput, sourceID string) error {
+	original, err := toJSON(review.original)
+	if err != nil {
+		return fmt.Errorf("marshal initial venue publication payload: %w", err)
+	}
+	normalized, err := toJSON(input)
+	if err != nil {
+		return fmt.Errorf("marshal normalized venue publication payload: %w", err)
+	}
+	warnings, err := toJSON(append([]ValidationWarning{}, review.warnings...))
+	if err != nil {
+		return fmt.Errorf("marshal venue publication warnings: %w", err)
+	}
+	_, err = repo.UpsertReviewRow(ctx, ReviewQueueUpsertParams{
+		EventULID: event.ULID, OriginalPayload: original, NormalizedPayload: normalized, Warnings: warnings,
+		SourceID: nullableString(sourceID), SourceExternalID: nullableString(input.Source.EventID), DedupHash: nullableString(event.DedupHash),
+		EventStartTime: firstOccurrence.StartTime, EventEndTime: firstOccurrence.EndTime, EventAllDay: firstOccurrence.IsAllDay,
+		WarningMode: ReviewWarningReplaceCode, RefreshPayload: true, ReopenDecided: review.outsideBoundary,
+	})
+	if err != nil {
+		return fmt.Errorf("record venue publication review: %w", err)
+	}
+	return nil
 }
 
 func (s *IngestService) withheldVenueOccurrences(event *Event, input EventInput) ([]Occurrence, int, error) {

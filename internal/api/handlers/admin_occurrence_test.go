@@ -321,6 +321,26 @@ func TestUpdateOccurrence(t *testing.T) {
 			},
 		},
 		{
+			name:         "422 cannot remove registration from a gated occurrence",
+			eventULID:    occTestEventULID,
+			occurrenceID: occTestOccID,
+			body:         map[string]any{"ticket_url": nil},
+			setupMock: func(repo *MockRepository) {
+				setupHappyTx(repo, "published")
+				repo.GetOccurrenceByIDFn = func(_ context.Context, _, _ string) (*events.Occurrence, error) {
+					occ := occTestOccurrence()
+					occ.VenueWithheld = true
+					occ.VirtualURL = nil
+					occ.TicketURL = "https://guild.host/registration"
+					return occ, nil
+				}
+			},
+			expectedStatus: http.StatusUnprocessableEntity,
+			checkBody: func(t *testing.T, body []byte) {
+				assert.Contains(t, string(body), "public registration URL is required")
+			},
+		},
+		{
 			name:           "400 bad JSON",
 			eventULID:      occTestEventULID,
 			occurrenceID:   occTestOccID,

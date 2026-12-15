@@ -30,7 +30,7 @@ docs/deploy/
 deployment-testing.md,1040,deploy;server;togather;bash;deployment;ssh;slot;docker
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
-ics-feeds.md,612,ics;event;feed;series;source;url;run;events
+ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 scraper.md,2477,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft

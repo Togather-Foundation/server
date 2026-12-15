@@ -504,8 +504,8 @@ type Querier interface {
 	//                  not already present (mirrors the legacy appendWarnings semantics)
 	//
 	// refresh_payload rewrites the review snapshot (payloads + all-day marker) on
-	// conflict. Times, provenance (source_id/source_external_id/dedup_hash),
-	// status, review metadata and created_at are never touched on conflict.
+	// conflict. reopen_decided resets a prior decision and refreshes its dedup
+	// hash. Times, source identity, and created_at are preserved on conflict.
 	UpsertReviewQueueEntry(ctx context.Context, arg UpsertReviewQueueEntryParams) (UpsertReviewQueueEntryRow, error)
 	// SQLc queries for scraper_sources and linkage tables.
 	// Insert or update a scraper source by name (used by 'server scrape sync').

@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~ics;event;feed;series;source;url;run;events
-lines:612
+lines:618
 nav[20]{s,n,name,about}:
-27,586,#ICS Feed Operations Runbook,~ics;event;feed;series;source
+27,592,#ICS Feed Operations Runbook,~ics;event;feed;series;source
 54,10,##Table of Contents,~checklist;checks;common;config;database
 64,81,##1. Source Config Setup,~ics;default;url;yaml;days>Toronto examples
 81,13,###Example YAML Config,~ics;yaml;america;cc0;com
@@ -12,16 +12,16 @@ nav[20]{s,n,name,about}:
 178,15,###Test before committing,~dry;run;source;verbose;bash
 217,50,##4. Diagnostics,~run;latest;admin;api;events>All-source diagnostics;Per-source diagnostics
 245,22,###Key response fields,~run;latest;events;failed;recent
-267,163,##5. Common Warning Types and Remediation,~location;event;boundary;uid;venue
-287,127,###Location Resolution Order,~location;boundary;event;fallback;address
-414,16,###Virtual Signal Keywords,~keywords;meeting;teams;virtual;zoom
-430,64,##6. Recurrence Sanity Checks,~series;event;date;time;start>Check event_series rows
-444,50,###JSON-LD eventSchedule requirements,~series;event;date;time;end
-494,50,##7. Troubleshooting Checklist,~ics;series;url;admin;api
-544,64,##8. community-calendar: Reference & Troubleshooting Aid,~feed;toronto;calendar;community;github>Known discrepancies vs. our manifest;What it provides
-559,30,###When to use it,~toronto;feed;feeds;json;meetup
-595,13,###Cautionary notes,~actions;github;calendar;community;feed
-608,5,##See Also,~scraper;api;discovery;event;ics
+267,169,##5. Common Warning Types and Remediation,~location;event;boundary;uid;venue
+287,133,###Location Resolution Order,~location;boundary;address;event;fallback
+420,16,###Virtual Signal Keywords,~keywords;meeting;teams;virtual;zoom
+436,64,##6. Recurrence Sanity Checks,~series;event;date;time;start>Check event_series rows
+450,50,###JSON-LD eventSchedule requirements,~series;event;date;time;end
+500,50,##7. Troubleshooting Checklist,~ics;series;url;admin;api
+550,64,##8. community-calendar: Reference & Troubleshooting Aid,~feed;toronto;calendar;community;github>Known discrepancies vs. our manifest;What it provides
+565,30,###When to use it,~toronto;feed;feeds;json;meetup
+601,13,###Cautionary notes,~actions;github;calendar;community;feed
+614,5,##See Also,~scraper;api;discovery;event;ics
 -->
 
 # ICS Feed Operations Runbook
@@ -308,6 +308,12 @@ through five stages, in priority order:
 5. **Rejection** (step 5) — If none of the above produce a location, both
    `Location` and `VirtualLocation` are nil, and the event is rejected by the
    ingest API.
+
+For feeds where the publisher explicitly withholds the address until
+registration, use an adapter that supplies the public city and RSVP URL through
+the [registration-gated venue fields](building-scrapers.md#venues-available-after-registration).
+The generic ICS location heuristics infer venue or online access from calendar
+text.
 
 When a venue name is extracted from DESCRIPTION (step 3), the `DecomposeLocation`
 helper creates a `PlaceInput` with `Name` and `StreetAddress` both set to the

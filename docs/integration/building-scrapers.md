@@ -466,9 +466,16 @@ only when the organizer has published a URL for joining the event online.
 
 Omit the physical `location` while the address is withheld. If the organizer
 publishes the venue later, ingest the physical location using the same source
-URL, source event ID and occurrence start time. Public listings expose the
-locality and registration link while the venue is withheld, and the event stays
-out of venue and proximity results until it has a public venue.
+URL, source event ID and occurrence start time. Save those values on the
+initial submission if the organizer may publish the venue later. A different
+source identity is evaluated as a separate submission and can produce a
+duplicate. Public listings expose the locality and registration link while
+the venue is withheld, and the event stays out of venue and proximity results
+until it has a public venue.
+
+If the later address falls outside the node boundary, the configured boundary
+policy applies to the update. In review mode, the new venue is stored for
+review before it can appear in public listings.
 
 ### Validation Before Submission
 

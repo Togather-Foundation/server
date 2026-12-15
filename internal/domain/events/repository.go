@@ -727,7 +727,9 @@ type ReviewQueueUpsertParams struct {
 	// marker) when the row already exists. Times and provenance are never
 	// rewritten on conflict.
 	RefreshPayload bool
-	Promotion      ReviewPromotion
+	// ReopenDecided resets an existing decision when new evidence requires review.
+	ReopenDecided bool
+	Promotion     ReviewPromotion
 }
 
 // ReviewQueueUpsertResult is the outcome of Repository.UpsertReviewRow.

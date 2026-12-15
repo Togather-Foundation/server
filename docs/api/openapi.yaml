@@ -1425,6 +1425,10 @@ paths:
       description: |
         Update an existing occurrence. Supports partial updates via nullable fields.
         Returns 409 if the updated occurrence would overlap another occurrence on the event.
+        Setting `venue_ulid` on a registration-gated occurrence publishes its
+        physical venue. Its registration and public online links carry forward
+        unless explicitly edited. A venue that remains registration-gated
+        requires a public registration link.
       tags: [Admin]
       x-internal: true
       security:
@@ -6569,6 +6573,9 @@ components:
             registration. Omit the physical location and supply publicLocality and
             an absolute HTTP(S) registration URL in offers.url. Use virtualLocation
             only for a public online attendance URL, if available.
+            Supply source.url and source.eventId on the initial submission for
+            automatic venue publication later. The update uses that same feed
+            identity and occurrence start time.
         publicLocality:
           $ref: '#/components/schemas/EventPublicLocality'
         eventAttendanceMode:

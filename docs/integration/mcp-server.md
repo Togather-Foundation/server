@@ -178,6 +178,12 @@ applies, and `sel:attributions` when contributor records are available. Keep the
 required notices and links from every contribution when reusing event data.
 Mixed-license events have contributor terms and no event-wide license URL.
 
+When an organizer shares the physical venue after registration, event results
+include `sel:venueDisclosure: "registration_required"`, the public city in
+`sel:publicLocality.addressLocality`, and the registration link in `offers[].url`.
+`eventAttendanceMode` preserves offline or mixed attendance even when access
+details are available only after registration.
+
 ### Event text search
 
 The MCP `events` list tool accepts `query` or `q`. The `search` tool applies the
