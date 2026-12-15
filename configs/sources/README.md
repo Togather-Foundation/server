@@ -1,6 +1,9 @@
 # GTA Event Source Configs
 
 This directory contains YAML configuration files for each scrape source.
+Scraper sources are config-only. Keep source URLs and extraction rules in YAML
+and extend the shared scraper when a new reusable capability is needed. See the
+[source configuration guide](../../docs/integration/scraper.md#source-configuration).
 
 ## Tiers
 

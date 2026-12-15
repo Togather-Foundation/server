@@ -1,11 +1,16 @@
 <!-- AGENT:NAV
 purpose:~source;feed;scraper;event;url;identity;config;ingest
-lines:38
+lines:43
 -->
 
 # Scraper source configuration
 
 ## Scraper Source Configuration
+
+**Scraper sources are config-only.** Express organizer-specific behavior in
+YAML. When a source needs a new capability, add a reusable extractor or
+configuration option that other sources can use. Do not add a Go adapter,
+dispatch method, or database enum value for a single organizer.
 
 When asked to add, fix, or debug a scraper source config:
 

@@ -4,6 +4,10 @@ description: Generate or repair Togather scraper source configs from one or more
 ---
 # Configure Source
 
+Scraper sources are config-only. If the current configuration cannot express
+the source, report the missing reusable capability. Add source-specific URLs
+and rules in YAML. Keep implementation code shared across sources.
+
 Given one or more URLs, generate working scraper source configs (Tier 0–3) for the
 SEL scraper by dispatching each URL to a `scraper-worker` subagent.
 

@@ -22,7 +22,7 @@ docs/contributors/agent-guides/
 admin-access.md,78,admin;api;key;togather;staging;token;jwt;remote
 delivery.md,77,review;work;git;branch;handoff;merge;report;scope
 deployment.md,28,deploy;deployment;docs;scripts;staging;env;run;agent
-scraper-sources.md,38,source;feed;scraper;event;url;identity;config;ingest
+scraper-sources.md,43,source;feed;scraper;event;url;identity;config;ingest
 verification.md,89,run;agent;scripts;local;test;race;scraper;worktree
 docs/contributors/meta/
 agent_workflows.md,211,code;commits;test;beads;docs;lines;tests;feb
@@ -32,7 +32,7 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2477,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2491,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/
