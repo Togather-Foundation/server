@@ -636,31 +636,7 @@ func (s *Scraper) scrapeTier1(ctx context.Context, source SourceConfig, opts Scr
 			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).
 				Msg("scraper: all URLs failed for source — returning 0 events")
 		}
-		rawEvents := allRaw
-
-		// Quality check: date_selectors partial match detection.
-		var warnings []string
-		warnings = append(warnings, checkDateSelectorQuality(rawEvents, source, firstProbes)...)
-		rawEvents, detailWarnings, detailErr := fetchDetailDates(ctx, source, rawEvents, opts, s.logger)
-		if detailErr != nil {
-			return 0, nil, warnings, detailErr
-		}
-		warnings = append(warnings, detailWarnings...)
-
-		found := len(rawEvents)
-		now := time.Now()
-		rawEvents, enrichWarnings, enrichErr := s.enrichRawEvents(ctx, source, rawEvents, opts, now)
-		warnings = append(warnings, enrichWarnings...)
-		if enrichErr != nil {
-			return found, nil, warnings, enrichErr
-		}
-		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, now)
-		if skipped > 0 {
-			s.logger.Warn().Str("source", source.Name).Int("skipped", skipped).
-				Msg("scraper: tier 1 events skipped during normalisation")
-		}
-
-		return found, validEvents, warnings, nil
+		return s.processSelectorRows(ctx, source, opts, allRaw, firstProbes, 1)
 	}, source), nil
 }
 
@@ -703,25 +679,37 @@ func (s *Scraper) scrapeTier2(ctx context.Context, source SourceConfig, opts Scr
 			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).
 				Msg("scraper: all URLs failed for source — returning 0 events")
 		}
-		rawEvents := allRaw
-
-		// Quality check: date_selectors partial match detection.
-		var warnings []string
-		warnings = append(warnings, checkDateSelectorQuality(rawEvents, source, firstProbes)...)
-		rawEvents, detailWarnings, detailErr := fetchDetailDates(ctx, source, rawEvents, opts, s.logger)
-		if detailErr != nil {
-			return 0, nil, warnings, detailErr
-		}
-		warnings = append(warnings, detailWarnings...)
-
-		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, time.Now())
-		if skipped > 0 {
-			s.logger.Warn().Str("source", source.Name).Int("skipped", skipped).
-				Msg("scraper: tier 2 events skipped during normalisation")
-		}
-
-		return len(rawEvents), validEvents, warnings, nil
+		return s.processSelectorRows(ctx, source, opts, allRaw, firstProbes, 2)
 	}, source), nil
+}
+
+// processSelectorRows applies the configured selector enrichments before
+// normalization derives identities, groups occurrences, and limits output.
+func (s *Scraper) processSelectorRows(ctx context.Context, source SourceConfig, opts ScrapeOptions, rows []RawEvent, firstProbes []DateSelectorProbe, tier int) (int, []events.EventInput, []string, error) {
+	warnings := checkDateSelectorQuality(rows, source, firstProbes)
+	rows, detailWarnings, err := fetchDetailDates(ctx, source, rows, opts, s.logger)
+	if err != nil {
+		return 0, nil, warnings, err
+	}
+	warnings = append(warnings, detailWarnings...)
+
+	// Count rows after detail-page filtering and before the supplemental join.
+	found := len(rows)
+	now := time.Now()
+	if tier == 1 {
+		var enrichWarnings []string
+		rows, enrichWarnings, err = s.enrichRawEvents(ctx, source, rows, opts, now)
+		warnings = append(warnings, enrichWarnings...)
+		if err != nil {
+			return found, nil, warnings, err
+		}
+	}
+	validEvents, skipped := normalizeRawEvents(rows, source, opts.Limit, s.logger, now)
+	if skipped > 0 {
+		s.logger.Warn().Str("source", source.Name).Int("skipped", skipped).
+			Msgf("scraper: tier %d events skipped during normalisation", tier)
+	}
+	return found, validEvents, warnings, nil
 }
 
 // scrapeTier0 fetches and processes a Tier 0 (JSON-LD) source.
