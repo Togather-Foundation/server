@@ -57,6 +57,10 @@ func (e *CollyExtractor) SetRateLimit(d time.Duration) {
 // scraping completes, the function returns whatever events were collected up
 // to that point.
 func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceConfig) ([]RawEvent, []DateSelectorProbe, error) {
+	return e.scrapeWithSelectors(ctx, config, nil)
+}
+
+func (e *CollyExtractor) scrapeWithSelectors(ctx context.Context, config SourceConfig, observeDocument func(*goquery.Document)) ([]RawEvent, []DateSelectorProbe, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -99,6 +103,12 @@ func (e *CollyExtractor) ScrapeWithSelectors(ctx context.Context, config SourceC
 		Delay:      e.rateLimit,
 	}); err != nil {
 		e.logger.Warn().Err(err).Msg("colly: failed to set rate limit rule")
+	}
+
+	if observeDocument != nil {
+		c.OnHTML("html", func(h *colly.HTMLElement) {
+			observeDocument(goquery.NewDocumentFromNode(h.DOM.Get(0).Parent))
+		})
 	}
 
 	// OnHTML: extract events from each matching event card.

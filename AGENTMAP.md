@@ -19,7 +19,7 @@ agent-tooling.md,116,codex;agents;repository;mcp;configuration;skills;configure;
 architecture.md,1480,event;events;api;json;data;sel;artsdata;https
 development.md,552,validation;logger;server;pyshacl;ttl;log;shacl;event
 security.md,583,security;admin;rate;server;api;key;data;agent
-testing.md,1143,test;tests;name;event;testing;require;coverage;env
+testing.md,1144,test;tests;name;event;testing;require;coverage;env
 docs/contributors/agent-guides/
 admin-access.md,78,admin;api;key;togather;staging;token;jwt;remote
 delivery.md,77,review;work;git;branch;handoff;merge;report;scope
@@ -34,7 +34,7 @@ releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-scraper.md,2577,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2618,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/

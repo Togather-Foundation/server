@@ -26,7 +26,7 @@ func (t *detailFixtureTransport) RoundTrip(req *http.Request) (*http.Response, e
 }
 func TestDetailPagesUsesPublishedDateAndTime(t *testing.T) {
 	transport := &detailFixtureTransport{}
-	source := SourceConfig{URL: "https://venue.example/events", Timezone: "America/Toronto", Selectors: SelectorConfig{URL: "a", DetailPages: &DetailPagesConfig{MaxPages: 1, Selectors: SelectorConfig{EventList: "article", Name: "h1", ExplicitDate: &ExplicitDateConfig{Date: DateFieldSelector{Selector: ".date", Pattern: `(December \d+, \d{4})`}, StartTime: DateFieldSelector{Selector: ".time"}}}}}}
+	source := SourceConfig{URL: "https://venue.example/events", Timezone: "America/Toronto", Selectors: SelectorConfig{URL: "a", DetailPages: &DetailPagesConfig{MaxPages: 1, Selectors: &SelectorConfig{EventList: "article", Name: "h1", ExplicitDate: &ExplicitDateConfig{Date: DateFieldSelector{Selector: ".date", Pattern: `(December \d+, \d{4})`}, StartTime: DateFieldSelector{Selector: ".time"}}}}}}
 	listing := []RawEvent{{Name: "TORRE", URL: "https://venue.example/event/torre", StartDate: "2026-12-17T14:00:00-05:00"}, {Name: "Other", URL: "https://venue.example/event/other"}, {Name: "Outside", URL: "https://other.example/event"}}
 	result, warnings, err := fetchDetailDates(context.Background(), source, listing, ScrapeOptions{Transport: transport, RateLimitMs: 1}, zerolog.Nop())
 	require.NoError(t, err)
@@ -117,7 +117,7 @@ func TestDetailPagesLoadsLinkedVenueAndPreservesPrimaryIdentity(t *testing.T) {
 			DetailPages: &DetailPagesConfig{
 				MaxPages: 1, EventIDPattern: `/meetings/([0-9]+)/$`,
 				Organizer: &DetailOrganizerConfig{Name: "Public organizer", URL: "https://publisher.example/"},
-				Selectors: SelectorConfig{
+				Selectors: &SelectorConfig{
 					EventList: "article", Name: "h1", RegistrationURL: ".rsvp",
 					ExplicitDate: &ExplicitDateConfig{Date: DateFieldSelector{Selector: "time::datetime"}},
 				},
@@ -155,4 +155,160 @@ func TestDetailPagesLoadsLinkedVenueAndPreservesPrimaryIdentity(t *testing.T) {
 	require.Equal(t, "ON", got.Location.AddressRegion)
 	require.Equal(t, "A1A 1A1", got.Location.PostalCode)
 	require.Equal(t, "CA", got.Location.AddressCountry)
+}
+
+type countingDetailFixture struct {
+	pages     linkedDetailFixture
+	calls     map[string]int
+	redirects map[string]string
+}
+
+func (f countingDetailFixture) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.calls[req.URL.String()]++
+	if target := f.redirects[req.URL.String()]; target != "" {
+		return &http.Response{
+			StatusCode: http.StatusMovedPermanently, Header: http.Header{"Location": {target}},
+			Body: http.NoBody, Request: req,
+		}, nil
+	}
+	return f.pages.RoundTrip(req)
+}
+
+func TestDetailPagesInlineVenuePreservesListingFields(t *testing.T) {
+	const (
+		feed      = "https://theatre.example/shows"
+		home      = feed + "/home"
+		away      = feed + "/away"
+		missing   = feed + "/missing"
+		malformed = feed + "/malformed"
+	)
+	source := SourceConfig{Name: "Fixture theatre", URL: feed, Timezone: "America/Toronto", Tier: 1,
+		Selectors: SelectorConfig{EventList: "article", Name: "h1", URL: "a", DetailPages: &DetailPagesConfig{
+			MaxPages: 4,
+			Venue: &LinkedVenueConfig{Name: ".venue", Address: ".address", AddressCountry: "CA",
+				AddressPattern: `^(?P<street_address>[0-9]+ [^,]+), (?P<address_locality>[^,]+), (?P<address_region>[A-Z]{2}) (?P<postal_code>.*)$`},
+		}},
+	}
+	require.NoError(t, ValidateConfig(source))
+	fixture := countingDetailFixture{calls: make(map[string]int), pages: linkedDetailFixture{
+		home:      `<h2 class="venue">Main Theatre</h2><p class="address">345 Carlaw Ave, Toronto, ON M4M 2T1</p>`,
+		away:      `<h2 class="venue">Partner Theatre</h2><p class="address">26 Berkeley St, Toronto, ON M5A 2W3</p>`,
+		missing:   `<h2 class="venue">Missing address</h2>`,
+		malformed: `<h2 class="venue">Malformed address</h2><p class="address">Toronto</p>`,
+	}}
+	listings := []RawEvent{
+		{URL: home, Name: "House show", StartDate: "2026-12-18", EndDate: "2026-12-20", SourceEventID: "home"},
+		{URL: home, Name: "Another house performance", StartDate: "2026-12-21", RegistrationURL: "https://theatre.example/tickets", SourceEventID: "home-repeat"},
+		{URL: away, Name: "Co-production", StartDate: "2026-12-22", SourceEventID: "away"},
+		{URL: missing, Name: "Missing", StartDate: "2026-12-22"},
+		{URL: malformed, Name: "Malformed", StartDate: "2026-12-22"},
+	}
+	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1}, zerolog.Nop())
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+	require.Len(t, warnings, 1)
+	require.Contains(t, warnings[0], "detail_pages_incomplete: 2 listing(s)")
+	for i, want := range listings[:3] {
+		place := rows[i].Place
+		require.NotNil(t, place)
+		require.Equal(t, "Toronto", place.AddressLocality)
+		require.Equal(t, "ON", place.AddressRegion)
+		require.Equal(t, "CA", place.AddressCountry)
+		rows[i].Place = nil
+		require.Equal(t, want, rows[i])
+		if want.URL == home {
+			require.Equal(t, "Main Theatre", place.Name)
+			require.Equal(t, "345 Carlaw Ave", place.StreetAddress)
+			require.Equal(t, "M4M 2T1", place.PostalCode)
+		} else {
+			require.Equal(t, "Partner Theatre", place.Name)
+			require.Equal(t, "26 Berkeley St", place.StreetAddress)
+			require.Equal(t, "M5A 2W3", place.PostalCode)
+		}
+	}
+	for _, page := range []string{home, away, missing, malformed} {
+		require.Equal(t, 1, fixture.calls[page], page)
+	}
+}
+
+func TestDetailPagesInlineVenueWithDetailDates(t *testing.T) {
+	const (
+		feed        = "https://theatre.example/calendar"
+		eventURL    = "https://theatre.example/shows/main"
+		missingDate = "https://theatre.example/shows/no-date"
+	)
+	source := SourceConfig{URL: feed, Timezone: "America/Toronto", Tier: 1,
+		Selectors: SelectorConfig{URL: "a", DetailPages: &DetailPagesConfig{
+			MaxPages: 2, EventIDPattern: `/shows/([^/]+)$`,
+			Selectors: &SelectorConfig{EventList: "article", Name: "h1",
+				ExplicitDate: &ExplicitDateConfig{Date: DateFieldSelector{Selector: "time::datetime"}}},
+			Venue: &LinkedVenueConfig{Name: ".venue", Address: ".address", AddressPattern: `^(?P<street_address>.+)$`},
+		}},
+	}
+	const venue = `<aside><h2 class="venue">Main Theatre</h2><p class="address">345 Carlaw Ave</p></aside>`
+	fixture := countingDetailFixture{calls: make(map[string]int), pages: linkedDetailFixture{
+		eventURL:    `<article><h1>Show</h1><time datetime="2026-12-18"></time></article>` + venue,
+		missingDate: `<article><h1>Second Show</h1></article>` + venue,
+	}}
+	listings := []RawEvent{
+		{URL: eventURL, Name: "Show", StartDate: "2026-12-16"},
+		{URL: missingDate, Name: "Second Show", StartDate: "2026-12-16"},
+	}
+	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1}, zerolog.Nop())
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Len(t, warnings, 1)
+	require.Contains(t, warnings[0], "detail_pages_incomplete: 1 listing(s)")
+	event, err := NormalizeRawEvent(rows[0], source, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	require.Equal(t, "2026-12-18T00:00:00-05:00", event.StartDate)
+	require.Equal(t, "main", event.Source.EventID)
+	require.Equal(t, feed, event.Source.URL)
+	require.Equal(t, eventURL, event.URL)
+	require.NotNil(t, event.Location)
+	require.Equal(t, "345 Carlaw Ave", event.Location.StreetAddress)
+	require.Equal(t, 1, fixture.calls[eventURL])
+}
+
+func TestDetailPagesInlineVenueCanonicalFetchOrigin(t *testing.T) {
+	const (
+		feed        = "https://theatre.example/shows"
+		canonical   = "https://www.theatre.example"
+		eventURL    = feed + "/main"
+		redirectURL = feed + "/moved"
+		foreign     = "https://other.example/venue"
+	)
+	source := SourceConfig{Name: "Fixture theatre", URL: feed, Tier: 2,
+		Selectors: SelectorConfig{EventList: "article", Name: "h1", URL: "a", DetailPages: &DetailPagesConfig{
+			MaxPages: 2, FetchOrigin: canonical,
+			Venue: &LinkedVenueConfig{Name: ".venue", Address: ".address", AddressPattern: `^(?P<street_address>.+)$`},
+		}},
+	}
+	require.NoError(t, ValidateConfig(source))
+	fixture := countingDetailFixture{calls: make(map[string]int), pages: linkedDetailFixture{
+		canonical + "/shows/main": `<h2 class="venue">Main Theatre</h2><p class="address">345 Carlaw Ave</p>`,
+	}, redirects: map[string]string{canonical + "/shows/moved": foreign}}
+	listings := []RawEvent{
+		{URL: eventURL, Name: "Show", StartDate: "2026-12-18", SourceEventID: "legacy-id"},
+		{URL: redirectURL, Name: "Second Show", StartDate: "2026-12-19"},
+	}
+	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1, RequestTimeout: 100 * time.Millisecond}, zerolog.Nop())
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Len(t, warnings, 1)
+	require.Contains(t, warnings[0], "detail_pages_incomplete: 1 listing(s)")
+	require.Equal(t, eventURL, rows[0].URL)
+	require.Equal(t, "legacy-id", rows[0].SourceEventID)
+	require.Equal(t, "2026-12-18", rows[0].StartDate)
+	require.NotNil(t, rows[0].Place)
+	require.Equal(t, "345 Carlaw Ave", rows[0].Place.StreetAddress)
+	require.Zero(t, fixture.calls[eventURL])
+	require.Equal(t, 1, fixture.calls[canonical+"/shows/main"])
+	require.Positive(t, fixture.calls[canonical+"/shows/moved"])
+	require.Zero(t, fixture.calls[foreign])
+
+	for _, invalid := range []string{"https://other.example", "https://www.theatre.example/", "https://www.theatre.example:444", "http://www.theatre.example", "https://name@www.theatre.example", "https://www.theatre.example?#"} {
+		source.Selectors.DetailPages.FetchOrigin = invalid
+		require.ErrorContains(t, ValidateConfig(source), "detail_pages.fetch_origin", invalid)
+	}
 }

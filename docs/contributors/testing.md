@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~test;tests;name;event;testing;require;coverage;env
-lines:1143
+lines:1144
 nav[28]{s,n,name,about}:
-35,1109,#Testing Guide,~test;tests;name;event;testing
+35,1110,#Testing Guide,~test;tests;name;event;testing
 47,15,##Table of Contents,~tests;integration;test;testing;coverage
 62,47,##Testing Philosophy,~test;tests;real;code;coverage
 109,187,##Test Types,~name;require;location;test;resp
@@ -27,9 +27,9 @@ nav[28]{s,n,name,about}:
 868,60,##Coverage Requirements,~coverage;code;packages;test;tests>Coverage Best Practices;Target Coverage;Measuring Coverage
 928,54,##Running Tests,~test;tests;run;race;unit>Test Flags;Command Reference
 982,71,##Debugging Tests,~state;name;run;ulid;dbevent>Run Single Test with Debug;Enable Structured Logging in Tests;Inspect Database State;Print Debug Info
-1053,53,##CI/CD Integration,~test;tests;unit;race;cmd>GitHub Actions Workflow;CI Checklist
-1106,28,##Best Practices Summary,~test;tests;database;race;cleanup
-1134,10,##Next Steps,~architecture;database;development;patterns;2026
+1053,54,##CI/CD Integration,~test;tests;unit;race;cmd>GitHub Actions Workflow;CI Checklist
+1107,28,##Best Practices Summary,~test;tests;database;race;cleanup
+1135,10,##Next Steps,~architecture;database;development;patterns;2026
 -->
 
 # Testing Guide

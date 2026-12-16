@@ -11,9 +11,9 @@ nav[20]{s,n,name,about}:
 119,42,###Tier 1,~enabled;page;disabled;events;tpl
 161,32,###Tier 2,~enabled;disabled;url;events;containers
 193,69,###Tier 3,~org;eventbrite;events;date;start
-262,82,##Selector Syntax,~selectors;attribute;description;event;data>Standard CSS selectors
+262,82,##Selector Syntax,~selectors;event;attribute;description;data>Standard CSS selectors
 264,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
-283,11,###Explicit calendar and clock fields,~date;explicit;fields;pages;dates
+283,11,###Explicit calendar and clock fields,~detail;pages;date;dates;explicit
 299,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
 320,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
 344,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;roy-thomson-massey-hall.yaml;coc.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;four-oh-one-richmond.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;toronto-reference-library.yaml;crows-theatre.yaml;harbourfront-centre.yaml;rcmusic;imagine-native.yaml;tarragon-theatre.yaml;moca.yaml;lula-lounge.yaml;dance-immersion.yaml;hot-docs.yaml
@@ -289,7 +289,7 @@ are preserved separately and become the start only with `use_doors_as_start`.
 See [Explicit date and time fields](../../docs/integration/scraper.md#explicit-date-and-time-fields)
 for an example and precedence rules.
 
-For listing pages with stale dates, see [Dates from listing detail pages](../../docs/integration/scraper.md#dates-from-listing-detail-pages) for the bounded `selectors.detail_pages` option.
+For listing pages with stale dates, see [Dates from listing detail pages](../../docs/integration/scraper.md#dates-from-listing-detail-pages) for the bounded `selectors.detail_pages` option. When the detail HTML publishes the venue and the listing dates are correct, see [Venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
 
 ### Standard CSS selectors
 
