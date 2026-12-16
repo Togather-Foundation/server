@@ -108,6 +108,13 @@ keep the listing dates when the detail page supplies only the venue. For inline
 and linked venues, verify the address fields and geographic boundary against
 the publisher. Check listing coverage, including off-site events. See [venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
 
+For direct Tier 0 JSON-LD listings with missing offers, use
+`selectors.jsonld_details` when a same-origin detail page contains exactly one
+matching JSON-LD event and a stable public registration link. Choose a
+`max_pages` budget based on measured listing coverage. Verify the offer URL
+and unchanged listing identity in the dry run. See
+[registration links from Tier 0 event pages](../../docs/integration/scraper.md#registration-links-from-tier-0-event-pages).
+
 For feeds that explicitly withhold a physical venue until registration, verify
 the public city and registration link during dry-run review. The
 [withheld-venue ingest guidance](../../docs/integration/building-scrapers.md#venues-available-after-registration)

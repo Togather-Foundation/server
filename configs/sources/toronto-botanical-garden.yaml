@@ -9,6 +9,11 @@ domain: culture
 enabled: true
 max_pages: 3
 follow_event_urls: true
+# Listing JSON-LD omits registration links published on event pages.
+selectors:
+  jsonld_details:
+    max_pages: 20
+    registration_url: ".tribe-events-event-url a[href]"
 # All events are at the Toronto Botanical Garden.
 default_location:
   name: "Toronto Botanical Garden"

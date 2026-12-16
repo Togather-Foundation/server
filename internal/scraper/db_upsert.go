@@ -26,7 +26,7 @@ func marshalJSON(v any) (json.RawMessage, error) {
 // Headless headers and GraphQL config are JSON-encoded when present.
 func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, error) {
 	var selectorsJSON []byte
-	if cfg.Tier == 1 || cfg.Tier == 2 {
+	if cfg.Tier == 1 || cfg.Tier == 2 || (cfg.Tier == 0 && cfg.Selectors.JSONLDDetails != nil) {
 		var encErr error
 		selectorsJSON, encErr = json.Marshal(cfg.Selectors)
 		if encErr != nil {

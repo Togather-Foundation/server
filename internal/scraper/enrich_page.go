@@ -145,21 +145,20 @@ func newEnrichPageLoader(client *http.Client, cfg *EnrichConfig, log zerolog.Log
 }
 
 func readEnrichPageRecord(doc *goquery.Document, pageURL *url.URL, matchedURL string, allowedPath *regexp.Regexp, venueGate, virtualGate *enrichGateMatcher) (enrichPageRecord, error) {
-	structured, err := extractFromDocument(doc)
+	structured, err := readLinkedEventRecords(doc)
 	if err != nil {
 		return enrichPageRecord{}, fmt.Errorf("parse matched event page metadata: %w", err)
 	}
-	for _, raw := range structured {
-		var entry struct {
-			URL            json.RawMessage `json:"url"`
-			AttendanceMode string          `json:"eventAttendanceMode"`
-			Location       json.RawMessage `json:"location"`
-		}
-		if json.Unmarshal(raw, &entry) != nil || extractStringValue(entry.URL) != matchedURL {
+	for _, entry := range structured {
+		if extractStringValue(entry.URL) != matchedURL {
 			continue
 		}
-		record := enrichPageRecord{attendanceMode: entry.AttendanceMode, venueGated: venueGate.matches(doc)}
-		if !virtualGate.matches(doc) && entry.AttendanceMode != events.AttendanceModeOffline {
+		var attendanceMode string
+		if len(entry.AttendanceMode) > 0 && json.Unmarshal(entry.AttendanceMode, &attendanceMode) != nil {
+			continue
+		}
+		record := enrichPageRecord{attendanceMode: attendanceMode, venueGated: venueGate.matches(doc)}
+		if !virtualGate.matches(doc) && attendanceMode != events.AttendanceModeOffline {
 			record.virtual = enrichPublicVirtualLocation(entry.Location, pageURL, allowedPath)
 		}
 		return record, nil
