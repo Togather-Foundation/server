@@ -3,6 +3,7 @@ package scraper
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,7 +16,7 @@ import (
 	"github.com/rs/zerolog"
 )
 
-const maxLinkedDetailBodyBytes = 10 << 20
+const maxHTMLBodyBytes = 10 << 20
 
 // LinkedVenueConfig describes a venue on an event detail or linked venue page.
 type LinkedVenueConfig struct {
@@ -41,6 +42,10 @@ func registrationLink(container *goquery.Selection, selector, pageURL string) st
 	if container.Is(selector) {
 		link = container
 	}
+	return registrationHref(link, pageURL)
+}
+
+func registrationHref(link *goquery.Selection, pageURL string) string {
 	href, _ := link.Attr("href")
 	href = strings.TrimSpace(href)
 	if href == "" || strings.HasPrefix(href, "#") {
@@ -125,19 +130,66 @@ func fetchLinkedDetailPage(ctx context.Context, client *http.Client, origin *url
 	} else if !allowed {
 		return nil, fmt.Errorf("scraping disallowed by robots.txt for %s", targetURL)
 	}
+	return loadHTMLDocument(ctx, client, targetURL, true)
+}
+
+// loadHTMLDocument uses the caller's redirect and robots policy. Strict callers
+// reject oversized pages. Legacy description extraction parses the capped prefix.
+func loadHTMLDocument(ctx context.Context, client *http.Client, targetURL string, rejectOversize bool) (*goquery.Document, error) {
 	resp, err := fetchWithRetry(ctx, client, targetURL)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxLinkedDetailBodyBytes+1))
+
+	body := io.LimitReader(resp.Body, maxHTMLBodyBytes)
+	if rejectOversize {
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxHTMLBodyBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("read detail page: %w", err)
+		}
+		if len(data) > maxHTMLBodyBytes {
+			return nil, fmt.Errorf("detail page exceeds the body limit")
+		}
+		body = bytes.NewReader(data)
+	}
+	doc, err := goquery.NewDocumentFromReader(body)
 	if err != nil {
-		return nil, fmt.Errorf("read detail page: %w", err)
+		return nil, err
 	}
-	if len(body) > maxLinkedDetailBodyBytes {
-		return nil, fmt.Errorf("detail page exceeds the body limit")
+	// Some injected transports omit Response.Request. The requested URL is
+	// still a usable base in that case when no redirect took place.
+	if resp.Request != nil {
+		doc.Url = resp.Request.URL
 	}
-	return goquery.NewDocumentFromReader(bytes.NewReader(body))
+	if doc.Url == nil {
+		doc.Url, err = url.Parse(targetURL)
+		if err != nil {
+			return nil, fmt.Errorf("parse page URL: %w", err)
+		}
+	}
+	return doc, nil
+}
+
+type linkedEventRecord struct {
+	URL            json.RawMessage `json:"url"`
+	AttendanceMode json.RawMessage `json:"eventAttendanceMode"`
+	Location       json.RawMessage `json:"location"`
+}
+
+func readLinkedEventRecords(doc *goquery.Document) ([]linkedEventRecord, error) {
+	rawEvents, err := extractFromDocument(doc)
+	if err != nil {
+		return nil, err
+	}
+	records := make([]linkedEventRecord, 0, len(rawEvents))
+	for _, raw := range rawEvents {
+		var record linkedEventRecord
+		if json.Unmarshal(raw, &record) == nil {
+			records = append(records, record)
+		}
+	}
+	return records, nil
 }
 
 func extractLinkedVenue(doc *goquery.Document, cfg LinkedVenueConfig, pattern *regexp.Regexp) (*events.PlaceInput, error) {

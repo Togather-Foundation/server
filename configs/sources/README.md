@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~events;enabled;event;page;tier;url;disabled;selectors
-lines:487
+lines:489
 nav[20]{s,n,name,about}:
-27,461,#GTA Event Source Configs,~events;enabled;event;page;tier
+27,463,#GTA Event Source Configs,~events;enabled;event;page;tier
 34,40,##Tiers,~source;extraction;ics;scrape;selectors
 74,27,##Headless Config Fields,~wait;headless;selector;button;card
 101,7,##Top-Level Fields,~review;arts;companion;cross;source
-108,154,##Status Summary,~enabled;events;disabled;page;url
-110,9,###Tier 0,~json;enabled;auto;extracted;html
-119,42,###Tier 1,~enabled;page;disabled;events;tpl
-161,32,###Tier 2,~enabled;disabled;url;events;containers
-193,69,###Tier 3,~org;eventbrite;events;date;start
-262,82,##Selector Syntax,~selectors;event;attribute;description;data>Standard CSS selectors
-264,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
-283,11,###Explicit calendar and clock fields,~detail;pages;date;dates;explicit
-299,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
-320,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
-344,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;roy-thomson-massey-hall.yaml;coc.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;four-oh-one-richmond.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;toronto-reference-library.yaml;crows-theatre.yaml;harbourfront-centre.yaml;rcmusic;imagine-native.yaml;tarragon-theatre.yaml;moca.yaml;lula-lounge.yaml;dance-immersion.yaml;hot-docs.yaml
-384,5,###rom.yaml,~events;whats;rom;url;120
-389,5,###toronto-symphony-orchestra.yaml,~card;event;date;events;189
-460,8,###xtsc.yaml,~event;events;zuluru;data;dates
-468,10,###york-university.yaml,~mec;ics;feed;tier;events
-478,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
+108,156,##Status Summary,~enabled;events;disabled;page;url
+110,11,###Tier 0,~json;enabled;auto;event;extracted
+121,42,###Tier 1,~enabled;page;disabled;events;tpl
+163,32,###Tier 2,~enabled;disabled;url;events;containers
+195,69,###Tier 3,~org;eventbrite;events;date;start
+264,82,##Selector Syntax,~selectors;event;attribute;description;data>Standard CSS selectors
+266,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
+285,11,###Explicit calendar and clock fields,~detail;pages;date;dates;explicit
+301,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
+322,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
+346,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;roy-thomson-massey-hall.yaml;coc.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;four-oh-one-richmond.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;toronto-reference-library.yaml;crows-theatre.yaml;harbourfront-centre.yaml;rcmusic;imagine-native.yaml;tarragon-theatre.yaml;moca.yaml;lula-lounge.yaml;dance-immersion.yaml;hot-docs.yaml
+386,5,###rom.yaml,~events;whats;rom;url;120
+391,5,###toronto-symphony-orchestra.yaml,~card;event;date;events;189
+462,8,###xtsc.yaml,~event;events;zuluru;data;dates
+470,10,###york-university.yaml,~mec;ics;feed;tier;events
+480,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
 -->
 
 # GTA Event Source Configs
@@ -115,6 +115,8 @@ found. Select dates from the expanded content, and verify them on the live page.
 | bloor-yorkville-bia | **enabled** | WordPress Tribe | JSON-LD | Auto-extracted from HTML schema |
 | buddies-in-bad-times | **enabled** | Generic JSON-LD | JSON-LD | Auto-extracted from HTML schema |
 | york-university | **enabled** | WordPress MEC | ICS feed | `https://events.yorku.ca/?mec-ical-feed=1` |
+
+For JSON-LD listings missing a public registration link, see [Registration links from Tier 0 event pages](../../docs/integration/scraper.md#registration-links-from-tier-0-event-pages) for the bounded `selectors.jsonld_details` option.
 
 ### Tier 1 (validated 2026-03-04)
 

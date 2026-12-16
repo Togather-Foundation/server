@@ -243,10 +243,11 @@ func (d *DefaultLocationConfig) ToPlaceInput() *events.PlaceInput {
 	}
 }
 
-// SelectorConfig holds CSS selectors used for Tier 1 (Colly) and Tier 2
-// (Rod headless) scraping. All fields map to their YAML and JSONB column
-// names via the yaml/json struct tags.
+// SelectorConfig holds extraction selectors for Tiers 1 and 2 and optional
+// detail selectors for Tier 0. The tags map fields to YAML and the selectors
+// JSONB column.
 type SelectorConfig struct {
+	JSONLDDetails *JSONLDDetailConfig `yaml:"jsonld_details,omitempty" json:"jsonld_details,omitempty"`
 	// DetailPages fetches dates and configured facts from same-origin event pages.
 	DetailPages *DetailPagesConfig `yaml:"detail_pages,omitempty" json:"detail_pages,omitempty"`
 	// OccurrenceIDFromStart derives an ID from the event URL and published start.
@@ -612,6 +613,7 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 	if cfg.Tier < 0 || cfg.Tier > 3 {
 		errs = append(errs, fmt.Sprintf("tier: must be 0, 1, 2, or 3, got %d", cfg.Tier))
 	}
+	errs = append(errs, validateJSONLDDetails(cfg, directExtraction)...)
 	errs = append(errs, validateExplicitDate(cfg.Selectors.ExplicitDate)...)
 	if cfg.Selectors.DetailPages != nil {
 		d := cfg.Selectors.DetailPages

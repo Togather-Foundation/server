@@ -348,18 +348,14 @@ func FetchFullDescription(ctx context.Context, eventURL string, client *http.Cli
 	}
 	client = safeClient(client, blockRedirects)
 
-	resp, err := fetchWithRetry(ctx, client, eventURL)
+	doc, err := loadHTMLDocument(ctx, client, eventURL, false)
 	if err != nil {
 		return ""
 	}
-	defer func() { _ = resp.Body.Close() }()
+	return fullDescriptionFromDocument(doc)
+}
 
-	limitedBody := io.LimitReader(resp.Body, 10*1024*1024) // 10 MiB
-	doc, err := goquery.NewDocumentFromReader(limitedBody)
-	if err != nil {
-		return ""
-	}
-
+func fullDescriptionFromDocument(doc *goquery.Document) string {
 	for _, sel := range tribeEventsDescriptionSelectors {
 		var parts []string
 		doc.Find(sel).Each(func(_ int, s *goquery.Selection) {

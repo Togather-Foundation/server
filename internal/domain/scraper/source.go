@@ -29,7 +29,7 @@ type Source struct {
 	TLSFingerprint                string
 	Enabled                       bool
 	MaxPages                      int
-	Selectors                     []byte // JSONB: encoded SelectorConfig; nil for Tier 0
+	Selectors                     []byte // JSONB: encoded SelectorConfig; optional for Tier 0
 	Notes                         string
 	ExcludeURLPattern             string
 	ExcludeTitlePattern           string

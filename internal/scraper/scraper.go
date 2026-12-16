@@ -724,6 +724,10 @@ func (s *Scraper) scrapeTier0(ctx context.Context, source SourceConfig, opts Scr
 	return s.runWithTracking(ctx, &result, func(ctx context.Context) (int, []events.EventInput, []string, error) {
 		opts.TLSFingerprint = source.TLSFingerprint
 		var allRawEvents []json.RawMessage
+		var detailCandidates map[string]jsonldDetailCandidate
+		if source.Selectors.JSONLDDetails != nil {
+			detailCandidates = make(map[string]jsonldDetailCandidate)
+		}
 		urlList := source.GetURLs()
 		failCount := 0
 		for _, u := range urlList {
@@ -735,6 +739,9 @@ func (s *Scraper) scrapeTier0(ctx context.Context, source SourceConfig, opts Scr
 				continue
 			}
 			allRawEvents = append(allRawEvents, rawEvts...)
+			if detailCandidates != nil {
+				collectJSONLDDetailCandidates(detailCandidates, u, rawEvts)
+			}
 		}
 		// failCount > 0 guards against the empty-list case (0 == 0 would fire spuriously).
 		if failCount > 0 && failCount == len(urlList) {
@@ -782,6 +789,10 @@ func (s *Scraper) scrapeTier0(ctx context.Context, source SourceConfig, opts Scr
 					evt.LifecycleState = "review"
 				}
 			}
+		}
+
+		if len(detailCandidates) > 0 {
+			s.enrichJSONLDDetails(ctx, source, opts, valid, detailCandidates)
 		}
 
 		return len(rawEvents), valid, nil, nil
@@ -1439,6 +1450,17 @@ func (s *Scraper) normalizeJSONLDEvents(rawEvents []json.RawMessage, source Sour
 	return groupJSONLDEvents(rawEvents, source, limit, s.logger)
 }
 
+func jsonLDGroupingIdentity(raw json.RawMessage) (name, eventURL string, err error) {
+	var peek struct {
+		Name json.RawMessage `json:"name"`
+		URL  json.RawMessage `json:"url"`
+	}
+	if err := json.Unmarshal(raw, &peek); err != nil {
+		return "", "", err
+	}
+	return extractStringValue(peek.Name), extractStringValue(peek.URL), nil
+}
+
 // groupJSONLDEvents groups raw JSON-LD Event objects by (URL, Name) composite
 // key so that multiple separate Event objects describing different dates of the
 // same show are consolidated into a single EventInput with Occurrences.
@@ -1449,11 +1471,6 @@ func (s *Scraper) normalizeJSONLDEvents(rawEvents []json.RawMessage, source Sour
 // Events without a URL are not grouped (each becomes its own EventInput) to
 // avoid false merges on events that merely share a name.
 func groupJSONLDEvents(rawEvents []json.RawMessage, source SourceConfig, limit int, logger zerolog.Logger) ([]events.EventInput, int) {
-	// Peek struct to extract URL+Name without full normalization.
-	type peekEvent struct {
-		Name json.RawMessage `json:"name"`
-		URL  json.RawMessage `json:"url"`
-	}
 
 	type group struct {
 		key  string
@@ -1464,15 +1481,12 @@ func groupJSONLDEvents(rawEvents []json.RawMessage, source SourceConfig, limit i
 	ungroupedIdx := 0
 
 	for _, raw := range rawEvents {
-		var peek peekEvent
-		if err := json.Unmarshal(raw, &peek); err != nil {
+		name, url, err := jsonLDGroupingIdentity(raw)
+		if err != nil {
 			logger.Debug().Str("source", source.Name).Err(err).
 				Msg("scraper: skipping unparseable JSON-LD event during grouping")
 			continue
 		}
-
-		name := extractStringValue(peek.Name)
-		url := extractStringValue(peek.URL)
 
 		var key string
 		if url != "" {
