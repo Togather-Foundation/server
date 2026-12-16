@@ -19,6 +19,13 @@ license: "CC0-1.0"
 domain: music
 enabled: true
 max_pages: 3
+default_location:
+  name: "The Rex Hotel Jazz and Blues Bar"
+  street_address: "194 Queen St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5V 1Z1"
+  address_country: "CA"
 selectors:
   event_list: "article.eventlist-event"
   name: "h1.eventlist-title"

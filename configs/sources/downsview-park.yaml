@@ -11,6 +11,13 @@ license: "CC0-1.0"
 domain: community
 enabled: true
 max_pages: 3
+default_location:
+  name: "Downsview Park"
+  street_address: "70 Canuck Ave"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M3K 2C5"
+  address_country: "CA"
 selectors:
   event_list: "article.node--type-event"
   name: "h3 .field--name-title"

@@ -27,6 +27,13 @@ license: "CC0-1.0"
 # event_domain: public square — concerts, festivals, markets, movies, fitness
 domain: culture
 enabled: true
+default_location:
+  name: "Sankofa Square"
+  street_address: "1 Dundas St E"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5B 2R8"
+  address_country: "CA"
 sitemap:
   url: "https://www.sankofasquare.ca/sitemap.xml"
   filter_pattern: "/calendar/202[6-9]/"
