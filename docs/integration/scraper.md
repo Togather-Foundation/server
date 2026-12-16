@@ -1085,9 +1085,11 @@ locations for date/time information.
 When `date_selectors` is set, it takes priority over `start_date`/`end_date`.
 If `date_selectors` produces no result, the scraper falls back to `start_date`/`end_date`.
 
-Existing configs using `start_date` with ISO 8601 dates (e.g. `"2026-05-10T19:00:00"`)
-or `<time datetime="...">` attributes continue to work unchanged — the fuzzy parser
-detects partial ISO 8601 and passes through without modification.
+JSON-LD and the `start_date`, `end_date`, and `date_selectors` fields accept
+ISO 8601 timestamps with compact numeric UTC offsets. For example, the scraper
+converts `2026-12-10T16:00:00-0500` to `2026-12-10T16:00:00-05:00` before ingest.
+For selector-based timestamps without an offset, the scraper applies the source
+timezone.
 
 #### Multi-Occurrence Consolidation
 

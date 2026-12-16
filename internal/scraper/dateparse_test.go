@@ -528,6 +528,19 @@ func TestNormalizeDateToRFC3339(t *testing.T) {
 	}
 }
 
+func TestNormalizeStartDate_CompactOffsets(t *testing.T) {
+	t.Parallel()
+
+	const input = "2026-12-10T16:00:00.125+0530"
+	const want = "2026-12-10T16:00:00.125+05:30"
+	for _, raw := range []RawEvent{{StartDate: input}, {DateParts: []string{input}}} {
+		start, _, inferred := normalizeStartDate(raw, "America/Toronto", testNow())
+		if start != want || inferred {
+			t.Errorf("normalizeStartDate(%+v) = %q, inferred = %t; want %q, inferred = false", raw, start, inferred, want)
+		}
+	}
+}
+
 // ── normalizeStartDate ────────────────────────────────────────────────
 
 func TestNormalizeStartDate(t *testing.T) {
