@@ -205,6 +205,9 @@ paths:
         A `Link: rel=alternate; type=text/calendar` header is included in the response
         pointing to the corresponding ICS feed URL.
 
+        Unrecognised query parameters are ignored and listed in the response
+        `warnings`. Check these warnings if the results appear unfiltered.
+
         Each SEL node serves one configured geographic boundary (see
         GEOGRAPHIC_BOUNDARY_CONFIG_FILE, default configs/boundary.yaml). The `city`
         and `region` filters are interpreted against that boundary, not against
@@ -749,6 +752,7 @@ paths:
         Query places (venues) with optional filters. Returns paginated JSON-LD.
         Supports proximity search via `near_lat` + `near_lon` (+ optional `radius`),
         or `near_place` to geocode a place name first.
+        Unrecognised query parameters are silently ignored.
       tags: [Places]
       security: []
       parameters:
@@ -817,7 +821,9 @@ paths:
     get:
       operationId: listOrganizations
       summary: List organizations
-      description: Query organizations (event organizers) with optional filters. Returns paginated JSON-LD.
+      description: |
+        Query organizations (event organizers) with optional filters. Returns paginated JSON-LD.
+        Unrecognised query parameters are silently ignored.
       tags: [Organizations]
       security: []
       parameters:
