@@ -1081,6 +1081,7 @@ SEL CI pipeline validates:
 2. **Integration Tests**: All integration tests pass with race detector
 3. **Coverage**: ≥35% code coverage (current CI threshold)
 4. **Linting**: Code passes golangci-lint
+   Run `make install-golangci-lint` and then `make lint` locally. Both Make and GitHub Actions read the pinned release from `.golangci-lint-version`.
 5. **SHACL Validation**: JSON-LD exports conform to Artsdata shapes
 6. **Build**: `make build` succeeds
 7. **Migrations**: Migrations apply and rollback cleanly

@@ -140,6 +140,7 @@ func TestConsolidate_PromotePath_HappyPath(t *testing.T) {
 	}
 	if result == nil {
 		t.Fatal("expected non-nil result")
+		return
 	}
 	if result.Event == nil || result.Event.ULID != consolidateCanonULID {
 		t.Errorf("expected canonical event ULID %s, got: %+v", consolidateCanonULID, result.Event)

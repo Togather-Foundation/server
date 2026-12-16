@@ -389,33 +389,27 @@ e2e-pytest:
 	@echo ""
 	@uvx --from playwright --with playwright --with pytest pytest tests/e2e/test_email_validation.py tests/e2e/test_password_strength.py tests/e2e/test_modal_cleanup.py -v
 
-# Run linter (requires golangci-lint)
-lint:
-	@echo "Running linter..."
-	@if command -v golangci-lint > /dev/null 2>&1; then \
-		golangci-lint run --allow-parallel-runners ./...; \
-	elif [ -f $(HOME)/go/bin/golangci-lint ]; then \
-		$(HOME)/go/bin/golangci-lint run --allow-parallel-runners ./...; \
-	elif [ -f $(GOPATH)/bin/golangci-lint ]; then \
-		$(GOPATH)/bin/golangci-lint run --allow-parallel-runners ./...; \
-	else \
-		echo "golangci-lint not found. Install with 'make install-tools'"; \
-		exit 1; \
-	fi
+# Use the same release as GitHub Actions.
+GOLANGCI_LINT_VERSION := $(shell cat .golangci-lint-version)
+GOLANGCI_LINT_DIR := $(HOME)/go/bin/golangci-lint-$(GOLANGCI_LINT_VERSION)
+GOLANGCI_LINT := $(GOLANGCI_LINT_DIR)/golangci-lint
 
-# Cold-cache lint for debugging GitHub Actions failures locally. Not for normal use.
-lint-debug-cold:
-	@echo "Running linter with cold cache (GH Actions debug mode)..."
-	@if command -v golangci-lint > /dev/null 2>&1; then \
-		GOLANGCI_LINT_CACHE=$$(mktemp -d) golangci-lint run --timeout=5m --allow-parallel-runners ./...; \
-	elif [ -f $(HOME)/go/bin/golangci-lint ]; then \
-		GOLANGCI_LINT_CACHE=$$(mktemp -d) $(HOME)/go/bin/golangci-lint run --timeout=5m --allow-parallel-runners ./...; \
-	elif [ -f $(GOPATH)/bin/golangci-lint ]; then \
-		GOLANGCI_LINT_CACHE=$$(mktemp -d) $(GOPATH)/bin/golangci-lint run --timeout=5m --allow-parallel-runners ./...; \
-	else \
-		echo "golangci-lint not found. Install with 'make install-tools'"; \
-		exit 1; \
-		fi
+.PHONY: check-golangci-lint install-golangci-lint
+check-golangci-lint:
+	@test -x "$(GOLANGCI_LINT)" || { echo "Install golangci-lint $(GOLANGCI_LINT_VERSION) with 'make install-golangci-lint'"; exit 1; }
+
+install-golangci-lint:
+	curl -fsSL https://raw.githubusercontent.com/golangci/golangci-lint/$(GOLANGCI_LINT_VERSION)/install.sh | sh -s -- -b "$(GOLANGCI_LINT_DIR)" "$(GOLANGCI_LINT_VERSION)"
+	@"$(GOLANGCI_LINT)" version
+
+lint: check-golangci-lint
+	@"$(GOLANGCI_LINT)" run --timeout=5m --allow-parallel-runners ./...
+
+# Cold-cache lint for debugging GitHub Actions failures locally.
+lint-debug-cold: check-golangci-lint
+	@cache_dir=$$(mktemp -d) && \
+	trap 'rm -rf "$$cache_dir"' EXIT && \
+	GOLANGCI_LINT_CACHE="$$cache_dir" "$(GOLANGCI_LINT)" run --timeout=5m --allow-parallel-runners ./...
 
 # Validate OpenAPI specification
 lint-openapi:
@@ -879,13 +873,10 @@ restart-slot:
 	fi
 
 # Install development tools
-install-tools:
+install-tools: install-golangci-lint
 	@echo "Installing development tools..."
 	@echo ""
 	@echo "==> Installing Go tools..."
-	@echo "Installing golangci-lint v2.11.2..."
-	@curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(HOME)/go/bin v2.11.2 && \
-	echo "✓ golangci-lint v2.11.2 installed"
 	@echo "Installing air (live reload)..."
 	@go install github.com/air-verse/air@latest
 	@echo "Installing sqlc..."

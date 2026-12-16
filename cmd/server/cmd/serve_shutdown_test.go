@@ -87,8 +87,8 @@ func TestServeSIGTERMWithOpenMCPStream(t *testing.T) {
 		require.NoError(t, err)
 	case <-time.After(drainLimit):
 		_ = child.Process.Kill()
-		<-done
-		t.Fatalf("server did not exit within %s of SIGTERM with an open MCP stream", drainLimit)
+		err := <-done
+		t.Fatalf("server did not exit within %s of SIGTERM with an open MCP stream (wait error: %v)", drainLimit, err)
 	}
 	_, err = io.Copy(io.Discard, response.Body)
 	require.NoError(t, err, "the client should receive a clean end of stream")

@@ -506,6 +506,7 @@ func TestCreateAPIKey(t *testing.T) {
 				}
 				if keyInfo == nil {
 					t.Fatal("expected key info, got nil")
+					return
 				}
 				if keyInfo.Role != DeveloperAPIKeyRole {
 					t.Errorf("expected role=%s, got %s", DeveloperAPIKeyRole, keyInfo.Role)
