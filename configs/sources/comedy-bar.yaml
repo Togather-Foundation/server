@@ -1,17 +1,27 @@
 name: "comedy-bar"
-# Tier 2. Server-rendered event listings — Colly works without headless.
-# Previous URL https://comedybar.ca/public/event was broken (404).
-# New URL https://comedybar.ca/events/1 confirmed working (634 events).
+# The publisher labels /events/1 as Bloor and /events/2 as Danforth.
 url: "https://comedybar.ca/events/1"
-tier: 2
+tier: 1
 schedule: "daily"
 trust_level: 6
 license: "CC0-1.0"
 domain: arts
 enabled: true
 max_pages: 3
+default_location:
+  name: "Comedy Bar Bloor"
+  street_address: "945 Bloor St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M6H 1L5"
+  address_country: "CA"
 selectors:
-  event_list: "div.card"
+  event_list: "#list div.card"
   name: ".card-title"
-  start_date: ".list-header"
   url: "a.card-title"
+  explicit_date:
+    date:
+      selector: "a.card-title::href"
+      pattern: '[?&]ev=(\d{4}-\d{2}-\d{2})T'
+    start_time:
+      selector: "div.row.align-items-center > div.h6.col-md-auto"
