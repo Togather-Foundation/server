@@ -25,7 +25,7 @@ admin-access.md,78,admin;api;key;togather;staging;token;jwt;remote
 delivery.md,77,review;work;git;branch;handoff;merge;report;scope
 deployment.md,28,deploy;deployment;docs;scripts;staging;env;run;agent
 scraper-sources.md,43,source;feed;scraper;event;url;identity;config;ingest
-verification.md,89,run;agent;scripts;local;test;race;scraper;worktree
+verification.md,90,run;agent;scripts;local;test;race;scraper;worktree
 docs/contributors/meta/
 agent_workflows.md,211,code;commits;test;beads;docs;lines;tests;feb
 docs/deploy/

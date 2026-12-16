@@ -1,11 +1,11 @@
 <!-- AGENT:NAV
 purpose:~run;agent;scripts;local;test;race;scraper;worktree
-lines:89
+lines:90
 nav[4]{s,n,name,about}:
-11,79,#Verification and worktree setup,~run;agent;scripts;local;test
-13,77,##Fast Path,~run;agent;scripts;local;test
+11,80,#Verification and worktree setup,~run;agent;scripts;local;test
+13,78,##Fast Path,~run;agent;scripts;local;test
 51,16,###Scraper-only verification,~run;scraper;affected;changes;full
-67,23,###Testing from temporary worktrees,~worktree;deploy;env;local;run
+67,24,###Testing from temporary worktrees,~deploy;worktree;env;docker;local
 -->
 
 # Verification and worktree setup
@@ -68,8 +68,9 @@ behavior. Required repository checks and branch protections still apply.
 
 Git worktrees do not include ignored per-checkout files. After adding a worktree,
 run `scripts/worktree-setup.sh <worktree-path>` from the main checkout. It links
-the root `.env`, copies generated embedded web assets, and creates local output
-directories. For a fresh clone, run `scripts/agent-run.sh make webfiles-bootstrap`
+the root `.env` and `deploy/docker/.env` when present, copies generated embedded
+web assets, and creates local output directories. For a fresh clone, run
+`scripts/agent-run.sh make webfiles-bootstrap`
 before Go checks to generate `web/robots.txt` and `web/sitemap.xml` from tracked
 templates. Before `make ci`, ensure both repo-root `.env` (used by Compose
 `env_file`) and `deploy/docker/.env` (used for Compose interpolation) are present;

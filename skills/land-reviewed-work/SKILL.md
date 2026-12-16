@@ -79,7 +79,7 @@ reaches the build target that normally runs the bootstrap.
 
 For full CI, Compose validation requires both `deploy/docker/.env` for variable
 interpolation and the repo-root `.env` referenced by Compose `env_file` entries.
-The worktree helper links the repo-root `.env` when it exists. If either file is
+The worktree helper links both files from the source checkout when present. If either file is
 missing, supply the approved local configuration and keep both files ignored.
 Check that the environment permits Docker and loopback listeners for the tests, and network access if
 `govulncheck` needs to fetch its database.
