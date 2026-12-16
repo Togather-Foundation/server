@@ -99,6 +99,7 @@ mkdir_if_missing() {
 
 echo "Symlinking shared config files..."
 symlink ".env"
+symlink "deploy/docker/.env"
 symlink ".deploy.conf.staging"
 symlink ".deploy.conf.production"
 symlink ".agent-keys"
