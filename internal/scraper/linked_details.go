@@ -142,7 +142,7 @@ func loadHTMLDocument(ctx context.Context, client *http.Client, targetURL string
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	var body io.Reader = io.LimitReader(resp.Body, maxHTMLBodyBytes)
+	body := io.LimitReader(resp.Body, maxHTMLBodyBytes)
 	if rejectOversize {
 		data, err := io.ReadAll(io.LimitReader(resp.Body, maxHTMLBodyBytes+1))
 		if err != nil {
