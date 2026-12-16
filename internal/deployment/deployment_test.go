@@ -40,6 +40,7 @@ func TestLoadState_NewFile(t *testing.T) {
 
 	if state == nil {
 		t.Fatal("LoadState() returned nil state")
+		return
 	}
 
 	if state.Environment != "" {

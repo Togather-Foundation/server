@@ -66,7 +66,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.8
+          version-file: .golangci-lint-version
           args: --timeout=5m
 
       - name: Check formatting

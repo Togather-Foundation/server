@@ -1,6 +1,7 @@
 package scraper
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -18,13 +19,13 @@ func NewChromeFingerprintTransport() http.RoundTripper {
 	return &chromeFingerprintTransport{
 		Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment,
-			DialTLS: func(network, addr string) (net.Conn, error) {
+			DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 				host, _, err := net.SplitHostPort(addr)
 				if err != nil {
 					return nil, err
 				}
 
-				tcpConn, err := net.Dial(network, addr)
+				tcpConn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 				if err != nil {
 					return nil, err
 				}
@@ -35,7 +36,7 @@ func NewChromeFingerprintTransport() http.RoundTripper {
 					return nil, fmt.Errorf("uTLS setup for %s: %w", host, err)
 				}
 
-				if err := uconn.Handshake(); err != nil {
+				if err := uconn.HandshakeContext(ctx); err != nil {
 					_ = uconn.Close()
 					return nil, err
 				}
