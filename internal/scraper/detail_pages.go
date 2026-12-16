@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/rs/zerolog"
 )
@@ -33,6 +34,40 @@ func sameOrigin(a, b *url.URL) bool {
 	return a != nil && b != nil && (a.Scheme == "http" || a.Scheme == "https") && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host) && b.User == nil
 }
 
+// detailFetchOrigin validates explicitly configured canonical host aliases. The
+// selected host becomes the origin for the request and every redirect hop.
+func detailFetchOrigin(source SourceConfig) (*url.URL, error) {
+	cfg := source.Selectors.DetailPages
+	if cfg.FetchOrigin == "" {
+		return nil, nil
+	}
+	urls := source.GetURLs()
+	if !cfg.Venue.inline() || len(urls) != 1 {
+		return nil, fmt.Errorf("detail_pages.fetch_origin: requires an inline venue and a single listing URL")
+	}
+	canonical, err := url.Parse(cfg.FetchOrigin)
+	if err != nil || canonical.User != nil || canonical.Hostname() == "" ||
+		(canonical.Scheme != "https" && canonical.Scheme != "http") ||
+		canonical.Path != "" || canonical.RawQuery != "" || canonical.ForceQuery ||
+		strings.Contains(cfg.FetchOrigin, "#") {
+		return nil, fmt.Errorf("detail_pages.fetch_origin: must be an absolute HTTP(S) origin without a path, query, fragment, or credentials")
+	}
+	listing, err := url.Parse(urls[0])
+	if err != nil || listing.User != nil || listing.Hostname() == "" {
+		return nil, fmt.Errorf("detail_pages.fetch_origin: invalid listing URL")
+	}
+	host, alias := strings.ToLower(listing.Hostname()), strings.ToLower(canonical.Hostname())
+	apex, www := host, alias
+	if strings.HasPrefix(host, "www.") {
+		apex, www = alias, host
+	}
+	if canonical.Scheme != listing.Scheme || canonical.Port() != listing.Port() ||
+		strings.HasPrefix(apex, "www.") || www != "www."+apex {
+		return nil, fmt.Errorf("detail_pages.fetch_origin: must be the listing's www or apex alias on the same scheme and port")
+	}
+	return canonical, nil
+}
+
 // fetchDetailDates loads dates and configured facts from organizer detail pages.
 // A failed or capped detail fetch drops the listing. The public event URL and
 // feed URL always remain the listing values.
@@ -40,6 +75,10 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 	cfg := source.Selectors.DetailPages
 	if cfg == nil {
 		return raw, nil, nil
+	}
+	canonical, err := detailFetchOrigin(source)
+	if err != nil {
+		return nil, nil, err
 	}
 	var idPattern, addressPattern *regexp.Regexp
 	if cfg.EventIDPattern != "" {
@@ -81,7 +120,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 		}
 		if previous, ok := cache[listing.URL]; ok {
 			if previous != nil {
-				result = append(result, mergeDetailDate(listing, *previous))
+				result = append(result, mergeDetailDate(listing, *previous, cfg.Selectors != nil))
 			}
 			continue
 		}
@@ -121,40 +160,24 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			timeout = fetchTimeout
 		}
 		requestCtx, cancel := context.WithTimeout(ctx, timeout)
-		extractor := NewCollyExtractor(logger)
-		extractor.SetTransport(sameOriginTransport{origin: origin, base: base, ctx: requestCtx})
-		extractor.SetRateLimit(delay)
-		clone := source
-		clone.URL = listing.URL
-		clone.URLs = nil
-		clone.Selectors = cfg.Selectors
-		clone.MaxPages = 1
-		clone.Selectors.DetailPages = nil
-		if cfg.Venue != nil {
-			// The detail's link is used only for fetching the venue. The
-			// listing URL remains the public event URL and identity input.
-			clone.Selectors.URL = cfg.Venue.Link
+		target := listing.URL
+		if canonical != nil {
+			u.Host = canonical.Host
+			target, origin = u.String(), canonical
 		}
-		details, _, err := extractor.ScrapeWithSelectors(requestCtx, clone)
+		detail, err := fetchEventDetail(requestCtx, source, target, origin, base, timeout, delay, addressPattern, logger)
 		cancel()
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		if err != nil || len(details) != 1 {
-			failures++
-			cache[listing.URL] = nil
-			continue
-		}
-		detail := details[0]
-		// A detail without a parsable date must not silently inherit the index date.
-		start, _, _ := normalizeStartDate(detail, source.GetTimezone(), time.Now())
-		if start == "" {
+		if err != nil {
+			logger.Warn().Err(err).Str("url", listing.URL).Msg("scraper: could not extract event detail")
 			failures++
 			cache[listing.URL] = nil
 			continue
 		}
 		detail.SourceEventID = sourceEventID
-		if cfg.Venue != nil && detail.URL != "" {
+		if cfg.Venue != nil && !cfg.Venue.inline() && detail.URL != "" {
 			place, exists := venueCache[detail.URL]
 			if !exists {
 				if err := waitForDetailRequest(ctx, delay); err != nil {
@@ -180,12 +203,67 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			detail.Place = place
 		}
 		cache[listing.URL] = &detail
-		result = append(result, mergeDetailDate(listing, detail))
+		result = append(result, mergeDetailDate(listing, detail, cfg.Selectors != nil))
 	}
 	if failures > 0 {
 		return result, []string{fmt.Sprintf("detail_pages_incomplete: %d listing(s) could not be fetched or exceeded the detail cap", failures)}, nil
 	}
 	return result, nil, nil
+}
+
+// fetchEventDetail either reads a venue from the event page alone or applies the
+// configured event selectors and observes the same HTML for inline venues.
+func fetchEventDetail(ctx context.Context, source SourceConfig, target string, origin *url.URL, base http.RoundTripper, timeout, delay time.Duration, addressPattern *regexp.Regexp, logger zerolog.Logger) (RawEvent, error) {
+	cfg := source.Selectors.DetailPages
+	if cfg.Selectors == nil {
+		if !cfg.Venue.inline() {
+			return RawEvent{}, fmt.Errorf("detail selectors are required without an inline venue")
+		}
+		doc, err := fetchLinkedDetailPage(ctx, &http.Client{Transport: base, Timeout: timeout}, origin, target, logger)
+		if err != nil {
+			return RawEvent{}, err
+		}
+		place, err := extractLinkedVenue(doc, *cfg.Venue, addressPattern)
+		return RawEvent{Place: place}, err
+	}
+
+	extractor := NewCollyExtractor(logger)
+	extractor.SetTransport(sameOriginTransport{origin: origin, base: base, ctx: ctx})
+	extractor.SetRateLimit(delay)
+	clone := source
+	clone.URL = target
+	clone.URLs = nil
+	clone.Selectors = *cfg.Selectors
+	clone.MaxPages = 1
+	clone.Selectors.DetailPages = nil
+	var doc *goquery.Document
+	var observeDocument func(*goquery.Document)
+	if cfg.Venue.inline() {
+		observeDocument = func(page *goquery.Document) { doc = page }
+	} else if cfg.Venue != nil {
+		// This link is only used for the venue fetch. The listing URL remains
+		// the public event URL and identity input.
+		clone.Selectors.URL = cfg.Venue.Link
+	}
+	details, _, err := extractor.scrapeWithSelectors(ctx, clone, observeDocument)
+	if err != nil {
+		return RawEvent{}, err
+	}
+	if len(details) != 1 {
+		return RawEvent{}, fmt.Errorf("expected one detail event, got %d", len(details))
+	}
+	detail := details[0]
+	start, _, _ := normalizeStartDate(detail, source.GetTimezone(), time.Now())
+	if start == "" {
+		return RawEvent{}, fmt.Errorf("detail event has no parseable date")
+	}
+	if cfg.Venue.inline() {
+		if doc == nil {
+			return RawEvent{}, fmt.Errorf("detail event has no HTML document")
+		}
+		detail.Place, err = extractLinkedVenue(doc, *cfg.Venue, addressPattern)
+	}
+	return detail, err
 }
 
 func waitForDetailRequest(ctx context.Context, delay time.Duration) error {
@@ -198,11 +276,13 @@ func waitForDetailRequest(ctx context.Context, delay time.Duration) error {
 		return nil
 	}
 }
-func mergeDetailDate(listing, detail RawEvent) RawEvent {
-	listing.StartDate = detail.StartDate
-	listing.EndDate = detail.EndDate
-	listing.DateParts = detail.DateParts
-	listing.ExplicitDate = detail.ExplicitDate
+func mergeDetailDate(listing, detail RawEvent, useDetailDates bool) RawEvent {
+	if useDetailDates {
+		listing.StartDate = detail.StartDate
+		listing.EndDate = detail.EndDate
+		listing.DateParts = detail.DateParts
+		listing.ExplicitDate = detail.ExplicitDate
+	}
 	if detail.RegistrationURL != "" {
 		listing.RegistrationURL = detail.RegistrationURL
 	}

@@ -174,7 +174,8 @@ type SourceConfig struct {
 
 type DetailPagesConfig struct {
 	MaxPages       int                    `yaml:"max_pages" json:"max_pages"`
-	Selectors      SelectorConfig         `yaml:"selectors" json:"selectors"`
+	FetchOrigin    string                 `yaml:"fetch_origin,omitempty" json:"fetch_origin,omitempty"`
+	Selectors      *SelectorConfig        `yaml:"selectors,omitempty" json:"selectors,omitempty"`
 	EventIDPattern string                 `yaml:"event_id_pattern,omitempty" json:"event_id_pattern,omitempty"`
 	Venue          *LinkedVenueConfig     `yaml:"venue,omitempty" json:"venue,omitempty"`
 	Organizer      *DetailOrganizerConfig `yaml:"organizer,omitempty" json:"organizer,omitempty"`
@@ -626,14 +627,23 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		if strings.TrimSpace(cfg.Selectors.URL) == "" {
 			errs = append(errs, "detail_pages: selectors.url is required")
 		}
-		if strings.TrimSpace(d.Selectors.EventList) == "" || strings.TrimSpace(d.Selectors.Name) == "" {
-			errs = append(errs, "detail_pages.selectors: event_list and name are required")
+		if d.Selectors == nil {
+			if !d.Venue.inline() {
+				errs = append(errs, "detail_pages.selectors: event_list and name are required")
+			}
+		} else {
+			if strings.TrimSpace(d.Selectors.EventList) == "" || strings.TrimSpace(d.Selectors.Name) == "" {
+				errs = append(errs, "detail_pages.selectors: event_list and name are required")
+			}
+			if d.Selectors.Pagination != "" {
+				errs = append(errs, "detail_pages.selectors.pagination: not supported")
+			}
+			errs = append(errs, validateExplicitDate(d.Selectors.ExplicitDate)...)
 		}
-		if d.Selectors.Pagination != "" {
-			errs = append(errs, "detail_pages.selectors.pagination: not supported")
-		}
-		errs = append(errs, validateExplicitDate(d.Selectors.ExplicitDate)...)
 		errs = append(errs, validateLinkedDetails(cfg.Selectors)...)
+		if _, err := detailFetchOrigin(cfg); err != nil {
+			errs = append(errs, err.Error())
+		}
 	}
 	if cfg.Selectors.OccurrenceIDFromStart && cfg.Selectors.OccurrenceID != "" {
 		errs = append(errs, "selectors.occurrence_id_from_start and selectors.occurrence_id cannot both be set")

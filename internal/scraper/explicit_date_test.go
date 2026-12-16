@@ -27,7 +27,7 @@ func TestPublishedVenueDateSelectors(t *testing.T) {
 
 	bsmt, err := LoadSourceConfig("../../configs/sources/bsmt254.yaml", zerolog.Nop())
 	require.NoError(t, err)
-	bsmt.Selectors = bsmt.Selectors.DetailPages.Selectors
+	bsmt.Selectors = *bsmt.Selectors.DetailPages.Selectors
 	rows, _, err = extractEventsFromHTML(`<html><body><div class="eventSingleTitle"><h1>TORRE</h1></div><div class="datePull">December 17, 2026 / 1:04pm</div><div class="eventMeta">Doors 7pm</div></body></html>`, bsmt, bsmt.URL)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)

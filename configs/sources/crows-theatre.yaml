@@ -14,6 +14,15 @@ selectors:
   image: ".imgbox img"
   date_selectors:
     - ".txtbox .date"
+  detail_pages:
+    # The publisher serves show pages on www while the feed uses the apex host.
+    fetch_origin: "https://www.crowstheatre.com"
+    max_pages: 30
+    venue:
+      name: "#sideaccordion-directions-content .content > p > strong"
+      address: "#sideaccordion-directions-content .content > p"
+      address_pattern: '^[^\r\n\t]+[ \t]*\n\s*(?P<street_address>[0-9][^\r\n\t]+?)\s+(?P<address_locality>[^,\r\n\t]+),\s*(?P<address_region>[A-Z]{2})\s+(?:Canada\s+)?(?P<postal_code>[A-Z][0-9][A-Z] [0-9][A-Z][0-9])(?:\s|$)'
+      address_country: CA
 headless:
   wait_selector: ".postgrid .post"
   wait_network_idle: true

@@ -99,10 +99,14 @@ for supported YAML fields and limits.
 
 If primary event pages expose details absent from listing cards, use
 `selectors.detail_pages` when its same-origin selectors can express the page.
-Extract the stable source event ID from its primary event URL and verify that
-detail-page failures do not silently leave a listing-only event in the dry run.
-For a linked physical venue, verify its address fields and boundary against the
-venue page before recommending the config.
+Preserve existing source event IDs when repairing a source. For a new source,
+extract a stable ID from the primary event URL when the publisher exposes one.
+Verify that detail-page failures drop the affected listing in the dry run.
+For a venue published in the event detail HTML, omit `venue.link` and apply the
+venue selectors directly to that page. Omit the nested detail `selectors` to
+keep the listing dates when the detail page supplies only the venue. For inline
+and linked venues, verify the address fields and geographic boundary against
+the publisher. Check listing coverage, including off-site events. See [venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
 
 For feeds that explicitly withhold a physical venue until registration, verify
 the public city and registration link during dry-run review. The

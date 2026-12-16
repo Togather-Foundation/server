@@ -17,13 +17,17 @@ import (
 
 const maxLinkedDetailBodyBytes = 10 << 20
 
-// LinkedVenueConfig describes a public venue page linked from an event detail.
+// LinkedVenueConfig describes a venue on an event detail or linked venue page.
 type LinkedVenueConfig struct {
-	Link           string `yaml:"link" json:"link"`
+	Link           string `yaml:"link,omitempty" json:"link,omitempty"`
 	Name           string `yaml:"name" json:"name"`
 	Address        string `yaml:"address" json:"address"`
 	AddressPattern string `yaml:"address_pattern" json:"address_pattern"`
 	AddressCountry string `yaml:"address_country,omitempty" json:"address_country,omitempty"`
+}
+
+func (v *LinkedVenueConfig) inline() bool {
+	return v != nil && v.Link == ""
 }
 
 // DetailOrganizerConfig identifies the organizer shared by a listing's events.
@@ -78,8 +82,11 @@ func validateLinkedDetails(selectors SelectorConfig) []string {
 		}
 	}
 	if venue := cfg.Venue; venue != nil {
-		if strings.TrimSpace(venue.Link) == "" || strings.TrimSpace(venue.Name) == "" || strings.TrimSpace(venue.Address) == "" {
-			errs = append(errs, "detail_pages.venue: link, name, and address selectors are required")
+		if venue.Link != "" && strings.TrimSpace(venue.Link) == "" {
+			errs = append(errs, "detail_pages.venue.link: must be a nonblank selector when supplied")
+		}
+		if strings.TrimSpace(venue.Name) == "" || strings.TrimSpace(venue.Address) == "" {
+			errs = append(errs, "detail_pages.venue: name and address selectors are required")
 		}
 		re, err := regexp.Compile(venue.AddressPattern)
 		if err != nil || re.SubexpIndex("street_address") < 0 {
@@ -140,6 +147,9 @@ func extractLinkedVenue(doc *goquery.Document, cfg LinkedVenueConfig, pattern *r
 		return nil, fmt.Errorf("linked venue has no name")
 	}
 	if address == "" {
+		if cfg.inline() {
+			return nil, fmt.Errorf("inline venue has no address")
+		}
 		return nil, nil
 	}
 	parts := pattern.FindStringSubmatch(address)
