@@ -70,10 +70,10 @@ func assembleDateTimeParts(parts []string, timezone string, now time.Time) (star
 			continue
 		}
 
-		// RFC 3339 passthrough — check first to avoid false matches
+		// Recognize full timestamps first to avoid false matches
 		// from the time/date extractors on ISO strings.
-		if _, err := time.Parse(time.RFC3339, strings.TrimSpace(part)); err == nil {
-			return strings.TrimSpace(part), "", false
+		if timestamp := normalizeZonedTimestamp(part); timestamp != "" {
+			return timestamp, "", false
 		}
 
 		// Partial ISO 8601 (e.g. "2026-03-05T19:00:00", "2026-03-05"):
@@ -510,6 +510,29 @@ func normalizeWhitespace(s string) string {
 
 // ── Fuzzy RFC 3339 normalization ──────────────────────────────────────
 
+// normalizeZonedTimestamp preserves RFC 3339 and converts timestamps with a
+// compact ISO 8601 offset. An empty result leaves other date forms to the caller.
+func normalizeZonedTimestamp(s string) string {
+	if _, err := time.Parse(time.RFC3339, s); err == nil {
+		return s
+	}
+	// Compact offsets use HHMM. time.Parse accepts out-of-range zone
+	// components in some cases, so check their bounds before converting.
+	if len(s) < len("2006-01-02T15:04-0700") {
+		return ""
+	}
+	offset := s[len(s)-5:]
+	if offset[1:3] > "23" || offset[3:] > "59" {
+		return ""
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05-0700", "2006-01-02T15:04-0700"} {
+		if timestamp, err := time.Parse(layout, s); err == nil {
+			return timestamp.Format(time.RFC3339Nano)
+		}
+	}
+	return ""
+}
+
 // normalizeDateToRFC3339 attempts to convert a human-readable date/time
 // string into RFC 3339 format. If the input is already valid RFC 3339, it
 // is returned as-is. Partial ISO 8601 strings (no timezone suffix) are
@@ -527,9 +550,8 @@ func normalizeDateToRFC3339(s string, timezone string, now time.Time) (string, b
 	if s == "" {
 		return "", false
 	}
-	// Already RFC 3339? Return as-is.
-	if _, err := time.Parse(time.RFC3339, s); err == nil {
-		return s, false
+	if timestamp := normalizeZonedTimestamp(s); timestamp != "" {
+		return timestamp, false
 	}
 
 	// ISO 8601 without timezone (e.g. "2026-03-05T19:00:00" or "2026-03-05")?
@@ -706,7 +728,7 @@ func sourceValueIsAllDay(s string) bool {
 		return false
 	}
 	// Full RFC 3339 → timed instant.
-	if _, err := time.Parse(time.RFC3339, s); err == nil {
+	if normalizeZonedTimestamp(s) != "" {
 		return false
 	}
 	// Partial ISO 8601: date-only (len 10) → all-day; datetime → timed.
@@ -729,7 +751,7 @@ func datePartsAreAllDay(parts []string) bool {
 		if p == "" {
 			continue
 		}
-		if _, err := time.Parse(time.RFC3339, p); err == nil {
+		if normalizeZonedTimestamp(p) != "" {
 			return false
 		}
 		if isPartialISO8601(p) {

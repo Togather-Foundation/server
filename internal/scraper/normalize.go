@@ -523,24 +523,13 @@ func rawOrganizer(source SourceConfig) *events.OrganizationInput {
 
 // parseDate attempts to extract a date/datetime string from a json.RawMessage.
 // It handles plain strings, {"@value":"..."}, and {"@type":"Date","@value":"..."}.
-// The value is returned as-is without reformatting — let the server validate.
+// It canonicalizes supported explicit offsets and passes other forms through.
 func parseDate(raw json.RawMessage) string {
-	if len(raw) == 0 {
-		return ""
+	value := extractStringValue(raw)
+	if timestamp := normalizeZonedTimestamp(value); timestamp != "" {
+		return timestamp
 	}
-	// Try plain string first.
-	if s := extractStringValue(raw); s != "" {
-		return s
-	}
-	// Try typed value object: {"@type":"Date","@value":"..."} or {"@type":"DateTime","@value":"..."}
-	var obj struct {
-		AtType string `json:"@type"`
-		Value  string `json:"@value"`
-	}
-	if err := json.Unmarshal(raw, &obj); err == nil && obj.Value != "" {
-		return obj.Value
-	}
-	return ""
+	return value
 }
 
 // parseLocation converts a location JSON-LD value to a PlaceInput.

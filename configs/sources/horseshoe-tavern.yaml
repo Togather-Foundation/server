@@ -1,6 +1,6 @@
 name: "horseshoe-tavern"
 # Webflow static site with event listings. Events are rendered server-side with clean CSS structure.
-# Dates extracted in "Day, Month Date, Year" format; displayed times on page are not structured.
+# The publisher lists door times, which supply event start times.
 url: "https://horseshoetavern.com/"
 tier: 1
 schedule: "daily"
@@ -9,8 +9,17 @@ license: "CC0-1.0"
 domain: music
 enabled: true
 max_pages: 3
+default_location:
+  name: "The Horseshoe Tavern"
+  street_address: "370 Queen St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5V 2A2"
+  address_country: "CA"
 selectors:
   event_list: "div.schedule-event"
   name: "div.schedule-speaker-name"
-  start_date: "div.div-block-8 > div.schedule-event-time.tp:first-child"
-  url: "a.div-block-14"
+  url: "a.link-standard"
+  date_selectors:
+    - "div.div-block-8 > div.schedule-event-time.tp:first-child"
+    - "div.flex.ver > div.schedule-event-time.tp:last-child"

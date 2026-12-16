@@ -28,6 +28,26 @@ func mustJSON(v any) json.RawMessage {
 	return json.RawMessage(b)
 }
 
+func TestNormalizeJSONLDEvent_CompactOffsets(t *testing.T) {
+	t.Parallel()
+
+	raw := json.RawMessage(`{
+		"name": "Sankofa Square event",
+		"startDate": "2026-12-10T16:00:00-0500",
+		"endDate": {"@value": "2026-12-13T22:00:00.125-0430"},
+		"doorTime": "2026-12-10T20:30+0000"
+	}`)
+	got, err := NormalizeJSONLDEvent(raw, testSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.StartDate != "2026-12-10T16:00:00-05:00" ||
+		got.EndDate != "2026-12-13T22:00:00.125-04:30" ||
+		got.DoorTime != "2026-12-10T20:30:00Z" {
+		t.Errorf("unexpected timestamps: start=%q end=%q doors=%q", got.StartDate, got.EndDate, got.DoorTime)
+	}
+}
+
 // TestNormalizeJSONLDEvent covers the main NormalizeJSONLDEvent function.
 func TestNormalizeJSONLDEvent(t *testing.T) {
 	t.Parallel()

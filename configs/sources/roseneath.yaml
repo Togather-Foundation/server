@@ -34,6 +34,13 @@ license: "CC0-1.0"
 domain: education
 enabled: true
 max_pages: 1
+default_location:
+  name: "Roseneath Theatre"
+  street_address: "651 Dufferin St"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M6K 2B2"
+  address_country: "CA"
 selectors:
   event_list: "tr.wixui-table__row"
   name: "td:nth-child(1)"

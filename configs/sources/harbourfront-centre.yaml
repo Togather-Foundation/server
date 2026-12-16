@@ -10,6 +10,13 @@ license: "CC0-1.0"
 domain: arts
 enabled: true
 max_pages: 3
+default_location:
+  name: "Harbourfront Centre"
+  street_address: "235 Queens Quay W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5J 2G8"
+  address_country: "CA"
 selectors:
   event_list: ".wo-event"
   name: ".date-copy div:nth-child(2)"
