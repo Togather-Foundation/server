@@ -24,6 +24,15 @@ type OrganizationRepository struct {
 
 func (r *OrganizationRepository) List(ctx context.Context, filters organizations.Filters, paginationArgs organizations.Pagination) (organizations.ListResult, error) {
 	queryer := r.queryer()
+	if paginationArgs.IncludeTotal && r.tx == nil {
+		tx, err := beginCollectionSnapshot(ctx, r.pool)
+		if err != nil {
+			return organizations.ListResult{}, fmt.Errorf("begin organization collection snapshot: %w", err)
+		}
+		defer closeCollectionSnapshot(ctx, tx)
+		queryer = tx
+	}
+	var total *int64
 	queries := Queries{db: queryer}
 
 	var cursorTimestamp *time.Time
@@ -73,6 +82,14 @@ func (r *OrganizationRepository) List(ctx context.Context, filters organizations
 	}
 	if cursorName != nil {
 		cursorNameParam = pgtype.Text{String: *cursorName, Valid: true}
+	}
+
+	if paginationArgs.IncludeTotal {
+		count, err := queries.CountOrganizations(ctx, CountOrganizationsParams{City: cityParam, Query: queryParam})
+		if err != nil {
+			return organizations.ListResult{}, fmt.Errorf("count organizations: %w", err)
+		}
+		total = &count
 	}
 
 	// Select the appropriate query based on sort and order, and convert rows to domain objects
@@ -148,7 +165,7 @@ func (r *OrganizationRepository) List(ctx context.Context, filters organizations
 		}
 	}
 
-	result := organizations.ListResult{}
+	result := organizations.ListResult{Total: total}
 	if len(items) > limit {
 		items = items[:limit]
 		last := items[len(items)-1]

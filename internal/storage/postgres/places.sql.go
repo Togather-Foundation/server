@@ -22,6 +22,26 @@ func (q *Queries) CountAllPlaces(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countPlaces = `-- name: CountPlaces :one
+SELECT count(*)
+  FROM places p
+ WHERE p.deleted_at IS NULL
+   AND ($1::text IS NULL OR p.address_locality ILIKE '%' || $1 || '%')
+   AND ($2::text IS NULL OR p.name ILIKE '%' || $2 || '%' OR p.description ILIKE '%' || $2 || '%')
+`
+
+type CountPlacesParams struct {
+	City  pgtype.Text `json:"city"`
+	Query pgtype.Text `json:"query"`
+}
+
+func (q *Queries) CountPlaces(ctx context.Context, arg CountPlacesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPlaces, arg.City, arg.Query)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createPlaceTombstone = `-- name: CreatePlaceTombstone :exec
 INSERT INTO place_tombstones (place_id, place_uri, deleted_at, deletion_reason, superseded_by_uri, payload)
 VALUES ($1, $2, $3, $4, $5, $6)

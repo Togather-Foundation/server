@@ -38,11 +38,19 @@ func (h *OrganizationsHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filters, pagination, warnings, err := organizations.ParseFilters(r.URL.Query(), h.Loc)
+	query := r.URL.Query()
+	includeTotal, err := parseCollectionTotal(query)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
 	}
+
+	filters, pagination, warnings, err := organizations.ParseFilters(query, h.Loc)
+	if err != nil {
+		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
+		return
+	}
+	pagination.IncludeTotal = includeTotal
 
 	result, err := h.Service.List(r.Context(), filters, pagination)
 	if err != nil {
@@ -64,7 +72,7 @@ func (h *OrganizationsHandler) List(w http.ResponseWriter, r *http.Request) {
 		items = append(items, item)
 	}
 
-	writeJSON(w, http.StatusOK, listResponse{Items: items, NextCursor: result.NextCursor, Warnings: warnings}, contentTypeFromRequest(r))
+	writeJSON(w, http.StatusOK, listResponse{Items: items, NextCursor: result.NextCursor, Total: result.Total, Warnings: warnings}, contentTypeFromRequest(r))
 }
 
 func (h *OrganizationsHandler) Get(w http.ResponseWriter, r *http.Request) {

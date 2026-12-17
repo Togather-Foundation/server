@@ -83,6 +83,26 @@ func TestPlacesHandlerListSuccess(t *testing.T) {
 	require.Equal(t, "next", payload.NextCursor)
 }
 
+func TestPlacesHandlerListIncludeTotal(t *testing.T) {
+	repo := stubPlacesRepo{
+		listFn: func(_ places.Filters, pagination places.Pagination) (places.ListResult, error) {
+			require.True(t, pagination.IncludeTotal)
+			total := int64(7)
+			return places.ListResult{Total: &total, NextCursor: "more"}, nil
+		},
+	}
+	h := NewPlacesHandler(places.NewService(repo), "test", "https://example.org")
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/places?include_total=true", nil)
+	req.Header.Set("Accept", "application/ld+json")
+	res := httptest.NewRecorder()
+
+	h.List(res, req)
+
+	require.Equal(t, http.StatusOK, res.Code)
+	require.Equal(t, "application/ld+json", res.Header().Get("Content-Type"))
+	require.JSONEq(t, `{"items":[],"next_cursor":"more","total":7}`, res.Body.String())
+}
+
 func TestPlacesHandlerListValidationError(t *testing.T) {
 	repo := stubPlacesRepo{
 		listFn: func(filters places.Filters, pagination places.Pagination) (places.ListResult, error) {

@@ -47,6 +47,10 @@ func (s *Service) WithGeographicBoundaryConfig(cfg config.GeographicBoundaryConf
 
 func (s *Service) List(ctx context.Context, filters Filters, pagination Pagination) (ListResult, error) {
 	if !s.locationWithinNode(filters) {
+		if pagination.IncludeTotal {
+			var total int64
+			return ListResult{Total: &total}, nil
+		}
 		return ListResult{}, nil
 	}
 	return s.repo.List(ctx, filters, pagination)

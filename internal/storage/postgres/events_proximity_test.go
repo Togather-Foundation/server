@@ -156,24 +156,28 @@ func TestEventRepositoryListPaginationChoosesOccurrenceBeforeCursor(t *testing.T
 		require.NoError(t, err)
 	}
 	sort.Strings(tied)
-	last := insertEvent(t, ctx, pool, "Middle occurrence", "", org, near, "arts", "published", nil, start.Add(24*time.Hour))
+	last := insertEvent(t, ctx, pool, "Recurring middle occurrence", "", org, near, "arts", "published", nil, start.Add(24*time.Hour))
+	insertEvent(t, ctx, pool, "Recurring draft", "", org, near, "arts", "draft", nil, start)
 	expected := append(tied, last)
 	lat, lon, radius := 43.6532, -79.3832, 5.0
 	for _, tc := range []struct {
 		name    string
 		filters events.Filters
 	}{
-		{name: "without proximity"},
-		{name: "with proximity", filters: events.Filters{Latitude: &lat, Longitude: &lon, RadiusKm: &radius}},
+		{name: "without proximity", filters: events.Filters{PublicOnly: true}},
+		{name: "with proximity", filters: events.Filters{PublicOnly: true, Latitude: &lat, Longitude: &lon, RadiusKm: &radius}},
+		{name: "with proximity and text", filters: events.Filters{PublicOnly: true, Query: "recurring", Latitude: &lat, Longitude: &lon, RadiusKm: &radius}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string
 			var after string
 			for page := 0; ; page++ {
 				require.Less(t, page, len(expected)+1, "pagination must terminate without replaying later occurrences")
-				result, err := repo.List(ctx, tc.filters, events.Pagination{Limit: 1, After: after})
+				result, err := repo.List(ctx, tc.filters, events.Pagination{Limit: 1, After: after, IncludeTotal: true})
 				require.NoError(t, err)
 				require.Len(t, result.Events, 1)
+				require.NotNil(t, result.Total)
+				require.EqualValues(t, len(expected), *result.Total)
 				got = append(got, result.Events[0].ULID)
 				if result.NextCursor == "" {
 					break

@@ -22,6 +22,26 @@ func (q *Queries) CountAllOrganizations(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countOrganizations = `-- name: CountOrganizations :one
+SELECT count(*)
+  FROM organizations o
+ WHERE o.deleted_at IS NULL
+   AND ($1::text IS NULL OR o.address_locality ILIKE '%' || $1 || '%')
+   AND ($2::text IS NULL OR o.name ILIKE '%' || $2 || '%' OR o.legal_name ILIKE '%' || $2 || '%')
+`
+
+type CountOrganizationsParams struct {
+	City  pgtype.Text `json:"city"`
+	Query pgtype.Text `json:"query"`
+}
+
+func (q *Queries) CountOrganizations(ctx context.Context, arg CountOrganizationsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countOrganizations, arg.City, arg.Query)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createOrganizationTombstone = `-- name: CreateOrganizationTombstone :exec
 INSERT INTO organization_tombstones (organization_id, organization_uri, deleted_at, deletion_reason, superseded_by_uri, payload)
 VALUES ($1, $2, $3, $4, $5, $6)

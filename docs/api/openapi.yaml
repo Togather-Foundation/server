@@ -245,6 +245,7 @@ paths:
       tags: [Events]
       security: []
       parameters:
+        - $ref: '#/components/parameters/includeTotal'
         - $ref: '#/components/parameters/startDate'
         - $ref: '#/components/parameters/endDate'
         - $ref: '#/components/parameters/city'
@@ -759,6 +760,7 @@ paths:
       tags: [Places]
       security: []
       parameters:
+        - $ref: '#/components/parameters/includeTotal'
         - $ref: '#/components/parameters/localityCity'
         - $ref: '#/components/parameters/query'
         - $ref: '#/components/parameters/sort'
@@ -784,6 +786,8 @@ paths:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/PlaceListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -830,6 +834,7 @@ paths:
       tags: [Organizations]
       security: []
       parameters:
+        - $ref: '#/components/parameters/includeTotal'
         - $ref: '#/components/parameters/localityCity'
         - $ref: '#/components/parameters/query'
         - $ref: '#/components/parameters/sort'
@@ -850,6 +855,8 @@ paths:
             application/ld+json:
               schema:
                 $ref: '#/components/schemas/OrganizationListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -5596,6 +5603,18 @@ components:
       schema:
         type: string
 
+    includeTotal:
+      name: include_total
+      in: query
+      description: |
+        Set to true to include the exact total matching the collection filters and
+        public visibility rules, independent of after and limit. An exact count
+        adds database work. The total and page membership use the same database
+        snapshot for this request. Each page request takes its own snapshot.
+      schema:
+        type: boolean
+        default: false
+
     after:
       name: after
       in: query
@@ -7085,6 +7104,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EventSummary'
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Exact number of matching distinct events, including zero. Present when GET /api/v1/events is requested with include_total=true.
         next_cursor:
           type: string
           description: Cursor for next page
@@ -7114,6 +7138,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Place'
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Exact number of matching places, including zero. Present when GET /api/v1/places is requested with include_total=true.
         next_cursor:
           type: string
         warnings:
@@ -7131,6 +7160,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Organization'
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Exact number of matching organizations, including zero. Present when GET /api/v1/organizations is requested with include_total=true.
         next_cursor:
           type: string
         warnings:

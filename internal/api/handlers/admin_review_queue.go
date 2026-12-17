@@ -206,11 +206,11 @@ func (h *AdminReviewQueueHandler) ListReviewQueue(w http.ResponseWriter, r *http
 		nextCursor = strconv.Itoa(*result.NextCursor)
 	}
 
-	writeJSON(w, http.StatusOK, listResponse{
-		Items:      items,
-		NextCursor: nextCursor,
-		Total:      result.TotalCount,
-	}, "application/json")
+	response := listResponse{Items: items, NextCursor: nextCursor}
+	if result.TotalCount != 0 {
+		response.Total = &result.TotalCount
+	}
+	writeJSON(w, http.StatusOK, response, "application/json")
 }
 
 // GetReviewQueueEntry returns detailed review information for a specific queue entry.

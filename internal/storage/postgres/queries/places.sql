@@ -112,3 +112,10 @@ UPDATE places
 
 -- name: CountAllPlaces :one
 SELECT COUNT(*) FROM places WHERE deleted_at IS NULL;
+
+-- name: CountPlaces :one
+SELECT count(*)
+  FROM places p
+ WHERE p.deleted_at IS NULL
+   AND (sqlc.narg('city')::text IS NULL OR p.address_locality ILIKE '%' || sqlc.narg('city') || '%')
+   AND (sqlc.narg('query')::text IS NULL OR p.name ILIKE '%' || sqlc.narg('query') || '%' OR p.description ILIKE '%' || sqlc.narg('query') || '%');

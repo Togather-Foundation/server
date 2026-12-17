@@ -53,11 +53,19 @@ func (h *PlacesHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	filters, pagination, warnings, err := places.ParseFilters(r.URL.Query(), h.Loc)
+	query := r.URL.Query()
+	includeTotal, err := parseCollectionTotal(query)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
 	}
+
+	filters, pagination, warnings, err := places.ParseFilters(query, h.Loc)
+	if err != nil {
+		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
+		return
+	}
+	pagination.IncludeTotal = includeTotal
 
 	// If near_place is provided, geocode it to coordinates
 	var geocodingMeta map[string]interface{}
@@ -136,6 +144,9 @@ func (h *PlacesHandler) List(w http.ResponseWriter, r *http.Request) {
 	response := map[string]interface{}{
 		"items":       items,
 		"next_cursor": result.NextCursor,
+	}
+	if result.Total != nil {
+		response["total"] = *result.Total
 	}
 	if geocodingMeta != nil {
 		response["geocoding"] = geocodingMeta

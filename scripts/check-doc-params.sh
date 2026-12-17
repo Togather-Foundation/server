@@ -6,6 +6,7 @@
 #   internal/domain/events/service.go          (events, events.ics)
 #   internal/domain/places/service.go          (places)
 #   internal/domain/organizations/service.go   (organizations)
+#   internal/api/handlers/collection_total.go  (events, places, organizations)
 #   internal/api/handlers/feeds.go             (feeds/changes)
 #
 # Deprecated aliases (still accepted by the API, but they add a `warnings`
@@ -63,9 +64,10 @@ EVENT_PARAMS = {
 }
 
 CANONICAL = {
-    "events": EVENT_PARAMS,
+    "events": EVENT_PARAMS | {"include_total"},
     "events.ics": EVENT_PARAMS,
     "places": {
+        "include_total",
         "after",
         "q",
         "city",
@@ -79,6 +81,7 @@ CANONICAL = {
         "limit",
     },
     "organizations": {
+        "include_total",
         "after",
         "q",
         "city",
