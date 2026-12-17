@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/Togather-Foundation/server/internal/config"
@@ -24,12 +25,12 @@ import (
 // Everything else (admin, auth, dev, write endpoints) follows the whitelist:
 //   - Access-Control-Allow-Origin: the matched origin (reflected, with Vary: Origin)
 //   - Access-Control-Allow-Credentials: true ONLY for origins explicitly listed in
-//     CORS_ALLOWED_ORIGINS, or loopback origins in allow-all (dev) mode. Reflecting an
+//     CORS_ALLOWED_ORIGINS, or loopback origins in development/test mode. Reflecting an
 //     arbitrary origin together with credentials would let any website make
 //     authenticated requests as a logged-in user.
 //
 // Other headers set:
-//   - Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS, PATCH
+//   - Access-Control-Allow-Methods: GET, HEAD, POST, PUT, DELETE, OPTIONS, PATCH
 //   - Access-Control-Allow-Headers: Content-Type, Authorization, Idempotency-Key, Accept
 //   - Access-Control-Max-Age: 86400 (24 hours preflight cache)
 //
@@ -55,7 +56,13 @@ func CORS(cfg config.CORSConfig, logger zerolog.Logger) func(http.Handler) http.
 				return
 			}
 
-			// Skip CORS processing if no Origin header (same-origin requests)
+			// Restricted and preflight responses vary even when CORS is denied.
+			w.Header().Add("Vary", "Origin")
+			if r.Method == http.MethodOptions {
+				w.Header().Add("Vary", "Access-Control-Request-Method")
+			}
+
+			// Skip CORS processing if no Origin header
 			if origin == "" {
 				next.ServeHTTP(w, r)
 				return
@@ -79,16 +86,22 @@ func CORS(cfg config.CORSConfig, logger zerolog.Logger) func(http.Handler) http.
 
 			// Determine if origin is allowed
 			allowedOrigin := ""
-			originRejected := false
-			whitelisted := isOriginAllowed(origin, cfg.AllowedOrigins)
-			if cfg.AllowAllOrigins || whitelisted {
-				allowedOrigin = origin
-			} else {
-				originRejected = true
+			credentialed := false
+			if len(r.Header.Values("Origin")) == 1 && config.IsCORSOrigin(origin) {
+				credentialed = slices.ContainsFunc(cfg.AllowedOrigins, func(allowed string) bool {
+					return strings.EqualFold(origin, allowed)
+				}) ||
+					(cfg.AllowLoopbackCredentials && isLoopbackOrigin(origin))
+				switch {
+				case credentialed:
+					allowedOrigin = origin
+				case cfg.AllowAllOrigins:
+					allowedOrigin = "*"
+				}
 			}
 
 			// Log rejected CORS requests for security monitoring
-			if originRejected {
+			if allowedOrigin == "" {
 				logger.Warn().
 					Str("origin", origin).
 					Str("path", r.URL.Path).
@@ -99,12 +112,11 @@ func CORS(cfg config.CORSConfig, logger zerolog.Logger) func(http.Handler) http.
 			// Set CORS headers if origin is allowed
 			if allowedOrigin != "" {
 				h := w.Header()
-				h.Add("Vary", "Origin")
 				h.Set("Access-Control-Allow-Origin", allowedOrigin)
-				if whitelisted || (cfg.AllowAllOrigins && isLoopbackOrigin(origin)) {
+				if credentialed {
 					h.Set("Access-Control-Allow-Credentials", "true")
 				}
-				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH")
+				h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS, PATCH")
 				h.Set("Access-Control-Allow-Headers", allowHeaders)
 				h.Set("Access-Control-Expose-Headers", exposeHeaders)
 				h.Set("Access-Control-Max-Age", "86400") // 24 hours
@@ -199,18 +211,6 @@ func isLoopbackOrigin(origin string) bool {
 	switch u.Hostname() {
 	case "localhost", "127.0.0.1", "::1":
 		return true
-	}
-	return false
-}
-
-// isOriginAllowed checks if the given origin is in the allowed list.
-// Performs case-insensitive exact match.
-func isOriginAllowed(origin string, allowedOrigins []string) bool {
-	origin = strings.ToLower(strings.TrimSpace(origin))
-	for _, allowed := range allowedOrigins {
-		if strings.ToLower(strings.TrimSpace(allowed)) == origin {
-			return true
-		}
 	}
 	return false
 }

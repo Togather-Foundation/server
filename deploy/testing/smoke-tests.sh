@@ -296,36 +296,32 @@ test_cors_headers() {
     ((TESTS_RUN++)) || true
     log "INFO" "Test 6/${TESTS_TOTAL}: CORS headers check"
     
-    # CORS headers are only sent when Origin header is present (cross-origin requests)
-    # Send a test Origin header to check if CORS is configured
-    local test_origin="https://example.com"
-    local headers=$(curl -s -I -H "Origin: ${test_origin}" --max-time "$TIMEOUT" "${BASE_URL}/health" 2>/dev/null || echo "")
-    
-    if [[ -z "$headers" ]]; then
-        log "FAIL" "Could not retrieve headers"
+    local headers
+    if ! headers=$(curl -fsS -D - -o /dev/null -H "Origin: https://example.invalid" --max-time "$TIMEOUT" "${BASE_URL}/api/v1/events"); then
+        log "FAIL" "Could not retrieve public event headers"
         ((TESTS_FAILED++)) || true
         return 1
     fi
-    
-    # Check for CORS headers
-    if echo "$headers" | grep -qi "Access-Control-Allow-Origin"; then
-        local origin=$(echo "$headers" | grep -i "Access-Control-Allow-Origin" | cut -d: -f2- | tr -d ' \r')
-        log "SUCCESS" "CORS headers present (origin: ${origin})"
-        ((TESTS_PASSED++)) || true
-        return 0
-    else
-        # CORS not configured - this may be expected for environments without frontends
-        if [[ "$ENVIRONMENT" == "production" ]]; then
-            log "FAIL" "CORS headers not found in production - frontend clients will be blocked"
-            log "ERROR" "  Set CORS_ALLOWED_ORIGINS environment variable with allowed domains"
+
+    if grep -qi '^Access-Control-Allow-Credentials:' <<< "$headers"; then
+        log "FAIL" "Public read response allows CORS credentials for the test origin"
+        ((TESTS_FAILED++)) || true
+        return 1
+    fi
+
+    local origin
+    origin=$(awk 'tolower($1) == "access-control-allow-origin:" { print $2 }' <<< "$headers" | tr -d '\r')
+    case "$origin" in
+        '*') log "SUCCESS" "Public reads allow credential-free CORS" ;;
+        '') log "WARN" "Public read CORS header absent. CORS_PUBLIC_READS_OPEN may be disabled." ;;
+        *)
+            log "FAIL" "Unexpected public read CORS origin: ${origin}"
             ((TESTS_FAILED++)) || true
             return 1
-        else
-            log "WARN" "CORS headers not found (may not be needed for ${ENVIRONMENT} without frontend)"
-            ((TESTS_PASSED++)) || true
-            return 0
-        fi
-    fi
+            ;;
+    esac
+    ((TESTS_PASSED++)) || true
+    return 0
 }
 
 test_security_headers() {
