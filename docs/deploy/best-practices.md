@@ -294,7 +294,7 @@ API_KEY_SECRET=<64-char-random-hex>        # Strong secret
 DEBUG=true                                  # Disable debug mode
 POSTGRES_SSLMODE=disable                    # Require SSL
 ALLOW_INSECURE_COOKIES=true                # Use secure cookies
-CORS_ALLOW_ALL=true                        # Restrict CORS
+CORS_ALLOWED_ORIGINS=*                     # Credential-free CORS
 ```
 
 **Generating Strong Secrets:**
@@ -526,7 +526,7 @@ max_connections = 200
 | `DEBUG` | `true` | `false` | `false` |
 | `LOG_LEVEL` | `debug` | `info` | `warn` |
 | `RATE_LIMIT` | `1000/min` | `100/min` | `30/min` |
-| `CORS_ORIGINS` | `*` | `staging.example.com` | `example.com` |
+| `CORS_ALLOWED_ORIGINS` | `*` | `https://staging.example.com` | `https://example.com` |
 | `TLS_ENABLED` | `false` | `true` | `true` |
 
 ### Configuration Validation

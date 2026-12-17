@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"fmt"
 	"math"
+	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -254,8 +256,9 @@ type LoggingConfig struct {
 }
 
 type CORSConfig struct {
-	AllowAllOrigins bool     // Development mode: allow all origins
-	AllowedOrigins  []string // Production mode: whitelist of allowed origins
+	AllowAllOrigins          bool     // Allow credential-free requests from any HTTP(S) origin
+	AllowLoopbackCredentials bool     // Development/test only
+	AllowedOrigins           []string // Production mode: whitelist of allowed origins
 	// PublicReadsOpen answers cross-origin GET/HEAD requests to the public read
 	// endpoints (events, places, organizations, ICS feeds, OpenAPI) from any origin
 	// (including "null" from file:// pages) with a credential-less wildcard,
@@ -795,8 +798,8 @@ func Load() (Config, error) {
 	if env == "development" || env == "test" {
 		// Development/test: allow all origins
 		cfg.CORS = CORSConfig{
-			AllowAllOrigins: true,
-			AllowedOrigins:  nil,
+			AllowAllOrigins:          true,
+			AllowLoopbackCredentials: true,
 		}
 	} else {
 		// Production: require explicit whitelist or wildcard
@@ -816,9 +819,13 @@ func Load() (Config, error) {
 			origins := []string{}
 			for _, origin := range strings.Split(allowedOrigins, ",") {
 				trimmed := strings.TrimSpace(origin)
-				if trimmed != "" {
-					origins = append(origins, trimmed)
+				if trimmed == "" {
+					continue
 				}
+				if !IsCORSOrigin(trimmed) {
+					return Config{}, fmt.Errorf("CORS_ALLOWED_ORIGINS requires HTTP(S) origins without paths, credentials, queries or fragments")
+				}
+				origins = append(origins, trimmed)
 			}
 			if len(origins) == 0 {
 				return Config{}, fmt.Errorf("CORS_ALLOWED_ORIGINS is required in production environment (use '*' for all origins or comma-separated list)")
@@ -993,4 +1000,24 @@ func loadGeographicBoundaryFile(path string) (GeographicBoundaryConfig, error) {
 		return GeographicBoundaryConfig{}, err
 	}
 	return cfg, nil
+}
+
+// IsCORSOrigin reports whether value is a single HTTP(S) origin.
+func IsCORSOrigin(value string) bool {
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.Hostname() == "" || u.User != nil || u.Path != "" ||
+		strings.ContainsAny(value, "?#*,") || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return false
+		}
+	}
+	if strings.HasPrefix(u.Host, "[") {
+		addr, err := netip.ParseAddr(u.Hostname())
+		return err == nil && addr.Is6() && addr.Zone() == ""
+	}
+	return !strings.Contains(u.Hostname(), ":")
 }

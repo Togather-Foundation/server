@@ -23,7 +23,7 @@ func ContentNegotiation(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		contentType := negotiateContentType(r)
 		ctx := context.WithValue(r.Context(), contentTypeKey, contentType)
-		w.Header().Set("Vary", "Accept")
+		w.Header().Add("Vary", "Accept")
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

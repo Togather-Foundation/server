@@ -259,6 +259,9 @@ func TestLoad_ProductionCORS_WildcardAllowsAll(t *testing.T) {
 	if !cfg.CORS.AllowAllOrigins {
 		t.Error("Expected AllowAllOrigins to be true with wildcard '*'")
 	}
+	if cfg.CORS.AllowLoopbackCredentials {
+		t.Error("Wildcard must not implicitly trust loopback origins")
+	}
 	if cfg.CORS.AllowedOrigins != nil {
 		t.Error("Expected AllowedOrigins to be nil with wildcard '*'")
 	}
@@ -294,6 +297,9 @@ func TestLoad_StagingCORS_WildcardAllowsAll(t *testing.T) {
 	}
 	if !cfg.CORS.AllowAllOrigins {
 		t.Error("Expected AllowAllOrigins to be true in staging with wildcard '*'")
+	}
+	if cfg.CORS.AllowLoopbackCredentials {
+		t.Error("Wildcard must not implicitly trust loopback origins")
 	}
 	if cfg.CORS.AllowedOrigins != nil {
 		t.Error("Expected AllowedOrigins to be nil in staging with wildcard '*'")
@@ -769,6 +775,20 @@ func TestLoadEventSearchConfigMetreConversion(t *testing.T) {
 			}
 			if math.IsInf(cfg.EventSearch.MaxRadiusKM*1000, 0) {
 				t.Fatal("accepted maximum overflows metre conversion")
+			}
+		})
+	}
+}
+
+func TestLoad_StagingCORS_RejectsInvalidOrigins(t *testing.T) {
+	t.Setenv("ENVIRONMENT", "staging")
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/testdb")
+	t.Setenv("JWT_SECRET", "12345678901234567890123456789012")
+	for _, origin := range []string{"null", "https://example.com,null", "https://*.example.com", "https://example.com/", "file://example.com", "https://user@example.com", "https://example.com?", "https://example.com#", "https://example.com:65536", "https://example.com:", "https://[example.com]"} {
+		t.Run(origin, func(t *testing.T) {
+			t.Setenv("CORS_ALLOWED_ORIGINS", origin)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "CORS_ALLOWED_ORIGINS") {
+				t.Fatalf("expected CORS_ALLOWED_ORIGINS validation error, got %v", err)
 			}
 		})
 	}

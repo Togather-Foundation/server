@@ -23,8 +23,11 @@ info:
     from `file://` pages, with `Access-Control-Allow-Origin: *` and no credentials header
     (configurable via `CORS_PUBLIC_READS_OPEN`, default `true`). Browser clients can read
     `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After` on
-    responses allowed by this policy, including `429`. Admin, auth and write routes only
-    allow origins listed in `CORS_ALLOWED_ORIGINS`.
+    responses allowed by this policy, including `429`. For other routes, staging and production
+    allow credentialed requests only from exact HTTP(S) origins listed in `CORS_ALLOWED_ORIGINS`.
+    A standalone `*` permits credential-free cross-origin requests from HTTP(S) origins.
+    Development and test mode also allow credentials from HTTP(S) loopback origins.
+    Opaque origins such as `null` receive CORS headers only under the public-read policy.
     
     **Authenticated write access:** To submit or manage events, you need an API key.
     

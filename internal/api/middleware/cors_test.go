@@ -80,8 +80,8 @@ func TestCORS_ProductionMode_BlockedOrigin_LogsWarning(t *testing.T) {
 
 func TestCORS_DevelopmentMode(t *testing.T) {
 	cfg := config.CORSConfig{
-		AllowAllOrigins: true,
-		AllowedOrigins:  nil,
+		AllowAllOrigins:          true,
+		AllowLoopbackCredentials: true,
 	}
 	logger := zerolog.Nop() // No-op logger for tests
 
@@ -186,8 +186,8 @@ func TestCORS_NoOriginHeader(t *testing.T) {
 
 func TestCORS_PreflightRequest(t *testing.T) {
 	cfg := config.CORSConfig{
-		AllowAllOrigins: true,
-		AllowedOrigins:  nil,
+		AllowAllOrigins:          true,
+		AllowLoopbackCredentials: true,
 	}
 	logger := zerolog.Nop() // No-op logger for tests
 
@@ -354,7 +354,7 @@ func TestCORS_PublicReadsClosed_FallsBackToWhitelist(t *testing.T) {
 // admin/auth/write routes. Credentials must be limited to explicitly whitelisted
 // origins (and loopback origins when running in allow-all dev mode).
 func TestCORS_AllowAll_NoCredentialsForForeignOrigins(t *testing.T) {
-	cfg := config.CORSConfig{AllowAllOrigins: true, PublicReadsOpen: true}
+	cfg := config.CORSConfig{AllowAllOrigins: true, AllowLoopbackCredentials: true, PublicReadsOpen: true}
 
 	for _, path := range []string{"/api/v1/admin/stats", "/api/v1/auth/token", "/dev/dashboard", "/api/v1/events"} {
 		rec := serveCORS(t, cfg, http.MethodPost, path, map[string]string{"Origin": "https://evil.example"})
@@ -362,7 +362,7 @@ func TestCORS_AllowAll_NoCredentialsForForeignOrigins(t *testing.T) {
 			t.Errorf("POST %s from foreign origin: Allow-Credentials = %q, want unset", path, got)
 		}
 		if got := rec.Header().Get("Vary"); got != "Origin" {
-			t.Errorf("POST %s: Vary = %q, want Origin (reflected origin)", path, got)
+			t.Errorf("POST %s: Vary = %q, want Origin", path, got)
 		}
 	}
 
@@ -408,5 +408,36 @@ func TestCORS_PublicReads_WildcardEvenWithoutOrigin(t *testing.T) {
 	rec = serveCORS(t, cfg, http.MethodPost, "/api/v1/events", nil)
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Errorf("write without Origin: ACAO = %q, want none", got)
+	}
+}
+
+func TestCORS_RestrictedRoutesCredentialPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		cfg        config.CORSConfig
+		origin     string
+		wantOrigin string
+		wantCreds  string
+	}{
+		{"explicit", config.CORSConfig{AllowedOrigins: []string{"HTTPS://Admin.Example"}}, "https://admin.example", "https://admin.example", "true"},
+		{"foreign", config.CORSConfig{AllowedOrigins: []string{"https://admin.example"}}, "https://other.example", "", ""},
+		{"null", config.CORSConfig{AllowedOrigins: []string{"null"}}, "null", "", ""},
+		{"wildcard-null", config.CORSConfig{AllowAllOrigins: true}, "null", "", ""},
+		{"wildcard-loopback", config.CORSConfig{AllowAllOrigins: true}, "http://localhost:3000", "*", ""},
+		{"wildcard-foreign", config.CORSConfig{AllowAllOrigins: true}, "https://other.example", "*", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, method := range []string{http.MethodGet, http.MethodOptions} {
+				rec := serveCORS(t, tc.cfg, method, "/api/v1/admin/stats", map[string]string{
+					"Origin": tc.origin, "Access-Control-Request-Method": http.MethodGet,
+				})
+				if got := rec.Header().Get("Access-Control-Allow-Origin"); got != tc.wantOrigin {
+					t.Errorf("%s Allow-Origin = %q, want %q", method, got, tc.wantOrigin)
+				}
+				if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != tc.wantCreds {
+					t.Errorf("%s Allow-Credentials = %q, want %q", method, got, tc.wantCreds)
+				}
+			}
+		})
 	}
 }
