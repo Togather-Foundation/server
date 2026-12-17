@@ -32,8 +32,11 @@ func TestOrganizationRepositoryListFiltersAndPagination(t *testing.T) {
 	require.Equal(t, "Toronto Arts Org", page1.Organizations[0].Name)
 	require.NotEmpty(t, page1.NextCursor)
 
-	page2, err := repo.List(ctx, organizations.Filters{}, organizations.Pagination{Limit: 1, After: page1.NextCursor})
+	page2, err := repo.List(ctx, organizations.Filters{}, organizations.Pagination{Limit: 1, IncludeTotal: true, After: page1.NextCursor})
 	require.NoError(t, err)
+	require.Nil(t, page1.Total)
+	require.NotNil(t, page2.Total)
+	require.EqualValues(t, 3, *page2.Total)
 	require.Len(t, page2.Organizations, 1)
 	require.Equal(t, "City Gallery", page2.Organizations[0].Name)
 	require.NotEmpty(t, page2.NextCursor)
@@ -44,8 +47,10 @@ func TestOrganizationRepositoryListFiltersAndPagination(t *testing.T) {
 	require.Equal(t, "Ottawa Tourism", page3.Organizations[0].Name)
 	require.Empty(t, page3.NextCursor)
 
-	queryResult, err := repo.List(ctx, organizations.Filters{Query: "Gallery"}, organizations.Pagination{Limit: 10})
+	queryResult, err := repo.List(ctx, organizations.Filters{Query: "Gallery"}, organizations.Pagination{Limit: 10, IncludeTotal: true})
 	require.NoError(t, err)
+	require.NotNil(t, queryResult.Total)
+	require.EqualValues(t, 1, *queryResult.Total)
 	require.Len(t, queryResult.Organizations, 1)
 	require.Equal(t, orgB.ULID, queryResult.Organizations[0].ULID)
 }

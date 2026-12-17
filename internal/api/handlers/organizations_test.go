@@ -87,6 +87,26 @@ func TestOrganizationsHandlerListSuccess(t *testing.T) {
 	require.Equal(t, "next", payload.NextCursor)
 }
 
+func TestOrganizationsHandlerListIncludeTotal(t *testing.T) {
+	repo := stubOrganizationsRepo{
+		listFn: func(_ organizations.Filters, pagination organizations.Pagination) (organizations.ListResult, error) {
+			require.True(t, pagination.IncludeTotal)
+			total := int64(7)
+			return organizations.ListResult{Total: &total, NextCursor: "more"}, nil
+		},
+	}
+	h := NewOrganizationsHandler(organizations.NewService(repo), "test", "https://example.org")
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/organizations?include_total=true", nil)
+	req.Header.Set("Accept", "application/ld+json")
+	res := httptest.NewRecorder()
+
+	h.List(res, req)
+
+	require.Equal(t, http.StatusOK, res.Code)
+	require.Equal(t, "application/ld+json", res.Header().Get("Content-Type"))
+	require.JSONEq(t, `{"items":[],"next_cursor":"more","total":7}`, res.Body.String())
+}
+
 func TestOrganizationsHandlerListValidationError(t *testing.T) {
 	repo := stubOrganizationsRepo{
 		listFn: func(filters organizations.Filters, pagination organizations.Pagination) (organizations.ListResult, error) {

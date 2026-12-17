@@ -50,6 +50,15 @@ type placeRow struct {
 
 func (r *PlaceRepository) List(ctx context.Context, filters places.Filters, paginationArgs places.Pagination) (places.ListResult, error) {
 	queryer := r.queryer()
+	if paginationArgs.IncludeTotal && r.tx == nil {
+		tx, err := beginCollectionSnapshot(ctx, r.pool)
+		if err != nil {
+			return places.ListResult{}, fmt.Errorf("begin place collection snapshot: %w", err)
+		}
+		defer closeCollectionSnapshot(ctx, tx)
+		queryer = tx
+	}
+	var total *int64
 
 	var cursorTimestamp *time.Time
 	var cursorULID *string
@@ -118,6 +127,15 @@ func (r *PlaceRepository) List(ctx context.Context, filters places.Filters, pagi
 			argPos += 2
 		}
 
+		if paginationArgs.IncludeTotal {
+			var count int64
+			countQuery := "SELECT count(*) FROM places p WHERE " + strings.Join(whereClauses, " AND ")
+			if err := queryer.QueryRow(ctx, countQuery, queryArgs...).Scan(&count); err != nil {
+				return places.ListResult{}, fmt.Errorf("count places near coordinates: %w", err)
+			}
+			total = &count
+		}
+
 		// Add cursor condition if provided
 		// For proximity search sorted by (distance_km, ulid), we use ulid-only cursor.
 		// This works because ULIDs are unique and maintain consistent pagination
@@ -171,6 +189,14 @@ SELECT p.id, p.ulid, p.name, p.description,
 		}
 		if cursorName != nil {
 			cursorNameParam = pgtype.Text{String: *cursorName, Valid: true}
+		}
+
+		if paginationArgs.IncludeTotal {
+			count, err := queries.CountPlaces(ctx, CountPlacesParams{City: cityParam, Query: queryParam})
+			if err != nil {
+				return places.ListResult{}, fmt.Errorf("count places: %w", err)
+			}
+			total = &count
 		}
 
 		// Select the appropriate query based on sort and order, and convert rows to domain objects
@@ -246,7 +272,7 @@ SELECT p.id, p.ulid, p.name, p.description,
 			}
 		}
 
-		result := places.ListResult{}
+		result := places.ListResult{Total: total}
 		if len(items) > limit {
 			items = items[:limit]
 			last := items[len(items)-1]
@@ -300,7 +326,7 @@ SELECT p.id, p.ulid, p.name, p.description,
 		return places.ListResult{}, fmt.Errorf("iterate places: %w", err)
 	}
 
-	result := places.ListResult{}
+	result := places.ListResult{Total: total}
 	if len(items) > limit {
 		items = items[:limit]
 		last := items[len(items)-1]

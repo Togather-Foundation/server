@@ -86,6 +86,15 @@ type eventRow struct {
 
 func (r *EventRepository) List(ctx context.Context, filters events.Filters, paginationArgs events.Pagination) (events.ListResult, error) {
 	queryer := r.queryer()
+	if paginationArgs.IncludeTotal && r.tx == nil {
+		tx, err := beginCollectionSnapshot(ctx, r.pool)
+		if err != nil {
+			return events.ListResult{}, fmt.Errorf("begin event collection snapshot: %w", err)
+		}
+		defer closeCollectionSnapshot(ctx, tx)
+		queryer = tx
+	}
+	var total *int64
 
 	var cursorTimestamp *time.Time
 	var cursorULID *string
@@ -125,10 +134,7 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
 		filters.LifecycleState,
 		filters.Domain,
 		keywordArray,
-		cursorTimestamp,
-		cursorULID,
 		publicStates,
-		limitPlusOne,
 	}
 	venueJoin := `LEFT JOIN places p ON p.id = COALESCE(o.venue_id, e.primary_venue_id)`
 	venuePredicate := `AND ($3 = '' OR (NOT o.venue_withheld AND p.ulid = $3))`
@@ -141,8 +147,8 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
         SELECT p.id FROM places p
         WHERE ($3 = '' OR p.ulid = $3)
           AND ST_DWithin(p.geo_point::geography,
-              ST_SetSRID(ST_MakePoint($12::float8, $13::float8), 4326)::geography,
-              $14::float8)
+              ST_SetSRID(ST_MakePoint($9::float8, $10::float8), 4326)::geography,
+              $11::float8)
     )) IS TRUE`
 		args = append(args, *filters.Longitude, *filters.Latitude, *filters.RadiusKm*1000)
 	}
@@ -176,7 +182,38 @@ func (r *EventRepository) List(ctx context.Context, filters events.Filters, pagi
 		queryer = tx
 	}
 
-	rows, err := queryer.Query(ctx, `
+	// The page and total apply identical membership predicates. The total skips
+	// display joins, occurrence ordering and cursor bounds.
+	eventFrom := `
+	  FROM events e
+	  JOIN event_occurrences o ON o.event_id = e.id
+	  ` + venueJoin + `
+	  LEFT JOIN organizations org ON org.id = e.organizer_id
+	`
+	eventWhere := `
+  WHERE e.deleted_at IS NULL
+    AND ($1::timestamptz IS NULL OR o.start_time >= $1::timestamptz)
+    AND ($2::timestamptz IS NULL OR o.start_time < $2::timestamptz)
+    ` + venuePredicate + `
+    AND ($4 = '' OR org.ulid = $4)
+    AND ($5 = '' OR e.lifecycle_state = $5)
+    AND ($6 = '' OR e.event_domain = $6)
+    ` + textPredicate + `
+    AND (coalesce(cardinality($7::text[]), 0) = 0 OR e.keywords && $7::text[])
+    AND ($8::text[] IS NULL OR e.lifecycle_state = ANY($8::text[]))
+	`
+	if paginationArgs.IncludeTotal {
+		var count int64
+		if err := queryer.QueryRow(ctx, "SELECT count(DISTINCT e.id)"+eventFrom+eventWhere, args...).Scan(&count); err != nil {
+			return events.ListResult{}, eventListQueryError(fmt.Errorf("count matching events: %w", err), textQuery != "")
+		}
+		total = &count
+	}
+
+	cursorTimeArg, cursorULIDArg, limitArg := len(args)+1, len(args)+2, len(args)+3
+	args = append(args, cursorTimestamp, cursorULID, limitPlusOne)
+
+	rows, err := queryer.Query(ctx, fmt.Sprintf(`
 SELECT id, ulid, name, description, license_url, license_status, license_attributions, dedup_hash,
 	   lifecycle_state, event_status, attendance_mode, event_domain,
 	   organizer_id, primary_venue_id, primary_venue_ulid,
@@ -203,33 +240,21 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 	       es.exdates AS series_exdates, es.rdates AS series_rdates,
 	       es.series_start_date, es.series_end_date,
 	       row_number() OVER (PARTITION BY e.id ORDER BY o.start_time ASC, e.ulid ASC) AS row_num
-	  FROM events e
-  JOIN event_occurrences o ON o.event_id = e.id
-  `+venueJoin+`
+  `+eventFrom+`
   LEFT JOIN places pv ON pv.id = e.primary_venue_id
   LEFT JOIN places ov ON ov.id = o.venue_id
-  LEFT JOIN organizations org ON org.id = e.organizer_id
   LEFT JOIN event_series es ON es.id = e.series_id
-  WHERE e.deleted_at IS NULL
-    AND ($1::timestamptz IS NULL OR o.start_time >= $1::timestamptz)
-    AND ($2::timestamptz IS NULL OR o.start_time < $2::timestamptz)
-    `+venuePredicate+`
-    AND ($4 = '' OR org.ulid = $4)
-    AND ($5 = '' OR e.lifecycle_state = $5)
-    AND ($6 = '' OR e.event_domain = $6)
-    `+textPredicate+`
-    AND (coalesce(cardinality($7::text[]), 0) = 0 OR e.keywords && $7::text[])
-    AND ($10::text[] IS NULL OR e.lifecycle_state = ANY($10::text[]))
+  `+eventWhere+`
   ) filtered
  WHERE row_num = 1
    AND (
-     $8::timestamptz IS NULL OR
-     start_time > $8::timestamptz OR
-     (start_time = $8::timestamptz AND ulid > $9)
+     $%[1]d::timestamptz IS NULL OR
+     start_time > $%[1]d::timestamptz OR
+     (start_time = $%[1]d::timestamptz AND ulid > $%[2]d)
    )
  ORDER BY start_time ASC, ulid ASC
- LIMIT $11
- `, args...)
+ LIMIT $%[3]d
+ `, cursorTimeArg, cursorULIDArg, limitArg), args...)
 	if err != nil {
 		return events.ListResult{}, eventListQueryError(err, textQuery != "")
 	}
@@ -376,7 +401,7 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 		return events.ListResult{}, eventListQueryError(err, textQuery != "")
 	}
 
-	result := events.ListResult{}
+	result := events.ListResult{Total: total}
 	if len(items) > limit {
 		items = items[:limit]
 		last := items[len(items)-1]

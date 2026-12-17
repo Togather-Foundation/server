@@ -33,8 +33,11 @@ func TestPlaceRepositoryListFiltersAndPagination(t *testing.T) {
 	require.Equal(t, "Centennial Park", page1.Places[0].Name)
 	require.NotEmpty(t, page1.NextCursor)
 
-	page2, err := repo.List(ctx, filters, places.Pagination{Limit: 1, After: page1.NextCursor})
+	page2, err := repo.List(ctx, filters, places.Pagination{Limit: 1, IncludeTotal: true, After: page1.NextCursor})
 	require.NoError(t, err)
+	require.Nil(t, page1.Total)
+	require.NotNil(t, page2.Total)
+	require.EqualValues(t, 2, *page2.Total)
 	require.Len(t, page2.Places, 1)
 	require.Equal(t, "Riverside Gallery", page2.Places[0].Name)
 	require.Empty(t, page2.NextCursor)
@@ -194,8 +197,10 @@ func TestPlaceRepositoryListProximityWithPagination(t *testing.T) {
 	require.Equal(t, place2.ULID, page1.Places[1].ULID)
 
 	// Page 2: Get next result using cursor
-	page2, err := repo.List(ctx, filters, places.Pagination{Limit: 2, After: page1.NextCursor})
+	page2, err := repo.List(ctx, filters, places.Pagination{Limit: 2, IncludeTotal: true, After: page1.NextCursor})
 	require.NoError(t, err)
+	require.NotNil(t, page2.Total)
+	require.EqualValues(t, 3, *page2.Total)
 	require.Len(t, page2.Places, 1, "Should have 1 result on second page")
 	require.Empty(t, page2.NextCursor, "Should not have next cursor on last page")
 

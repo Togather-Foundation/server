@@ -79,7 +79,7 @@ type listResponse struct {
 	Context    any      `json:"@context,omitempty"` // Document-level JSON-LD context (context=document mode)
 	Items      any      `json:"items"`              // Accepts any slice type for JSON encoding
 	NextCursor string   `json:"next_cursor"`
-	Total      int64    `json:"total,omitempty"`    // Optional: total count for filtered results
+	Total      *int64   `json:"total,omitempty"`    // Optional: total count for filtered results
 	Warnings   []string `json:"warnings,omitempty"` // Alias warnings from query param parsing
 	TimeZone   string   `json:"timeZone,omitempty"` // Node IANA zone once per result set
 }
@@ -135,11 +135,23 @@ func (h *EventsHandler) list(w http.ResponseWriter, r *http.Request, asHTML bool
 		return
 	}
 
-	filters, pagination, warnings, err := h.Service.ParseFilters(r.URL.Query(), h.Loc)
+	query := r.URL.Query()
+	var includeTotal bool
+	if !asHTML {
+		var err error
+		includeTotal, err = parseCollectionTotal(query)
+		if err != nil {
+			problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
+			return
+		}
+	}
+
+	filters, pagination, warnings, err := h.Service.ParseFilters(query, h.Loc)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
 	}
+	pagination.IncludeTotal = includeTotal
 
 	result, err := h.Service.ListPublic(r.Context(), filters, pagination)
 	if err != nil {
@@ -229,7 +241,7 @@ func (h *EventsHandler) list(w http.ResponseWriter, r *http.Request, asHTML bool
 		_, _ = w.Write([]byte(page))
 		return
 	}
-	resp := listResponse{Items: items, NextCursor: result.NextCursor, Warnings: warnings}
+	resp := listResponse{Items: items, NextCursor: result.NextCursor, Total: result.Total, Warnings: warnings}
 	if h.Loc != nil {
 		resp.TimeZone = h.Loc.String()
 	}

@@ -39,9 +39,11 @@ type Querier interface {
 	CountEventsCreatedSince(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error)
 	// Count occurrences for a given event UUID. Used to enforce last-occurrence guard.
 	CountOccurrencesByEventID(ctx context.Context, eventID pgtype.UUID) (int64, error)
+	CountOrganizations(ctx context.Context, arg CountOrganizationsParams) (int64, error)
 	CountPastEvents(ctx context.Context) (int64, error)
 	// Count rows currently awaiting async URL validation.
 	CountPendingValidation(ctx context.Context) (int64, error)
+	CountPlaces(ctx context.Context, arg CountPlacesParams) (int64, error)
 	// Count submissions from a given IP within the provided interval (for rate limiting).
 	CountRecentSubmissionsByIP(ctx context.Context, arg CountRecentSubmissionsByIPParams) (int64, error)
 	// Count total reviews by status (for badge display)

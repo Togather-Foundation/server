@@ -45,11 +45,13 @@ type Filters struct {
 }
 
 type Pagination struct {
-	Limit int
-	After string
+	IncludeTotal bool
+	Limit        int
+	After        string
 }
 
 type ListResult struct {
+	Total      *int64
 	Places     []Place
 	NextCursor string
 }

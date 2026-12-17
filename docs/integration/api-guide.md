@@ -446,11 +446,19 @@ Get a paginated list of events.
 GET /api/v1/events
 ```
 
+The public events, places, and organizations lists accept `include_total=true`.
+For example, `GET /api/v1/events?city=Toronto&limit=10&include_total=true` returns
+up to ten items alongside the exact number of matching public events. The count
+includes zero and ignores the cursor and page size. The page membership and
+count share a database snapshot. Counts may change between requests, so request
+the count only on the pages where you need it to avoid extra database work.
+
 #### Query Parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `limit` | integer | Number of results (default: 50, max: 200) |
+| `include_total` | boolean | Set to `true` to include the exact count matching the filters before pagination (default `false`). |
 | `after` | string | Cursor for pagination (`cursor` is accepted as an alias) |
 | `startDate` | ISO 8601 date | Filter events starting on or after this date. Defaults to today when neither date is supplied. |
 | `endDate` | ISO 8601 date | Filter events starting on or before this date (inclusive of the entire endDate day) |

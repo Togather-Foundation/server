@@ -1483,3 +1483,49 @@ func TestEventsHandlerProximityConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestEventsHandlerListIncludeTotal(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		query   string
+		include bool
+		status  int
+	}{
+		{"omitted", "", false, http.StatusOK},
+		{"false", "?include_total=false", false, http.StatusOK},
+		{"true", "?include_total=true", true, http.StatusOK},
+		{"invalid", "?include_total=yes", false, http.StatusBadRequest},
+		{"duplicate", "?include_total=true&include_total=true", false, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := stubEventsRepo{
+				listFn: func(filters events.Filters, pagination events.Pagination) (events.ListResult, error) {
+					require.Equal(t, tc.include, pagination.IncludeTotal)
+					var result events.ListResult
+					if pagination.IncludeTotal {
+						var total int64
+						result.Total = &total
+					}
+					return result, nil
+				},
+			}
+			h := NewEventsHandler(events.NewService(repo), nil, nil, nil, nil, "test", "https://example.org", zerolog.Nop())
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/events"+tc.query, nil)
+			req.Header.Set("Accept", "application/ld+json")
+			res := httptest.NewRecorder()
+			h.List(res, req)
+			require.Equal(t, tc.status, res.Code)
+			if tc.status == http.StatusOK {
+				require.Equal(t, "application/ld+json", res.Header().Get("Content-Type"))
+				var body map[string]any
+				require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
+				if tc.include {
+					require.Equal(t, float64(0), body["total"])
+				} else {
+					require.NotContains(t, body, "total")
+				}
+				require.NotContains(t, body, "warnings")
+			}
+		})
+	}
+}

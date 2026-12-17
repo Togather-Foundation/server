@@ -112,3 +112,10 @@ UPDATE organizations
 
 -- name: CountAllOrganizations :one
 SELECT COUNT(*) FROM organizations WHERE deleted_at IS NULL;
+
+-- name: CountOrganizations :one
+SELECT count(*)
+  FROM organizations o
+ WHERE o.deleted_at IS NULL
+   AND (sqlc.narg('city')::text IS NULL OR o.address_locality ILIKE '%' || sqlc.narg('city') || '%')
+   AND (sqlc.narg('query')::text IS NULL OR o.name ILIKE '%' || sqlc.narg('query') || '%' OR o.legal_name ILIKE '%' || sqlc.narg('query') || '%');

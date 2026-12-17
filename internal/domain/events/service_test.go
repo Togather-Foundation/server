@@ -481,9 +481,11 @@ func TestService_ListCityBoundary(t *testing.T) {
 	})
 
 	t.Run("city outside node boundary returns empty", func(t *testing.T) {
-		result, err := svc.List(ctx, Filters{City: "Ottawa"}, Pagination{Limit: 10})
+		result, err := svc.ListPublic(ctx, Filters{City: "Ottawa"}, Pagination{Limit: 10, IncludeTotal: true})
 		require.NoError(t, err)
 		require.Empty(t, result.Events)
+		require.NotNil(t, result.Total)
+		require.Zero(t, *result.Total)
 	})
 
 	t.Run("no location input returns all events (node scope)", func(t *testing.T) {
