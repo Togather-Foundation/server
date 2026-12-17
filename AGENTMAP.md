@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:45
-files[28]{path,lines,about}:
+lines:47
+files[30]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 configs/sources/
 README.md,489,events;enabled;event;page;tier;url;disabled;selectors
@@ -32,13 +32,15 @@ docs/deploy/
 deployment-testing.md,1040,deploy;server;togather;bash;deployment;ssh;slot;docker
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
+api-guide.md,1364,event;api;events;url;https;json;name;source
 ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
+mcp-server.md,741,mcp;key;api;tools;json;server;event;http
 scraper.md,2705,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/
-api-contract-v1.md,700,event;json;type;events;api;string;https;name
+api-contract-v1.md,706,event;json;type;events;api;string;https;name
 federation-v1.md,646,federation;event;sync;node;api;events;uri;key
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity

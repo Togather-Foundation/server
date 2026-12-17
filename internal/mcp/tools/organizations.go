@@ -65,6 +65,11 @@ func (t *OrganizationTools) OrganizationsTool() mcp.Tool {
 					"type":        "string",
 					"description": "Search query to filter organizations by name or legal name",
 				},
+				"include_total": map[string]interface{}{
+					"type":        "boolean",
+					"default":     false,
+					"description": "For lists, include the exact count matching the filters before pagination. Adds database work.",
+				},
 				"limit": map[string]interface{}{
 					"type":        "integer",
 					"description": "Maximum number of organizations to return (default: 50, max: 200)",
@@ -87,10 +92,11 @@ func (t *OrganizationTools) OrganizationsHandler(ctx context.Context, request mc
 	}
 
 	args := struct {
-		ID     string `json:"id"`
-		Query  string `json:"query"`
-		Limit  int    `json:"limit"`
-		Cursor string `json:"cursor"`
+		ID           string `json:"id"`
+		Query        string `json:"query"`
+		Limit        int    `json:"limit"`
+		IncludeTotal bool   `json:"include_total"`
+		Cursor       string `json:"cursor"`
 	}{
 		Limit: 50,
 	}
@@ -105,7 +111,7 @@ func (t *OrganizationTools) OrganizationsHandler(ctx context.Context, request mc
 	}
 
 	// Otherwise, list organizations with filters
-	return t.listOrganizations(ctx, args.Query, args.Limit, args.Cursor)
+	return t.listOrganizations(ctx, args.Query, args.Limit, args.Cursor, args.IncludeTotal)
 }
 
 // getOrganizationByID retrieves a single organization by ULID.
@@ -172,7 +178,7 @@ func (t *OrganizationTools) getOrganizationByID(ctx context.Context, id string) 
 
 // listOrganizations retrieves a list of organizations with optional filters and pagination.
 // Supports filtering by query text matching name or legal name.
-func (t *OrganizationTools) listOrganizations(ctx context.Context, query string, limit int, cursor string) (*mcp.CallToolResult, error) {
+func (t *OrganizationTools) listOrganizations(ctx context.Context, query string, limit int, cursor string, includeTotal bool) (*mcp.CallToolResult, error) {
 
 	const maxListLimit = 200
 
@@ -198,6 +204,7 @@ func (t *OrganizationTools) listOrganizations(ctx context.Context, query string,
 		return mcp.NewToolResultErrorFromErr("invalid filters", err), nil
 	}
 
+	pagination.IncludeTotal = includeTotal
 	result, err := t.orgService.List(ctx, filters, pagination)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to list organizations", err), nil
@@ -211,6 +218,9 @@ func (t *OrganizationTools) listOrganizations(ctx context.Context, query string,
 	response := map[string]any{
 		"items":       items,
 		"next_cursor": result.NextCursor,
+	}
+	if result.Total != nil {
+		response["total"] = *result.Total
 	}
 
 	return toolResultJSON(response)

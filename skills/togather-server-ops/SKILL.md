@@ -92,6 +92,7 @@ The `./server review` CLI does this automatically when given `--key`.
 | `startDate` | `start_date` | `2026-07-02` | Defaults to today |
 | `endDate` | `end_date` | `2026-07-05` | Inclusive |
 | `q` | `search` | free text | Searches name + description |
+| `include_total` | — | `true`, `false` | Optional exact count of visible matches before pagination. Adds database work only when `true`. |
 | `domain` | `event_domain` | arts, music, culture, community, education, sports, general | Single value |
 | `keywords` | — | comma-separated | Exact tag match |
 | `city` | — | city name | Checks locality against the node's configured boundary; a matching locality includes the whole node, not only events with that address locality; an unconfigured dimension is not filtered |
@@ -140,6 +141,10 @@ as `since` on the next request.
 | `/api/v1/auth/token` | POST | Admin API key | Exchange key for JWT |
 
 ## MCP vs REST — Capability Gap
+
+The `events`, `places`, and `organizations` MCP list tools accept the boolean
+`include_total`. Set it to `true` to receive `total` for the full filtered list,
+including zero. The corresponding REST lists accept `include_total=true`.
 
 The MCP `events` tool is intentionally sparse (public-facing). It returns
 basic event fields and any available `license`, `sel:licenseStatus`, and

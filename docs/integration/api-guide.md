@@ -1,3 +1,37 @@
+<!-- AGENT:NAV
+purpose:~event;api;events;url;https;json;name;source
+lines:1364
+nav[28]{s,n,name,about}:
+35,1330,#SEL API Documentation,~event;api;events;url;https
+45,17,##Table of Contents,~event;events;api;authentication;change
+62,19,##Overview,~data;api;json;content;detection
+81,52,##OpenAPI Specification,~api;url;node;openapi;catalog
+133,39,##Authentication,~api;keys;key;admin;authentication
+172,45,##Rate Limiting,~bucket;ratelimit;limit;rate;requests
+217,256,##Event Submission,~event;source;url;https;name
+221,8,###Endpoint,~api;application;authorization;bearer;content
+229,146,###Request Body,~https;name;2026;url;com>Minimal Event;Recommended Event;Full Event Payload
+375,60,###Field Reference,~source;event;url;license;string>Understanding the `source` Field
+435,38,###Response,~type;event;http;https;409
+473,186,##Event Retrieval,~events;event;public;state;returns
+475,101,###List Events,~events;state;date;returns;string>Response;Public visibility;Query Parameters
+576,83,###Get Single Event,~events;event;deleted;public;https>Response;Deleted Events
+659,200,##Developer Endpoints,~api;dev;developer;keys;key
+663,92,###Developer Authentication,~dev;invitation;alice;api;developer>POST /api/v1/dev/logout;POST /api/v1/dev/accept-invitation;POST /api/v1/dev/login
+755,91,###API Key Management,~api;keys;key;dev;json>DELETE /api/v1/dev/api-keys/{id};GET /api/v1/dev/api-keys;POST /api/v1/dev/api-keys
+846,13,###Developer Portal Routes,~dev;developer;accept;api;dashboard
+859,82,##Change Feed,~event;cursor;events;feed;public>Why use the change feed instead of GET /api/v1/events?;Response shape;Query parameters;Daily-sync pattern;Public visibility
+941,6,##Idempotency,~idempotency;creating;duplicates;header;key
+947,112,##Duplicate Detection,~source;event;name;url;events>5. Disambiguation;2. Source-Based Detection with External IDs;4. Handling 409 Responses;1. Source URL Detection;3. Content Hash Detection
+1059,87,##Error Handling,~events;error;json;api;detail>Error Response Format;Common Errors
+1146,197,##Examples,~event;response;url;2026;data
+1148,48,###Example 1: Minimal Scraper,~response;event;json;api;await
+1196,64,###Example 2: Scraper with Idempotency,~event;url;data;key;idempotency
+1260,41,###Example 3: Batch Submission with Rate Limiting,~results;event;print;created;duplicates
+1301,42,###Example 4: Recurring Event with Multiple Occurrences,~2026;startdate;toronto;america;enddate
+1343,22,##See Also,~foundation;togather;contributors;issues;security
+-->
+
 # SEL API Documentation
 
 **Version:** 0.1.0  
@@ -452,6 +486,8 @@ up to ten items alongside the exact number of matching public events. The count
 includes zero and ignores the cursor and page size. The page membership and
 count share a database snapshot. Counts may change between requests, so request
 the count only on the pages where you need it to avoid extra database work.
+The alternate `GET /events` URL also supports the flag with
+`Accept: application/ld+json` or `Accept: application/json`.
 
 #### Query Parameters
 

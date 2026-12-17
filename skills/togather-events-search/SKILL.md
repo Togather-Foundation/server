@@ -148,6 +148,10 @@ image, and URL.
 
 ### Phase 4: MCP (Alternative)
 
+For a filtered event count, call the `events` list tool with `include_total`
+set to `true`. The returned `total` includes all visible matches before
+pagination, with each event counted once.
+
 If your Togather instance exposes an MCP endpoint at `/mcp`, you can use
 Hermes' MCP integration. Connect once:
 

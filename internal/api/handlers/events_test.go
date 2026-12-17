@@ -1529,3 +1529,34 @@ func TestEventsHandlerListIncludeTotal(t *testing.T) {
 		})
 	}
 }
+
+func TestEventsHandlerListPageIncludeTotal(t *testing.T) {
+	for _, accept := range []string{"application/ld+json", "application/json", "text/html"} {
+		t.Run(accept, func(t *testing.T) {
+			include := accept != "text/html"
+			repo := stubEventsRepo{
+				listFn: func(_ events.Filters, pagination events.Pagination) (events.ListResult, error) {
+					require.Equal(t, include, pagination.IncludeTotal)
+					if include {
+						total := int64(0)
+						return events.ListResult{Total: &total}, nil
+					}
+					return events.ListResult{}, nil
+				},
+			}
+			handler := NewEventsHandler(events.NewService(repo), nil, nil, nil, nil, "test", "https://example.org", zerolog.Nop())
+			request := httptest.NewRequest(http.MethodGet, "/events?include_total=true", nil)
+			request.Header.Set("Accept", accept)
+			response := httptest.NewRecorder()
+			handler.ListPage(response, request)
+			require.Equal(t, http.StatusOK, response.Code)
+			if include {
+				var body map[string]any
+				require.NoError(t, json.NewDecoder(response.Body).Decode(&body))
+				require.Equal(t, float64(0), body["total"])
+			} else {
+				require.Contains(t, response.Header().Get("Content-Type"), "text/html")
+			}
+		})
+	}
+}
