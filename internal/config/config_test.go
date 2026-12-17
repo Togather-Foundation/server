@@ -193,6 +193,9 @@ func TestLoad_DevelopmentCORS_AllowsAll(t *testing.T) {
 	if !cfg.CORS.AllowAllOrigins {
 		t.Error("Expected AllowAllOrigins to be true in development")
 	}
+	if !cfg.CORS.AllowLoopbackCredentials {
+		t.Error("Expected loopback CORS credentials to be enabled in development")
+	}
 }
 
 func TestLoad_TestEnvironment_AllowsAll(t *testing.T) {
@@ -225,6 +228,9 @@ func TestLoad_TestEnvironment_AllowsAll(t *testing.T) {
 	}
 	if !cfg.CORS.AllowAllOrigins {
 		t.Error("Expected AllowAllOrigins to be true in test environment")
+	}
+	if !cfg.CORS.AllowLoopbackCredentials {
+		t.Error("Expected loopback CORS credentials to be enabled in test environment")
 	}
 }
 

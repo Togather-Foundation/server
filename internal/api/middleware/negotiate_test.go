@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -44,18 +45,19 @@ func TestContentNegotiation_MiddlewareSetsContext(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "http://example.com/resource", nil)
 	req.Header.Set("Accept", "text/turtle")
 	res := httptest.NewRecorder()
+	res.Header().Set("Vary", "Origin")
 
 	handler := ContentNegotiation(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if got := NegotiatedContentType(r); got != contentTurtle {
 			t.Fatalf("expected %s, got %s", contentTurtle, got)
 		}
-		if vary := w.Header().Get("Vary"); vary != "Accept" {
-			t.Fatalf("expected Vary header Accept, got %s", vary)
-		}
 		w.WriteHeader(http.StatusOK)
 	}))
 
 	handler.ServeHTTP(res, req)
+	if vary := res.Result().Header.Values("Vary"); !slices.Equal(vary, []string{"Origin", "Accept"}) {
+		t.Fatalf("expected Vary to include Origin and Accept, got %q", vary)
+	}
 }
 
 func TestContentNegotiation_CalendarAcceptHeader(t *testing.T) {

@@ -294,8 +294,11 @@ API_KEY_SECRET=<64-char-random-hex>        # Strong secret
 DEBUG=true                                  # Disable debug mode
 POSTGRES_SSLMODE=disable                    # Require SSL
 ALLOW_INSECURE_COOKIES=true                # Use secure cookies
-CORS_ALLOWED_ORIGINS=*                     # Credential-free CORS
 ```
+
+Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted HTTP(S) origins for
+credentialed browser access. A standalone `*` allows cross-origin access without
+credentials.
 
 **Generating Strong Secrets:**
 ```bash
