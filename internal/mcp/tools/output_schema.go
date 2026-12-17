@@ -47,6 +47,10 @@ var (
 		"type":        []string{"object", "string"},
 		"description": "SEL JSON-LD context, embedded or given by URI.",
 	}
+	totalValue = outputSchema{
+		"type": "integer", "minimum": 0,
+		"description": "Exact number of matching items before pagination, present when include_total is true.",
+	}
 	cursorValue = outputSchema{
 		"type":        "string",
 		"description": "Pass this cursor to fetch the next page. An empty string marks the last page.",
@@ -147,11 +151,13 @@ func eventsOutput() outputSchema {
 	itemMode := objectSchema(map[string]outputSchema{
 		"items":       arraySchema(objectSchema(item, "@type", "name", "@context")),
 		"next_cursor": cursorValue,
+		"total":       totalValue,
 		"timeZone":    textValue,
 	}, "items", "next_cursor")
 	documentMode := objectSchema(map[string]outputSchema{
 		"items":       arraySchema(objectSchema(eventFields(), "@type", "name")),
 		"next_cursor": cursorValue,
+		"total":       totalValue,
 		"timeZone":    textValue,
 		"@context":    contextValue,
 	}, "items", "next_cursor", "@context")
@@ -172,6 +178,7 @@ func placesOutput() outputSchema {
 	list := objectSchema(map[string]outputSchema{
 		"items":       arraySchema(objectSchema(item, "@type", "@context", "name")),
 		"next_cursor": cursorValue,
+		"total":       totalValue,
 	}, "items", "next_cursor")
 
 	return objectVariants(objectSchema(detail, "@type", "@context", "name"), list, tombstoneSchema("Place"))
@@ -188,6 +195,7 @@ func organizationsOutput() outputSchema {
 	list := objectSchema(map[string]outputSchema{
 		"items":       arraySchema(objectSchema(item, "@type", "@context", "name")),
 		"next_cursor": cursorValue,
+		"total":       totalValue,
 	}, "items", "next_cursor")
 
 	return objectVariants(objectSchema(detail, "@type", "@context", "name"), list, tombstoneSchema("Organization"))

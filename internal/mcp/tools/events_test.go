@@ -729,7 +729,7 @@ func TestListEventsEnvelopeTimeZone(t *testing.T) {
 	svc := events.NewService(listStubRepo{})
 	et := NewEventTools(svc, nil, "https://test.example.com").WithLoc(loc).WithLogger(zerolog.Nop())
 
-	res, err := et.listEvents(context.Background(), "", "", "", "", "", "", 50, "", "document", nil, nil, nil)
+	res, err := et.listEvents(context.Background(), "", "", "", "", "", "", 50, "", "document", nil, nil, nil, false)
 	if err != nil {
 		t.Fatalf("listEvents returned error: %v", err)
 	}

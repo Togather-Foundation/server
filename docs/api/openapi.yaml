@@ -3326,9 +3326,11 @@ paths:
         Human-readable event listings with required attribution and licence links.
         The filters, public visibility rules and pagination match GET /api/v1/events.
         Request `Accept: application/ld+json` or `Accept: application/json` for a machine-readable response.
+        `include_total` applies to machine-readable responses only.
       tags: [Events]
       security: []
       parameters:
+        - $ref: '#/components/parameters/includeTotal'
         - $ref: '#/components/parameters/startDate'
         - $ref: '#/components/parameters/endDate'
         - $ref: '#/components/parameters/city'
@@ -7108,7 +7110,7 @@ components:
           type: integer
           format: int64
           minimum: 0
-          description: Exact number of matching distinct events, including zero. Present when GET /api/v1/events is requested with include_total=true.
+          description: Exact number of matching distinct events, including zero. Present with include_total=true on GET /api/v1/events and machine-readable GET /events responses.
         next_cursor:
           type: string
           description: Cursor for next page

@@ -78,6 +78,11 @@ func (t *PlaceTools) PlacesTool() mcp.Tool {
 					"description": "Search radius in kilometers (default: 10, max: 100). Alias: radiusKm",
 					"default":     10,
 				},
+				"include_total": map[string]interface{}{
+					"type":        "boolean",
+					"default":     false,
+					"description": "For lists, include the exact count matching the filters before pagination. Adds database work.",
+				},
 				"limit": map[string]interface{}{
 					"type":        "integer",
 					"description": "Maximum number of places to return (default: 50, max: 200)",
@@ -100,13 +105,14 @@ func (t *PlaceTools) PlacesHandler(ctx context.Context, request mcp.CallToolRequ
 	}
 
 	args := struct {
-		ID      string   `json:"id"`
-		Query   string   `json:"query"`
-		NearLat *float64 `json:"near_lat"`
-		NearLon *float64 `json:"near_lon"`
-		Radius  *float64 `json:"radius"`
-		Limit   int      `json:"limit"`
-		Cursor  string   `json:"cursor"`
+		ID           string   `json:"id"`
+		Query        string   `json:"query"`
+		NearLat      *float64 `json:"near_lat"`
+		NearLon      *float64 `json:"near_lon"`
+		Radius       *float64 `json:"radius"`
+		Limit        int      `json:"limit"`
+		IncludeTotal bool     `json:"include_total"`
+		Cursor       string   `json:"cursor"`
 	}{
 		Limit: 50,
 	}
@@ -121,7 +127,7 @@ func (t *PlaceTools) PlacesHandler(ctx context.Context, request mcp.CallToolRequ
 	}
 
 	// Otherwise, list places with filters
-	return t.listPlaces(ctx, args.Query, args.NearLat, args.NearLon, args.Radius, args.Limit, args.Cursor)
+	return t.listPlaces(ctx, args.Query, args.NearLat, args.NearLon, args.Radius, args.Limit, args.Cursor, args.IncludeTotal)
 }
 
 // getPlaceByID retrieves a single place by ULID.
@@ -188,7 +194,7 @@ func (t *PlaceTools) getPlaceByID(ctx context.Context, id string) (*mcp.CallTool
 
 // listPlaces retrieves a list of places with optional filters and pagination.
 // Supports filtering by query text and proximity search (near_lat, near_lon, radius).
-func (t *PlaceTools) listPlaces(ctx context.Context, query string, nearLat *float64, nearLon *float64, radius *float64, limit int, cursor string) (*mcp.CallToolResult, error) {
+func (t *PlaceTools) listPlaces(ctx context.Context, query string, nearLat *float64, nearLon *float64, radius *float64, limit int, cursor string, includeTotal bool) (*mcp.CallToolResult, error) {
 
 	const maxListLimit = 200
 
@@ -223,6 +229,7 @@ func (t *PlaceTools) listPlaces(ctx context.Context, query string, nearLat *floa
 		return mcp.NewToolResultErrorFromErr("invalid filters", err), nil
 	}
 
+	pagination.IncludeTotal = includeTotal
 	result, err := t.placesService.List(ctx, filters, pagination)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to list places", err), nil
@@ -240,6 +247,9 @@ func (t *PlaceTools) listPlaces(ctx context.Context, query string, nearLat *floa
 	response := map[string]any{
 		"items":       items,
 		"next_cursor": result.NextCursor,
+	}
+	if result.Total != nil {
+		response["total"] = *result.Total
 	}
 
 	return toolResultJSON(response)

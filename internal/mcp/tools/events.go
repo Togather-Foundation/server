@@ -129,6 +129,11 @@ func (t *EventTools) EventsTool() mcp.Tool {
 					"type":        "number",
 					"description": "Proximity radius in kilometres. Requires both coordinates; finite and positive. Default 10 (EVENTS_DEFAULT_RADIUS_KM), maximum 100 (EVENTS_MAX_RADIUS_KM). Alias: radiusKm. Results remain chronological.",
 				},
+				"include_total": map[string]interface{}{
+					"type":        "boolean",
+					"default":     false,
+					"description": "For lists, include the exact count matching the filters before pagination. Adds database work.",
+				},
 				"limit": map[string]interface{}{
 					"type":        "integer",
 					"description": "Maximum number of events to return (default: 50, max: 200)",
@@ -178,19 +183,20 @@ func (t *EventTools) EventsHandler(ctx context.Context, request mcp.CallToolRequ
 
 	// Decode list arguments, preserving zero-valued coordinates.
 	args := struct {
-		ID        string   `json:"id"`
-		Query     string   `json:"query"`
-		StartDate string   `json:"start_date"`
-		EndDate   string   `json:"end_date"`
-		Location  string   `json:"location"`
-		City      string   `json:"city"`
-		Region    string   `json:"region"`
-		Limit     int      `json:"limit"`
-		Cursor    string   `json:"cursor"`
-		Context   string   `json:"context"`
-		NearLat   *float64 `json:"near_lat"`
-		NearLon   *float64 `json:"near_lon"`
-		Radius    *float64 `json:"radius"`
+		ID           string   `json:"id"`
+		Query        string   `json:"query"`
+		StartDate    string   `json:"start_date"`
+		EndDate      string   `json:"end_date"`
+		Location     string   `json:"location"`
+		City         string   `json:"city"`
+		Region       string   `json:"region"`
+		Limit        int      `json:"limit"`
+		IncludeTotal bool     `json:"include_total"`
+		Cursor       string   `json:"cursor"`
+		Context      string   `json:"context"`
+		NearLat      *float64 `json:"near_lat"`
+		NearLon      *float64 `json:"near_lon"`
+		Radius       *float64 `json:"radius"`
 	}{
 		Limit: 50,
 	}
@@ -200,7 +206,7 @@ func (t *EventTools) EventsHandler(ctx context.Context, request mcp.CallToolRequ
 	}
 
 	// Otherwise, list events with filters
-	return t.listEvents(ctx, args.Query, args.StartDate, args.EndDate, args.Location, args.City, args.Region, args.Limit, args.Cursor, args.Context, args.NearLat, args.NearLon, args.Radius)
+	return t.listEvents(ctx, args.Query, args.StartDate, args.EndDate, args.Location, args.City, args.Region, args.Limit, args.Cursor, args.Context, args.NearLat, args.NearLon, args.Radius, args.IncludeTotal)
 }
 
 // getEventByID retrieves a single event by ULID.
@@ -286,7 +292,7 @@ func (t *EventTools) getEventByID(ctx context.Context, id string) (*mcp.CallTool
 
 // listEvents retrieves a list of events with optional filters and pagination.
 // Supports filtering by query text, date range, and location parameters.
-func (t *EventTools) listEvents(ctx context.Context, query, startDate, endDate, location, city, region string, limit int, cursor string, contextMode string, nearLat, nearLon, radius *float64) (*mcp.CallToolResult, error) {
+func (t *EventTools) listEvents(ctx context.Context, query, startDate, endDate, location, city, region string, limit int, cursor string, contextMode string, nearLat, nearLon, radius *float64, includeTotal bool) (*mcp.CallToolResult, error) {
 	const maxListLimit = 200
 
 	// Enforce limit caps
@@ -338,6 +344,7 @@ func (t *EventTools) listEvents(ctx context.Context, query, startDate, endDate, 
 		return mcp.NewToolResultErrorFromErr("invalid filters", err), nil
 	}
 
+	pagination.IncludeTotal = includeTotal
 	result, err := t.eventsService.ListPublic(ctx, filters, pagination)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to list events", err), nil
@@ -351,6 +358,9 @@ func (t *EventTools) listEvents(ctx context.Context, query, startDate, endDate, 
 	response := map[string]any{
 		"items":       items,
 		"next_cursor": result.NextCursor,
+	}
+	if result.Total != nil {
+		response["total"] = *result.Total
 	}
 	if t.loc != nil {
 		response["timeZone"] = t.loc.String()

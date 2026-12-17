@@ -1,28 +1,28 @@
 <!-- AGENT:NAV
 purpose:~event;json;type;events;api;string;https;name
-lines:705
+lines:706
 nav[21]{s,n,name,about}:
-28,678,#SEL API Contract v1.0-DRAFT,~event;events;json;type;api
+28,679,#SEL API Contract v1.0-DRAFT,~event;events;json;type;api
 40,14,##Executive Summary,~api;core;federation;data;formats
 54,11,##Table of Contents,~export;api;bulk;change;contracts
-65,135,##1. Public Read API,~events;pagination;total;filters>1.1 Response Envelope;1.2 Error Envelope;1.3 Query Parameters
-200,55,##2. OpenAPI Specification,~api;json;openapi;catalog;document
-255,51,##3. Export Formats,~json;planned;application;https;triples>3.2 Format-Specific Rules;3.1 Content Negotiation
-306,50,##4. Bulk Dataset Export,~events;event;planned;2025;date>4.1 Query Parameters;4.2 NDJSON Structure;4.3 Compressed Dumps
-356,209,##5. Change Feed,~event;cursor;snapshot;string;action
-366,23,###5.1 Response Envelope,~cursor;next;page;changes;empty
-389,23,###5.2 Change Entry,~event;string;uri;change;optional
-412,18,###5.3 `changed_fields` by action,~json;changed;fields;action;array
-430,33,###5.4 `snapshot` by action,~event;sel;snapshot;https;action
-463,19,###5.5 Snapshot projection,~snapshot;detail;occurrence;dates;endpoint
-482,14,###5.6 Query parameters,~snapshot;string;none;value;200
-496,9,###5.7 Cursor rules,~cursor;opaque;per;400;4648
-505,8,###5.8 Known deviations tracked,~known;tracked;acceptable;changed;creation
-513,45,###5.9 Usage example,~https;2026;foundation;togather;changes
-558,7,###5.10 Federation sync,~federation;sync;algorithm;consumes;feed
-565,122,##6. Reconciliation Contracts,~type;candidates;match;name;auto>6.4 Minting Rule;6.3 Confidence Thresholds;6.5 Reconciliation Cache Rules;6.6 Endpoint Location;6.1 Request Contract;6.2 Response Contract
-687,10,##7. Version History,~draft;2026;version;2025;api
-697,9,##8. Related Documents,~core;federation;knowledge;profile;graphs
+65,136,##1. Public Read API,~events;sel;event;search;string>1.2 Error Envelope;1.3 Query Parameters;1.1 Response Envelope
+201,55,##2. OpenAPI Specification,~api;json;openapi;catalog;document
+256,51,##3. Export Formats,~json;planned;application;https;triples>3.2 Format-Specific Rules;3.1 Content Negotiation
+307,50,##4. Bulk Dataset Export,~events;event;planned;2025;date>4.1 Query Parameters;4.2 NDJSON Structure;4.3 Compressed Dumps
+357,209,##5. Change Feed,~event;cursor;snapshot;string;action
+367,23,###5.1 Response Envelope,~cursor;next;page;changes;empty
+390,23,###5.2 Change Entry,~event;string;uri;change;optional
+413,18,###5.3 `changed_fields` by action,~json;changed;fields;action;array
+431,33,###5.4 `snapshot` by action,~event;sel;snapshot;https;action
+464,19,###5.5 Snapshot projection,~snapshot;detail;occurrence;dates;endpoint
+483,14,###5.6 Query parameters,~snapshot;string;none;value;200
+497,9,###5.7 Cursor rules,~cursor;opaque;per;400;4648
+506,8,###5.8 Known deviations tracked,~known;tracked;acceptable;changed;creation
+514,45,###5.9 Usage example,~https;2026;foundation;togather;changes
+559,7,###5.10 Federation sync,~federation;sync;algorithm;consumes;feed
+566,122,##6. Reconciliation Contracts,~type;candidates;match;name;auto>6.4 Minting Rule;6.3 Confidence Thresholds;6.5 Reconciliation Cache Rules;6.6 Endpoint Location;6.1 Request Contract;6.2 Response Contract
+688,10,##7. Version History,~draft;2026;version;2025;api
+698,9,##8. Related Documents,~core;federation;knowledge;profile;graphs
 -->
 
 # SEL API Contract v1.0-DRAFT
@@ -104,6 +104,7 @@ List responses use `items` (not `itemListElement`) as the JSON key for backward 
 `timeZone`, when present, is the node's IANA zone, stated **once per result set** rather
 than repeated per item. This implementation returns `total` on the public events,
 places, and organizations collections when requested with `include_total=true`.
+The alternate `/events` URL supports the flag on its machine-readable responses.
 The count includes every visible item matching the filters before pagination and
 is zero when nothing matches. Events are counted once even when several
 occurrences match. The page membership and count share a snapshot for one
