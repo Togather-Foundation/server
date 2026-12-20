@@ -18,6 +18,8 @@ license: "CC0-1.0"
 # event_domain: music — jazz venue
 domain: music
 enabled: true
+# Exclude venue holiday closure notices from the event calendar.
+exclude_title_pattern: '(?i)^closed\b'
 max_pages: 3
 default_location:
   name: "The Rex Hotel Jazz and Blues Bar"

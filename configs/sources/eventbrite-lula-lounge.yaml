@@ -32,6 +32,8 @@ license: "CC0-1.0"
 domain: music
 timezone: "America/Toronto"
 enabled: true
+# Exclude venue holiday closure notices from the event calendar.
+exclude_title_pattern: '(?i)^closed$'
 max_pages: 1
 rest:
   endpoint: "https://www.eventbrite.ca/organizer-profile/api/organizers/19825205758/events/?page=1&pageSize=200"
