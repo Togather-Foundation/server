@@ -1726,8 +1726,8 @@ What suppression does and does not change:
   suppressed**. Suppressing it also skips the post-commit cross-link, because otherwise a
   cleanly published week-2 event would give week-1's already-published event a fresh
   review row. Sources that do not suppress the code keep bidirectional companion linking.
-- Suppression applies to events ingested **after** the config is synced. It does not
-  retroactively publish or approve entries already in the review queue.
+- Ingest applies suppression **after** the config is synced. Existing queued
+  entries still require normal review actions.
 
 Only this allowlist may be suppressed (from YAML or from an API payload):
 

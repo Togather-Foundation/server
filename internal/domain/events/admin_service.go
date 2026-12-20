@@ -1749,7 +1749,7 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 
 	// Step 6c.5: Update third-party review entries whose cross_week_series_companion
 	// warnings reference now-retired events, pointing them to the surviving canonical.
-	if err := s.consolidateUpdateThirdPartyCompanionWarnings(ctx, txRepo, canonicalEvent, params.Retire, locked.suppressed); err != nil {
+	if err := s.consolidateUpdateThirdPartyCompanionWarnings(ctx, txRepo, canonicalEvent, params.Retire, locked); err != nil {
 		return nil, err
 	}
 
@@ -1953,10 +1953,10 @@ func (s *AdminService) consolidateLockEvents(
 	return retired, targets[params.EventULID], &consolidationLockSet{events: targets, suppressed: suppressed}, nil
 }
 
-// consolidateProjectCreate resolves the prospective name, venue and first
-// occurrence using read-only queries before any existing event is locked.
+// consolidateProjectCreate resolves the prospective name, venue and
+// occurrences using read-only queries before any existing event is locked.
 func (s *AdminService) consolidateProjectCreate(ctx context.Context, repo Repository, input EventInput) (*Event, error) {
-	validation, err := ValidateEventInputWithWarnings(NormalizeEventInput(input), s.ingestService.nodeDomain, &input, s.ingestService.validationConfig)
+	validation, err := s.ingestService.validateCreateInput(input)
 	if err != nil {
 		return nil, err
 	}
@@ -1964,21 +1964,16 @@ func (s *AdminService) consolidateProjectCreate(ctx context.Context, repo Reposi
 	projected := &Event{Name: normalized.Name, Synthetic: normalized.Synthetic}
 	if normalized.Location != nil {
 		location := *normalized.Location
-		var place *PlaceRecord
-		if locationID(&location) != "" && s.ingestService.nodeDomain != "" {
-			place, err = s.ingestService.resolveCanonicalEventPlace(ctx, repo, location)
-		} else if location.Name != "" {
-			place, err = repo.FindPlaceByNameAndLocality(ctx, location.Name, location.AddressLocality, normalizeRegion(location.AddressRegion))
-			if errors.Is(err, ErrNotFound) {
-				err = nil
-				if s.ingestService.dedupConfig.PlaceReviewThreshold > 0 {
-					candidates, lookupErr := repo.FindSimilarPlaces(ctx, location.Name, location.AddressLocality, location.AddressRegion, s.ingestService.dedupConfig.PlaceReviewThreshold)
-					if lookupErr != nil {
-						return nil, lookupErr
-					}
-					if len(candidates) > 0 && candidates[0].Similarity >= s.ingestService.dedupConfig.PlaceAutoMergeThreshold {
-						place = &PlaceRecord{ID: candidates[0].ID}
-					}
+		place, _, err := s.ingestService.resolvePrimaryEventPlace(ctx, repo, nil, location)
+		if errors.Is(err, ErrNotFound) {
+			err = nil
+			if s.ingestService.dedupConfig.PlaceReviewThreshold > 0 {
+				candidates, lookupErr := s.ingestService.findSimilarEventPlaces(ctx, repo, location, "")
+				if lookupErr != nil {
+					return nil, lookupErr
+				}
+				if len(candidates) > 0 && candidates[0].Similarity >= s.ingestService.dedupConfig.PlaceAutoMergeThreshold {
+					place = &PlaceRecord{ID: candidates[0].ID}
 				}
 			}
 		}
@@ -1992,47 +1987,25 @@ func (s *AdminService) consolidateProjectCreate(ctx context.Context, repo Reposi
 
 	if len(normalized.Occurrences) > 0 {
 		for _, occurrence := range normalized.Occurrences {
-			tz := occurrenceZoneName(occurrence.Timezone, "", s.defaultTZ)
-			start, end, err := consolidateProjectedTimes(ctx, repo, occurrence.StartDate, occurrence.EndDate, tz, occurrence.AllDay)
+			timing, err := s.ingestService.createOccurrenceTiming(ctx, repo, normalized, &occurrence)
 			if err != nil {
 				return nil, err
 			}
-			if end == nil || !end.Before(start) {
-				projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: start})
+			if timing != nil {
+				projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: timing.StartTime})
 			}
 		}
 	} else if normalized.StartDate != "" {
-		start, end, err := consolidateProjectedTimes(ctx, repo, normalized.StartDate, normalized.EndDate, s.defaultTZ, normalized.AllDay)
+		timing, err := s.ingestService.createOccurrenceTiming(ctx, repo, normalized, nil)
 		if err != nil {
 			return nil, err
 		}
-		if end == nil || !end.Before(start) {
-			projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: start})
+		if timing != nil {
+			projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: timing.StartTime})
 		}
 	}
 	slices.SortFunc(projected.Occurrences, func(a, b Occurrence) int { return a.StartTime.Compare(b.StartTime) })
 	return projected, nil
-}
-
-func consolidateProjectedTimes(ctx context.Context, repo Repository, startDate, endDate, timezone string, allDay bool) (time.Time, *time.Time, error) {
-	if allDay || isDateOnly(startDate) {
-		date, err := parseAllDayCivilDate(startDate)
-		if err != nil {
-			return time.Time{}, nil, err
-		}
-		end, err := parseAllDayEndCivilDate(endDate)
-		if err != nil {
-			return time.Time{}, nil, err
-		}
-		return NormalizeOccurrenceAllDay(ctx, repo, date, end, true, timezone)
-	}
-	loc := locationOrUTC(timezone)
-	start, err := parseEventStartDate(startDate, loc)
-	if err != nil {
-		return time.Time{}, nil, err
-	}
-	end, err := parseEventEndDate(endDate, loc)
-	return start, end, err
 }
 
 // consolidateRetireEvents encapsulates steps 5 and 6 of the Consolidate algorithm:
@@ -2179,7 +2152,7 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 	txRepo Repository,
 	canonicalEvent *Event,
 	retireULIDs []string,
-	locked map[string]bool,
+	locked *consolidationLockSet,
 ) error {
 	if len(retireULIDs) == 0 || len(canonicalEvent.Occurrences) == 0 {
 		return nil
@@ -2215,15 +2188,12 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 			continue
 		}
 
-		suppressed, ok := locked[target.EventULID]
+		suppressed, ok := locked.suppressed[target.EventULID]
 		if !ok {
 			return fmt.Errorf("cross-week review owner %s appeared during consolidation: %w", target.EventULID, ErrRetryable)
 		}
 		if suppressed {
-			s.logger.Info().
-				Str("event_ulid", target.EventULID).
-				Strs("suppressed_warning_codes", []string{"cross_week_series_companion"}).
-				Msg("review warnings ignored for gating by source suppression policy")
+			s.logConsolidationSuppression(locked.events[target.EventULID])
 			continue
 		}
 

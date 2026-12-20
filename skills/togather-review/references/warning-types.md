@@ -21,8 +21,10 @@ because an agent key must not be able to switch off duplicate, boundary or
 date-plausibility safety checks.
 
 Prefer suppression over repeated batch approval when a confirmed-legitimate source
-trips the same benign warning on nearly every event. It is not retroactive: it only
-affects future ingest, so clear the items already queued for that source.
+trips the same benign warning on nearly every event. Future ingest honors suppression.
+Consolidation honors `cross_week_series_companion` suppression independently for each
+event when every attributed source suppresses the code. Clear items already queued
+for that source through the normal review actions.
 
 ## `missing_description`
 
@@ -35,8 +37,9 @@ Most common. Two cases:
 
 ## `cross_week_series_companion`
 
-**Suppressible** (benign shape heuristic). Suppressing it also skips companion
-cross-linking for that source.
+**Suppressible** (benign shape heuristic). Suppressing it skips ingest companion
+cross-linking for that source. During consolidation, fully suppressed review owners
+receive no companion upsert or third-party rewrite.
 
 Recurring event where each occurrence was scraped as a separate event.
 Weekly seminars, regular meetups, recurring shows.
@@ -45,10 +48,9 @@ Weekly seminars, regular meetups, recurring shows.
 surviving canonical primary.** The warning says "this event matches existing
 event X on date Y" — but X may have already been retired.
 
-**After the fix (commit 33ef8f55):** When events are consolidated, the system
-refreshes all pending review items whose companion_ulid pointed to the retired
-event, updating them with the canonical's data. The canonical ULID propagates
-through the chain automatically.
+When events are consolidated, the system refreshes eligible unsuppressed review
+items whose `companion_ulid` pointed to a retired event, updating them with the
+canonical's data. The canonical ULID propagates through the chain automatically.
 
 If `merge <companion-ulid> <new-event-ulid> --transfer-occurrences` fails with
 422 "Event has been deleted" (pre-fix orphaned companion row), that is unrelated

@@ -168,46 +168,67 @@ func (s *IngestService) IngestWithIdempotency(ctx context.Context, input EventIn
 	return coreResult.IngestResult, nil
 }
 
-// createOccurrencesWithRepo creates occurrences using the provided repository (supports transactions)
+// createOccurrenceTiming applies the persisted occurrence timing rules without
+// writing rows. A nil result means the invalid date range is left for review.
+func (s *IngestService) createOccurrenceTiming(ctx context.Context, repo Repository, input EventInput, occ *OccurrenceInput) (*OccurrenceCreateParams, error) {
+	startDate, endDate, timezone, allDay := input.StartDate, input.EndDate, s.defaultTZ, input.AllDay
+	fieldPrefix := ""
+	if occ != nil {
+		startDate, endDate = occ.StartDate, occ.EndDate
+		if tz := strings.TrimSpace(occ.Timezone); tz != "" {
+			timezone = tz
+		}
+		// The event marker describes its first occurrence. Later timed
+		// occurrences must retain their own times.
+		allDay = occ.AllDay || isDateOnly(occ.StartDate)
+		fieldPrefix = "occurrence "
+	}
+
+	var start time.Time
+	var end *time.Time
+	var err error
+	if allDay {
+		date, err := parseAllDayCivilDate(startDate)
+		if err != nil {
+			return nil, fmt.Errorf("parse %sstartDate: %w", fieldPrefix, err)
+		}
+		endDate, err := parseAllDayEndCivilDate(endDate)
+		if err != nil {
+			return nil, fmt.Errorf("parse %send date: %w", fieldPrefix, err)
+		}
+		start, end, err = NormalizeOccurrenceAllDay(ctx, repo, date, endDate, true, occurrenceZoneName(timezone, "", s.defaultTZ))
+		if err != nil {
+			return nil, fmt.Errorf("anchor %sstartDate: %w", fieldPrefix, err)
+		}
+	} else {
+		loc := locationOrUTC(timezone)
+		start, err = parseEventStartDate(startDate, loc)
+		if err != nil {
+			return nil, fmt.Errorf("parse %sstartDate: %w", fieldPrefix, err)
+		}
+		end, err = parseEventEndDate(endDate, loc)
+		if err != nil {
+			return nil, fmt.Errorf("parse %send date: %w", fieldPrefix, err)
+		}
+	}
+	if end != nil && end.Before(start) {
+		return nil, nil
+	}
+	return &OccurrenceCreateParams{StartTime: start, EndTime: end, Timezone: timezone, IsAllDay: allDay}, nil
+}
+
+// createOccurrencesWithRepo creates occurrences using the provided repository (supports transactions).
 func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repository, event *Event, input EventInput) error {
 	if event == nil {
 		return fmt.Errorf("create occurrences: missing event")
 	}
 
 	if len(input.Occurrences) == 0 {
-		loc := locationOrUTC(s.defaultTZ)
-		var start time.Time
-		var end *time.Time
-		var err error
-		if input.AllDay {
-			startDate, err := parseAllDayCivilDate(input.StartDate)
-			if err != nil {
-				return fmt.Errorf("parse startDate: %w", err)
-			}
-			endDate, err := parseAllDayEndCivilDate(input.EndDate)
-			if err != nil {
-				return fmt.Errorf("parse end date: %w", err)
-			}
-			start, end, err = NormalizeOccurrenceAllDay(ctx, repo, startDate, endDate, true, occurrenceZoneName("", "", s.defaultTZ))
-			if err != nil {
-				return fmt.Errorf("anchor startDate: %w", err)
-			}
-		} else {
-			start, err = parseEventStartDate(input.StartDate, loc)
-			if err != nil {
-				return fmt.Errorf("parse startDate: %w", err)
-			}
-			end, err = parseEventEndDate(input.EndDate, loc)
-			if err != nil {
-				return fmt.Errorf("parse end date: %w", err)
-			}
+		timing, err := s.createOccurrenceTiming(ctx, repo, input, nil)
+		if err != nil {
+			return err
 		}
-
-		// SAFETY: If endDate is before startDate, don't create occurrence
-		// This can happen when dates don't meet auto-correction criteria but the event
-		// goes to review queue. The admin will fix the dates and then occurrence can be created.
-		if end != nil && end.Before(start) {
-			// Skip creating occurrence - will be created after admin review fixes the dates
+		if timing == nil {
 			return nil
 		}
 
@@ -226,10 +247,10 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 		}
 		occurrence := OccurrenceCreateParams{
 			EventID:       event.ID,
-			StartTime:     start,
-			EndTime:       end,
-			Timezone:      s.defaultTZ,
-			IsAllDay:      input.AllDay,
+			StartTime:     timing.StartTime,
+			EndTime:       timing.EndTime,
+			Timezone:      timing.Timezone,
+			IsAllDay:      timing.IsAllDay,
 			VenueID:       venueID,
 			VenueWithheld: input.VenueDisclosure == VenueDisclosureRegistrationRequired,
 			VirtualURL:    virtual,
@@ -246,50 +267,11 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 	}
 
 	for i, occ := range input.Occurrences {
-		tz := strings.TrimSpace(occ.Timezone)
-		if tz == "" {
-			tz = s.defaultTZ
+		timing, err := s.createOccurrenceTiming(ctx, repo, input, &occ)
+		if err != nil {
+			return err
 		}
-		loc := locationOrUTC(tz)
-		// Derive the per-occurrence marker from the occurrence itself, not the
-		// event. The event-level marker may be inferred from a date-only
-		// startDate (which for an occurrence list is only the first occurrence);
-		// inheriting it here would re-anchor later timed occurrences to local
-		// midnight and drop their time. This also keeps ingest correct when fed
-		// unvalidated input.
-		allDay := occ.AllDay || isDateOnly(occ.StartDate)
-		var start time.Time
-		var end *time.Time
-		var err error
-		if allDay {
-			startDate, err := parseAllDayCivilDate(occ.StartDate)
-			if err != nil {
-				return fmt.Errorf("parse occurrence startDate: %w", err)
-			}
-			endDate, err := parseAllDayEndCivilDate(occ.EndDate)
-			if err != nil {
-				return fmt.Errorf("parse occurrence end date: %w", err)
-			}
-			start, end, err = NormalizeOccurrenceAllDay(ctx, repo, startDate, endDate, true, occurrenceZoneName(tz, "", s.defaultTZ))
-			if err != nil {
-				return fmt.Errorf("anchor occurrence startDate: %w", err)
-			}
-		} else {
-			start, err = parseEventStartDate(occ.StartDate, loc)
-			if err != nil {
-				return fmt.Errorf("parse occurrence startDate: %w", err)
-			}
-			end, err = parseEventEndDate(occ.EndDate, loc)
-			if err != nil {
-				return fmt.Errorf("parse occurrence end date: %w", err)
-			}
-		}
-
-		// SAFETY: If endDate is before startDate, skip this occurrence
-		// This can happen when dates don't meet auto-correction criteria but the event
-		// goes to review queue. The admin will fix the dates and then occurrence can be created.
-		if end != nil && end.Before(start) {
-			// Skip creating occurrence - will be created after admin review fixes the dates
+		if timing == nil {
 			continue
 		}
 
@@ -340,10 +322,10 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 		}
 		occurrence := OccurrenceCreateParams{
 			EventID:       event.ID,
-			StartTime:     start,
-			EndTime:       end,
-			Timezone:      tz,
-			IsAllDay:      allDay,
+			StartTime:     timing.StartTime,
+			EndTime:       timing.EndTime,
+			Timezone:      timing.Timezone,
+			IsAllDay:      timing.IsAllDay,
 			DoorTime:      door,
 			VenueID:       venueID,
 			VenueWithheld: input.VenueDisclosure == VenueDisclosureRegistrationRequired,
@@ -492,6 +474,38 @@ func (s *IngestService) resolveCanonicalEventPlace(ctx context.Context, repo Rep
 		}
 	}
 	return place, nil
+}
+
+// resolvePrimaryEventPlace resolves explicit IDs on the read repository. Named
+// places use the existing upsert when a write repository is supplied; preflight
+// uses its matching normalized-name lookup without creating any rows.
+func (s *IngestService) resolvePrimaryEventPlace(ctx context.Context, readRepo, writeRepo Repository, location PlaceInput) (*PlaceRecord, string, error) {
+	if locationID(&location) != "" && s.nodeDomain != "" {
+		place, err := s.resolveCanonicalEventPlace(ctx, readRepo, location)
+		return place, "", err
+	}
+	if strings.TrimSpace(location.Name) == "" {
+		return nil, "", nil
+	}
+	if writeRepo != nil {
+		return upsertEventPlace(ctx, writeRepo, location)
+	}
+	place, err := readRepo.FindPlaceByNameAndLocality(ctx, location.Name, location.AddressLocality, normalizeRegion(location.AddressRegion))
+	return place, "", err
+}
+
+func (s *IngestService) findSimilarEventPlaces(ctx context.Context, repo Repository, location PlaceInput, excludeID string) ([]SimilarPlaceCandidate, error) {
+	candidates, err := repo.FindSimilarPlaces(ctx, location.Name, location.AddressLocality, location.AddressRegion, s.dedupConfig.PlaceReviewThreshold)
+	if err != nil {
+		return nil, err
+	}
+	var filtered []SimilarPlaceCandidate
+	for _, candidate := range candidates {
+		if excludeID == "" || candidate.ID != excludeID {
+			filtered = append(filtered, candidate)
+		}
+	}
+	return filtered, nil
 }
 
 func upsertEventPlace(ctx context.Context, repo Repository, location PlaceInput) (*PlaceRecord, string, error) {

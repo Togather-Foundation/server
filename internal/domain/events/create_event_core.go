@@ -72,6 +72,10 @@ type CreateEventCoreResult struct {
 	DedupHash string
 }
 
+func (s *IngestService) validateCreateInput(input EventInput) (*ValidationResult, error) {
+	return ValidateEventInputWithWarnings(NormalizeEventInput(input), s.nodeDomain, &input, s.validationConfig)
+}
+
 // createEventCore runs the shared event-creation pipeline.
 //
 // See CreateEventCoreOptions for the behavioural knobs available to callers.
@@ -89,8 +93,7 @@ func (s *IngestService) createEventCore(
 	}
 
 	// ── 1. Normalize then validate ───────────────────────────────────────────
-	normalized := NormalizeEventInput(input)
-	validationResult, err := ValidateEventInputWithWarnings(normalized, s.nodeDomain, &input, s.validationConfig)
+	validationResult, err := s.validateCreateInput(input)
 	if err != nil {
 		return nil, err
 	}
@@ -471,46 +474,26 @@ func (s *IngestService) createEventCore(
 
 	// ── 7. Place resolution (Layer 1 + 2, optional Layer 3 fuzzy dedup) ──────
 	if validated.Location != nil {
-		locID := locationID(validated.Location)
-
-		if locID != "" && s.nodeDomain != "" {
-			placeRecord, err := s.resolveCanonicalEventPlace(ctx, s.repo, *validated.Location)
-			if err != nil {
-				return nil, err
-			}
-			params.PrimaryVenueID = &placeRecord.ID
-			placeULID = placeRecord.ULID
-		} else if strings.TrimSpace(validated.Location.Name) != "" {
-			dbRepo := s.repo
-			if opts.TxRepo != nil {
-				dbRepo = opts.TxRepo
-			}
-			place, generatedPlaceULID, err := upsertEventPlace(ctx, dbRepo, *validated.Location)
-			if err != nil {
-				return nil, err
-			}
+		writeRepo := s.repo
+		if opts.TxRepo != nil {
+			writeRepo = opts.TxRepo
+		}
+		place, generatedPlaceULID, err := s.resolvePrimaryEventPlace(ctx, s.repo, writeRepo, *validated.Location)
+		if err != nil {
+			return nil, err
+		}
+		if place != nil {
 			params.PrimaryVenueID = &place.ID
 			placeULID = place.ULID
 
 			// Layer 3: Fuzzy place dedup (only when a NEW place was just created)
-			if place.ULID == generatedPlaceULID && s.dedupConfig.PlaceReviewThreshold > 0 {
-				placeCandidates, err := s.repo.FindSimilarPlaces(ctx,
-					validated.Location.Name,
-					validated.Location.AddressLocality,
-					validated.Location.AddressRegion,
-					s.dedupConfig.PlaceReviewThreshold,
-				)
+			if generatedPlaceULID != "" && place.ULID == generatedPlaceULID && s.dedupConfig.PlaceReviewThreshold > 0 {
+				filtered, err := s.findSimilarEventPlaces(ctx, s.repo, *validated.Location, place.ID)
 				if err != nil {
 					s.logger.Warn().Err(err).
 						Str("place_name", validated.Location.Name).
 						Msg("Place similarity check failed, continuing")
 				} else {
-					var filtered []SimilarPlaceCandidate
-					for _, c := range placeCandidates {
-						if c.ID != place.ID {
-							filtered = append(filtered, c)
-						}
-					}
 					if len(filtered) > 0 {
 						best := filtered[0]
 						if best.Similarity >= s.dedupConfig.PlaceAutoMergeThreshold {
