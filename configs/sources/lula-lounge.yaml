@@ -35,6 +35,8 @@ trust_level: 6
 license: "CC0-1.0"
 domain: music
 enabled: true
+# Exclude venue holiday closure notices from the event calendar.
+exclude_title_pattern: '(?i)^closed$'
 max_pages: 1
 headless:
   wait_selector: "body"
