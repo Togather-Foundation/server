@@ -3,18 +3,59 @@ package scraper
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/rs/zerolog"
 )
+
+func TestSourceURLFailures(t *testing.T) {
+	for _, tier := range []int{0, 1} {
+		for _, tc := range []struct {
+			name      string
+			urls      []string
+			wantError bool
+		}{
+			{"all fail", []string{"https://example.com/fail", "https://example.com/fail2"}, true},
+			{"empty success", []string{"https://example.com/empty"}, false},
+			{"partial success", []string{"https://example.com/fail", "https://example.com/empty"}, false},
+		} {
+			t.Run(fmt.Sprintf("tier%d/%s", tier, tc.name), func(t *testing.T) {
+				transport := icsTestTransport(func(r *http.Request) (*http.Response, error) {
+					if strings.Contains(r.URL.Path, "fail") {
+						return nil, errors.New("fixture fetch failure")
+					}
+					return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"text/html"}}, Body: io.NopCloser(strings.NewReader("<html><body></body></html>")), Request: r}, nil
+				})
+				s := NewScraper(nil, nil, zerolog.Nop())
+				cfg := SourceConfig{Name: "fixture", URLs: tc.urls, Tier: tier, Selectors: SelectorConfig{EventList: ".event", Name: ".name"}}
+				opts := ScrapeOptions{DryRun: true, Transport: transport, RateLimitMs: 1}
+				var result ScrapeResult
+				var err error
+				if tier == 0 {
+					result, err = s.scrapeTier0(t.Context(), cfg, opts)
+				} else {
+					result, err = s.scrapeTier1(t.Context(), cfg, opts)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (result.Error != nil) != tc.wantError {
+					t.Fatalf("result.Error = %v, want error %v", result.Error, tc.wantError)
+				}
+			})
+		}
+	}
+}
 
 // testPastEventGrace disables the past-event guard for legacy fixtures whose
 // dates are fixed in the past. Guard behaviour is covered by past_event_test.go.
@@ -435,9 +476,8 @@ schedule: manual
 		t.Fatalf("expected 1 result, got %d", len(results))
 	}
 	res := results[0]
-	// All URLs failed but the source result itself must not be an error.
-	if res.Error != nil {
-		t.Errorf("result.Error = %v, want nil (all-URLs-fail is silent)", res.Error)
+	if res.Error == nil {
+		t.Error("result.Error = nil, want an error when all URLs fail")
 	}
 	if res.EventsFound != 0 {
 		t.Errorf("EventsFound = %d, want 0", res.EventsFound)

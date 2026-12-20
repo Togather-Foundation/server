@@ -616,6 +616,7 @@ func (s *Scraper) scrapeTier1(ctx context.Context, source SourceConfig, opts Scr
 		var firstProbes []DateSelectorProbe
 		urlList := source.GetURLs()
 		failCount := 0
+		var firstFetchErr error
 		for _, u := range urlList {
 			clone := source
 			clone.URL = u
@@ -624,6 +625,9 @@ func (s *Scraper) scrapeTier1(ctx context.Context, source SourceConfig, opts Scr
 				s.logger.Warn().Str("source", source.Name).Str("url", u).Err(fetchErr).
 					Msg("scraper: tier 1 URL failed, continuing")
 				failCount++
+				if firstFetchErr == nil {
+					firstFetchErr = fetchErr
+				}
 				continue
 			}
 			if firstProbes == nil {
@@ -633,8 +637,8 @@ func (s *Scraper) scrapeTier1(ctx context.Context, source SourceConfig, opts Scr
 		}
 		// failCount > 0 guards against the empty-list case (0 == 0 would fire spuriously).
 		if failCount > 0 && failCount == len(urlList) {
-			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).
-				Msg("scraper: all URLs failed for source — returning 0 events")
+			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).Msg("scraper: all URLs failed for source")
+			return 0, nil, nil, fmt.Errorf("all URLs failed for source %s (%d URLs): %w", source.Name, len(urlList), firstFetchErr)
 		}
 		return s.processSelectorRows(ctx, source, opts, allRaw, firstProbes, 1)
 	}, source), nil
@@ -659,6 +663,7 @@ func (s *Scraper) scrapeTier2(ctx context.Context, source SourceConfig, opts Scr
 		var firstProbes []DateSelectorProbe
 		urlList := source.GetURLs()
 		failCount := 0
+		var firstFetchErr error
 		for _, u := range urlList {
 			clone := source
 			clone.URL = u
@@ -667,6 +672,9 @@ func (s *Scraper) scrapeTier2(ctx context.Context, source SourceConfig, opts Scr
 				s.logger.Warn().Str("source", source.Name).Str("url", u).Err(fetchErr).
 					Msg("scraper: tier 2 URL failed, continuing")
 				failCount++
+				if firstFetchErr == nil {
+					firstFetchErr = fetchErr
+				}
 				continue
 			}
 			if firstProbes == nil {
@@ -676,8 +684,8 @@ func (s *Scraper) scrapeTier2(ctx context.Context, source SourceConfig, opts Scr
 		}
 		// failCount > 0 guards against the empty-list case (0 == 0 would fire spuriously).
 		if failCount > 0 && failCount == len(urlList) {
-			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).
-				Msg("scraper: all URLs failed for source — returning 0 events")
+			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).Msg("scraper: all URLs failed for source")
+			return 0, nil, nil, fmt.Errorf("all URLs failed for source %s (%d URLs): %w", source.Name, len(urlList), firstFetchErr)
 		}
 		return s.processSelectorRows(ctx, source, opts, allRaw, firstProbes, 2)
 	}, source), nil
@@ -730,12 +738,16 @@ func (s *Scraper) scrapeTier0(ctx context.Context, source SourceConfig, opts Scr
 		}
 		urlList := source.GetURLs()
 		failCount := 0
+		var firstFetchErr error
 		for _, u := range urlList {
 			rawEvts, fetchErr := FetchAndExtractJSONLD(ctx, u, opts.HTTPClient(fetchTimeout))
 			if fetchErr != nil {
 				s.logger.Warn().Str("source", source.Name).Str("url", u).Err(fetchErr).
 					Msg("scraper: tier 0 URL failed, continuing")
 				failCount++
+				if firstFetchErr == nil {
+					firstFetchErr = fetchErr
+				}
 				continue
 			}
 			allRawEvents = append(allRawEvents, rawEvts...)
@@ -745,8 +757,8 @@ func (s *Scraper) scrapeTier0(ctx context.Context, source SourceConfig, opts Scr
 		}
 		// failCount > 0 guards against the empty-list case (0 == 0 would fire spuriously).
 		if failCount > 0 && failCount == len(urlList) {
-			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).
-				Msg("scraper: all URLs failed for source — returning 0 events")
+			s.logger.Warn().Str("source", source.Name).Int("urls", len(urlList)).Msg("scraper: all URLs failed for source")
+			return 0, nil, nil, fmt.Errorf("all URLs failed for source %s (%d URLs): %w", source.Name, len(urlList), firstFetchErr)
 		}
 		rawEvents := allRawEvents
 
