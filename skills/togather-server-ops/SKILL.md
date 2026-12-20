@@ -255,9 +255,10 @@ Operational rules that prevent silent data loss and provenance mistakes:
   `missing_image`, `multi_session_likely`; the doc wins if copies differ. Duplicate,
   boundary and date-plausibility codes are rejected. Warnings are still generated; they
   are stored only on review entries created for another reason, and a suppressed code
-  that was present is audit-INFO-logged. Suppression is not retroactive: it only
-  affects future ingest, so clear the items already queued for that source
-  (`server review batch --source <name> --action approve`).
+  that was present is audit-INFO-logged. Consolidation honors cross-week suppression
+  independently for each event when every attributed source suppresses the code.
+  Clear items already queued for that source through normal review actions
+  (`server review batch --source <source-uuid> --action approve`).
 
 ## Data Quality Patterns
 
