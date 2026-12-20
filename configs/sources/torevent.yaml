@@ -12,3 +12,6 @@ license: "CC0-1.0"
 domain: general
 timezone: "America/Toronto"
 enabled: true
+# The Tockify calendar lists each weekly occurrence as its own event.
+suppress_review_warnings:
+  - cross_week_series_companion
