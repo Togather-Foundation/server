@@ -333,7 +333,7 @@ Warning merge modes:
 
 - `merge` — append incoming warnings whose `(field, code, message)` is not already present. Mirrors the old Go `appendWarnings`; distinct warnings with the same code for different events are both kept.
 - `replace_code` — drop existing warnings whose code appears in the incoming set, then append the incoming array. Used to replace a stale `cross_week_series_companion` warning. Mirrors the old Go `upsertCrossWeekSeriesWarning`.
-- `replace` — overwrite the array. Used by consolidation's canonical refresh.
+- `replace` — overwrite the array. Used by consolidation's canonical refresh when the incoming warnings contain no cross-week series warning.
 
 Promotion is explicit per caller:
 

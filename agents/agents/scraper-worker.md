@@ -12,10 +12,10 @@ permission:
 ---
 <!-- AGENT:NAV
 purpose:~selector;name;tier;url;event;date;api;events
-lines:888
+lines:889
 nav[22]{s,n,name,about}:
 55,25,##Working environment,~draft;working;path;sources;config
-80,419,##Workflow,~selector;tier;date;event;source
+80,420,##Workflow,~selector;tier;date;event;source
 82,21,###Security — Prompt Injection Defense,~inspect;names;output;boundary;class
 103,87,###Step 0 — Identify the platform,~tier;rest;api;eventbrite;com
 190,92,###Step 1 — Inspect the page,~wait;capture;headless;html;selector
@@ -24,18 +24,18 @@ nav[22]{s,n,name,about}:
 307,13,###Step 4 — Check the database for a matching organization,~match;search;api;database;factory
 320,24,###Step 5 — Identify selectors,~selector;event;class;selectors;css
 344,17,###Step 6 — Validate with dry-run,~sel;tier;step;url;dry
-361,132,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
-493,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
-499,154,##YAML templates,~name;arts;selector;url;api
-501,16,###Tier 0,~arts;feed;name;domain;found
-517,25,###Tier 1,~selector;date;name;arts;time
-542,37,###Tier 2,~selector;uncomment;wait;iframe;container
-579,21,###Tier 3,~graphql;arts;datocms;name;token
-600,25,###Tier 3,~key;name;source;url;arts
-625,28,###Tier 3,~api;field;name;url;arts
-653,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
-738,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
-780,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
+361,133,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
+494,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
+500,154,##YAML templates,~name;arts;selector;url;api
+502,16,###Tier 0,~arts;feed;name;domain;found
+518,25,###Tier 1,~selector;date;name;arts;time
+543,37,###Tier 2,~selector;uncomment;wait;iframe;container
+580,21,###Tier 3,~graphql;arts;datocms;name;token
+601,25,###Tier 3,~key;name;source;url;arts
+626,28,###Tier 3,~api;field;name;url;arts
+654,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
+739,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
+781,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
 -->
 
 You are a scraper config worker for the Togather SEL server.
@@ -397,10 +397,10 @@ image's configs.
 #### Suppressing benign review warnings on recurring feeds
 
 **Leave `suppress_review_warnings` unset for a new source.** A new config has no ingest
-history, and suppression only affects future ingest. Setting it is an operator decision
-made after a real run shows a confirmed-legitimate source flooding `pending_review`
-with the same benign warning on nearly every event. Document the mechanism, but do not
-pre-suppress a source you are only onboarding.
+history. Setting suppression is an operator decision made after a real run shows a
+confirmed-legitimate source flooding `pending_review` with the same benign warning
+on nearly every event. Document the mechanism and leave suppression unset while
+onboarding.
 
 When an operator does set it:
 
@@ -413,14 +413,15 @@ suppress_review_warnings:
   `missing_description`, `missing_image`, `multi_session_likely`
   (`docs/integration/scraper.md` — the doc wins if copies differ). Duplicate, boundary
   and date-plausibility codes are **rejected** by config validation — never suppress them.
-- Warnings are still generated; they are stored only on review entries that are
-  created for another reason (a published event has no review row), and a suppressed
-  code that was actually present is audit-INFO-logged. Suppression only stops the
-  warning from gating review. Suppressing `cross_week_series_companion` also disables
-  companion cross-linking for that source.
-- Not retroactive: clear the items already queued for that source
-  (`server review batch --source <name> --action approve`); future runs publish
-  without a review row. See `docs/integration/scraper.md` § "Per-source review-warning suppression".
+- During ingest, warnings are still generated and stored on review entries created
+  for another reason. Suppressed codes that were present are audit-INFO-logged.
+  Suppression prevents that code from gating review, and suppressing
+  `cross_week_series_companion` also disables ingest companion cross-linking.
+  Consolidation honors cross-week suppression independently for each event when
+  every attributed source suppresses the code.
+- Clear items already queued for that source through normal review actions
+  (`server review batch --source <source-uuid> --action approve`). Future ingest skips
+  gating for the suppressed code. See `docs/integration/scraper.md` § "Per-source review-warning suppression".
 
 #### Using `date_selectors` for sites without `<time>` elements
 
