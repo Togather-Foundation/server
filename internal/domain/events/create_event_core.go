@@ -33,6 +33,10 @@ type CreateEventCoreOptions struct {
 	// admin has explicitly chosen to create this canonical event.
 	SkipDedupAutoMerge bool
 
+	// DeferSeriesCompanion leaves detection and cross-linking to the caller,
+	// which needs to use the persisted event and its final provenance policy.
+	DeferSeriesCompanion bool
+
 	// ExcludeFromNearDup is a set of event ULIDs to filter out of near-dup
 	// results.  Used by Consolidate to exclude the events being retired from
 	// the near-dup warning list.
@@ -605,7 +609,7 @@ func (s *IngestService) createEventCore(
 		if parseErr == nil {
 			dedupWarnings, nearDuplicateCandidates, seriesCompanion, _ = s.runDedupWarningChecks(
 				ctx, dbRepo, validated.Name, *params.PrimaryVenueID, startTime,
-				ulidValue, opts.ExcludeFromNearDup, s.dedupConfig.NearDuplicateThreshold, validated.Synthetic,
+				ulidValue, opts.ExcludeFromNearDup, s.dedupConfig.NearDuplicateThreshold, validated.Synthetic, opts.DeferSeriesCompanion,
 			)
 			warnings = append(warnings, dedupWarnings...)
 			if warningsRequireReview(dedupWarnings, suppressedWarnings) {
@@ -967,6 +971,7 @@ func (s *IngestService) runDedupWarningChecks(
 	excludeULIDs []string,
 	nearDupThreshold float64,
 	synthetic bool,
+	deferSeriesCompanion bool,
 ) (warnings []ValidationWarning, candidates []NearDuplicateCandidate, seriesCompanion *CrossWeekCompanion, err error) {
 	if venueID == "" || nearDupThreshold <= 0 {
 		return nil, nil, nil, nil
@@ -1031,6 +1036,9 @@ func (s *IngestService) runDedupWarningChecks(
 		})
 	}
 
+	if deferSeriesCompanion {
+		return warnings, candidates, nil, nil
+	}
 	companion, err := txRepo.FindSeriesCompanion(ctx, SeriesCompanionQuery{
 		Synthetic:      synthetic,
 		NormalizedName: name,

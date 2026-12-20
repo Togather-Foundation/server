@@ -1560,3 +1560,10 @@ func TestEventsHandlerListPageIncludeTotal(t *testing.T) {
 		})
 	}
 }
+
+func (m stubEventsRepo) FindPlaceByNameAndLocality(_ context.Context, name, locality, region string) (*events.PlaceRecord, error) {
+	return nil, events.ErrNotFound
+}
+func (m stubEventsRepo) EventSuppressesCrossWeekWarning(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}

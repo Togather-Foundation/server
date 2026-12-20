@@ -1652,6 +1652,7 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 	// Step 4: Patch an existing canonical or create a new one.
 	var warnings []ValidationWarning
 	createPathExactDuplicate := false
+	var createSuppressedWarnings map[string]struct{}
 
 	if canonicalEvent != nil {
 		// Apply field patch atomically inside the transaction (promote path only).
@@ -1682,7 +1683,7 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 				canonicalEvent.Occurrences[0].StartTime,
 				canonicalEvent.ULID,
 				params.Retire,
-				s.ingestService.dedupConfig.NearDuplicateThreshold, canonicalEvent.Synthetic,
+				s.ingestService.dedupConfig.NearDuplicateThreshold, canonicalEvent.Synthetic, true,
 			)
 			if dedupErr != nil {
 				s.logger.Warn().Err(dedupErr).
@@ -1701,15 +1702,23 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 		// TxRepo=txRepo: participate in the caller's transaction so that event
 		// creation and retirement are atomic.
 		coreResult, coreErr := s.ingestService.createEventCore(ctx, *params.Event, CreateEventCoreOptions{
-			SkipDedupAutoMerge: true,
-			ExcludeFromNearDup: params.Retire,
-			TxRepo:             txRepo,
+			SkipDedupAutoMerge:   true,
+			DeferSeriesCompanion: true,
+			ExcludeFromNearDup:   params.Retire,
+			TxRepo:               txRepo,
 		})
 		if coreErr != nil {
 			return nil, fmt.Errorf("create canonical event: %w", coreErr)
 		}
-		canonicalEvent = coreResult.Event
+		canonicalEvent, err = txRepo.GetByULID(ctx, coreResult.Event.ULID)
+		if err != nil {
+			return nil, fmt.Errorf("load created canonical: %w", err)
+		}
 		warnings = append(warnings, coreResult.Warnings...)
+		createSuppressedWarnings = suppressedWarningSet(params.Event.SuppressReviewWarnings)
+		// The current provenance policy controls cross-week suppression for
+		// consolidation, independently of other payload suppression options.
+		delete(createSuppressedWarnings, "cross_week_series_companion")
 		if coreResult.IsDuplicate {
 			createPathExactDuplicate = true
 		}
@@ -1719,6 +1728,13 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 	retiredULIDs, dismissedIDs, err := s.consolidateRetireEvents(ctx, txRepo, retiredEvents, canonicalEvent, params.Retire, params.TransferOccurrences)
 	if err != nil {
 		return nil, err
+	}
+
+	if params.TransferOccurrences {
+		canonicalEvent, err = txRepo.GetByULID(ctx, canonicalEvent.ULID)
+		if err != nil {
+			return nil, fmt.Errorf("load canonical after transfer: %w", err)
+		}
 	}
 
 	// Step 6c: Re-check cross-week series companions against the post-retirement
@@ -1733,27 +1749,43 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 
 	// Step 6c.5: Update third-party review entries whose cross_week_series_companion
 	// warnings reference now-retired events, pointing them to the surviving canonical.
-	if err := s.consolidateUpdateThirdPartyCompanionWarnings(ctx, txRepo, canonicalEvent, params.Retire, locked); err != nil {
+	if err := s.consolidateUpdateThirdPartyCompanionWarnings(ctx, txRepo, canonicalEvent, params.Retire, locked.suppressed); err != nil {
 		return nil, err
 	}
 
 	// Step 6b: Strip stale dup warnings from the canonical's existing review entry,
 	// then replace any stale cross-week warning with the surviving companion found
 	// above.
-	dismissedIDs, err = s.consolidateStripRetiredDupWarnings(ctx, txRepo, canonicalEvent, params.Retire, seriesCompanion, dismissedIDs)
+	reviewCompanion := seriesCompanion
+	if seriesCompanion != nil {
+		suppressed, known := locked.suppressed[canonicalEvent.ULID]
+		if !known {
+			suppressed, err = s.consolidateSuppressedCrossWeek(ctx, txRepo, canonicalEvent)
+			if err != nil {
+				return nil, err
+			}
+		} else if suppressed {
+			s.logConsolidationSuppression(canonicalEvent)
+		}
+		if suppressed {
+			reviewCompanion = nil
+		}
+	}
+	dismissedIDs, err = s.consolidateStripRetiredDupWarnings(ctx, txRepo, canonicalEvent, params.Retire, reviewCompanion, dismissedIDs)
 	if err != nil {
 		return nil, err
 	}
 
 	warnings = replaceCrossWeekSeriesCompanionWarning(warnings, seriesCompanion)
-	needsReview := len(warnings) > 0
+	reviewWarnings := replaceCrossWeekSeriesCompanionWarning(warnings, reviewCompanion)
+	needsReview := warningsRequireReview(reviewWarnings, createSuppressedWarnings)
 	isDuplicate := createPathExactDuplicate || hasDuplicateWarning(warnings)
 
 	// Step 7: If needs review, set lifecycle to pending_review and update review entry.
 	// Also refresh the review queue payload when a patch was applied on the promote
 	// path — even if needsReview is false the existing entry may have a stale payload.
 	if needsReview {
-		if err := s.consolidateResolvePending(ctx, txRepo, canonicalEvent, warnings); err != nil {
+		if err := s.consolidateResolvePending(ctx, txRepo, canonicalEvent, reviewWarnings); err != nil {
 			return nil, err
 		}
 	} else if params.Event != nil && params.EventULID != "" {
@@ -1788,11 +1820,16 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 	}, nil
 }
 
+type consolidationLockSet struct {
+	events     map[string]*Event
+	suppressed map[string]bool
+}
+
 // consolidateLockEvents resolves the write set and returns the event snapshots read
 // under lock. Keep the retire result in ULID order for callers.
 func (s *AdminService) consolidateLockEvents(
 	ctx context.Context, repo Repository, params ConsolidateParams,
-) ([]*Event, *Event, map[string]*Event, error) {
+) ([]*Event, *Event, *consolidationLockSet, error) {
 	retireULIDs := slices.Clone(params.Retire)
 	slices.Sort(retireULIDs)
 	targets := make(map[string]*Event, len(retireULIDs)+2)
@@ -1809,6 +1846,7 @@ func (s *AdminService) consolidateLockEvents(
 		targets[ulid] = event
 	}
 
+	var projected *Event
 	if params.EventULID != "" {
 		canonical, err := repo.GetByULID(ctx, params.EventULID)
 		if err != nil {
@@ -1818,42 +1856,57 @@ func (s *AdminService) consolidateLockEvents(
 			return nil, nil, nil, fmt.Errorf("canonical event %s is deleted: %w", params.EventULID, ErrEventDeleted)
 		}
 		targets[params.EventULID] = canonical
-		projected := *canonical
+		copy := *canonical
+		projected = &copy
 		if params.Event != nil && params.Event.Name != "" {
 			projected.Name = params.Event.Name
 		}
-
-		companion := s.consolidateFindSeriesCompanion(ctx, repo, &projected, retireULIDs)
-		if companion != nil {
-			event, err := repo.GetByULID(ctx, companion.ULID)
-			if err != nil {
-				return nil, nil, nil, fmt.Errorf("get series companion %s: %w", companion.ULID, err)
-			}
-			targets[companion.ULID] = event
-		}
-
-		if len(canonical.Occurrences) > 0 {
-			// A warning-only rewrite still locks its review row. Include its owner
-			// so that it serializes with a consolidation dismissing the same row.
-			reviews, err := repo.FindCrossWeekCompanionTargets(ctx, params.Retire)
-			if err != nil {
-				return nil, nil, nil, fmt.Errorf("find cross-week companion targets: %w", err)
-			}
-			for _, review := range reviews {
-				if _, exists := targets[review.EventULID]; exists {
-					continue
-				}
-				event, err := repo.GetByULID(ctx, review.EventULID)
-				if err != nil {
-					return nil, nil, nil, fmt.Errorf("get review owner %s: %w", review.EventULID, err)
-				}
-				targets[review.EventULID] = event
-			}
+	} else {
+		var err error
+		projected, err = s.consolidateProjectCreate(ctx, repo, *params.Event)
+		if err != nil {
+			return nil, nil, nil, err
 		}
 	}
 
-	// A new canonical's row is private to this transaction. The create pipeline
-	// does not cross-link existing events or return an occurrence snapshot.
+	if params.TransferOccurrences {
+		projected.Occurrences = slices.Clone(projected.Occurrences)
+		for _, ulid := range retireULIDs {
+			projected.Occurrences = append(projected.Occurrences, targets[ulid].Occurrences...)
+		}
+		slices.SortFunc(projected.Occurrences, func(a, b Occurrence) int { return a.StartTime.Compare(b.StartTime) })
+	}
+
+	companion := s.consolidateFindSeriesCompanion(ctx, repo, projected, retireULIDs)
+	if companion != nil {
+		event, err := repo.GetByULID(ctx, companion.ULID)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("get series companion %s: %w", companion.ULID, err)
+		}
+		targets[companion.ULID] = event
+	}
+
+	// Include owners whose reviews may be redirected using the projected
+	// canonical's occurrences. Their reviews serialize on their existing event.
+	if len(projected.Occurrences) > 0 {
+		reviews, err := repo.FindCrossWeekCompanionTargets(ctx, params.Retire)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("find cross-week companion targets: %w", err)
+		}
+		for _, review := range reviews {
+			if _, exists := targets[review.EventULID]; exists {
+				continue
+			}
+			event, err := repo.GetByULID(ctx, review.EventULID)
+			if err != nil {
+				return nil, nil, nil, fmt.Errorf("get review owner %s: %w", review.EventULID, err)
+			}
+			targets[review.EventULID] = event
+		}
+	}
+
+	// A new canonical's row is private to this transaction.
+
 	ordered := slices.Collect(maps.Values(targets))
 	slices.SortFunc(ordered, func(a, b *Event) int { return strings.Compare(a.ID, b.ID) })
 
@@ -1883,7 +1936,103 @@ func (s *AdminService) consolidateLockEvents(
 	for _, ulid := range retireULIDs {
 		retired = append(retired, targets[ulid])
 	}
-	return retired, targets[params.EventULID], targets, nil
+	// Read policy once per locked owner before any writes. Retired events
+	// receive no replacement reviews, but remain in the set for recheck guards.
+	suppressed := make(map[string]bool, len(targets))
+	for _, event := range ordered {
+		if retireSet[event.ULID] {
+			suppressed[event.ULID] = false
+			continue
+		}
+		value, err := repo.EventSuppressesCrossWeekWarning(ctx, event.ID)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("read cross-week suppression for event %s: %w", event.ULID, err)
+		}
+		suppressed[event.ULID] = value
+	}
+	return retired, targets[params.EventULID], &consolidationLockSet{events: targets, suppressed: suppressed}, nil
+}
+
+// consolidateProjectCreate resolves the prospective name, venue and first
+// occurrence using read-only queries before any existing event is locked.
+func (s *AdminService) consolidateProjectCreate(ctx context.Context, repo Repository, input EventInput) (*Event, error) {
+	validation, err := ValidateEventInputWithWarnings(NormalizeEventInput(input), s.ingestService.nodeDomain, &input, s.ingestService.validationConfig)
+	if err != nil {
+		return nil, err
+	}
+	normalized := validation.Input
+	projected := &Event{Name: normalized.Name, Synthetic: normalized.Synthetic}
+	if normalized.Location != nil {
+		location := *normalized.Location
+		var place *PlaceRecord
+		if locationID(&location) != "" && s.ingestService.nodeDomain != "" {
+			place, err = s.ingestService.resolveCanonicalEventPlace(ctx, repo, location)
+		} else if location.Name != "" {
+			place, err = repo.FindPlaceByNameAndLocality(ctx, location.Name, location.AddressLocality, normalizeRegion(location.AddressRegion))
+			if errors.Is(err, ErrNotFound) {
+				err = nil
+				if s.ingestService.dedupConfig.PlaceReviewThreshold > 0 {
+					candidates, lookupErr := repo.FindSimilarPlaces(ctx, location.Name, location.AddressLocality, location.AddressRegion, s.ingestService.dedupConfig.PlaceReviewThreshold)
+					if lookupErr != nil {
+						return nil, lookupErr
+					}
+					if len(candidates) > 0 && candidates[0].Similarity >= s.ingestService.dedupConfig.PlaceAutoMergeThreshold {
+						place = &PlaceRecord{ID: candidates[0].ID}
+					}
+				}
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("preflight canonical place: %w", err)
+		}
+		if place != nil {
+			projected.PrimaryVenueID = &place.ID
+		}
+	}
+
+	if len(normalized.Occurrences) > 0 {
+		for _, occurrence := range normalized.Occurrences {
+			tz := occurrenceZoneName(occurrence.Timezone, "", s.defaultTZ)
+			start, end, err := consolidateProjectedTimes(ctx, repo, occurrence.StartDate, occurrence.EndDate, tz, occurrence.AllDay)
+			if err != nil {
+				return nil, err
+			}
+			if end == nil || !end.Before(start) {
+				projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: start})
+			}
+		}
+	} else if normalized.StartDate != "" {
+		start, end, err := consolidateProjectedTimes(ctx, repo, normalized.StartDate, normalized.EndDate, s.defaultTZ, normalized.AllDay)
+		if err != nil {
+			return nil, err
+		}
+		if end == nil || !end.Before(start) {
+			projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: start})
+		}
+	}
+	slices.SortFunc(projected.Occurrences, func(a, b Occurrence) int { return a.StartTime.Compare(b.StartTime) })
+	return projected, nil
+}
+
+func consolidateProjectedTimes(ctx context.Context, repo Repository, startDate, endDate, timezone string, allDay bool) (time.Time, *time.Time, error) {
+	if allDay || isDateOnly(startDate) {
+		date, err := parseAllDayCivilDate(startDate)
+		if err != nil {
+			return time.Time{}, nil, err
+		}
+		end, err := parseAllDayEndCivilDate(endDate)
+		if err != nil {
+			return time.Time{}, nil, err
+		}
+		return NormalizeOccurrenceAllDay(ctx, repo, date, end, true, timezone)
+	}
+	loc := locationOrUTC(timezone)
+	start, err := parseEventStartDate(startDate, loc)
+	if err != nil {
+		return time.Time{}, nil, err
+	}
+	end, err := parseEventEndDate(endDate, loc)
+	return start, end, err
 }
 
 // consolidateRetireEvents encapsulates steps 5 and 6 of the Consolidate algorithm:
@@ -2030,7 +2179,7 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 	txRepo Repository,
 	canonicalEvent *Event,
 	retireULIDs []string,
-	locked map[string]*Event,
+	locked map[string]bool,
 ) error {
 	if len(retireULIDs) == 0 || len(canonicalEvent.Occurrences) == 0 {
 		return nil
@@ -2066,8 +2215,16 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 			continue
 		}
 
-		if _, ok := locked[target.EventULID]; !ok {
+		suppressed, ok := locked[target.EventULID]
+		if !ok {
 			return fmt.Errorf("cross-week review owner %s appeared during consolidation: %w", target.EventULID, ErrRetryable)
+		}
+		if suppressed {
+			s.logger.Info().
+				Str("event_ulid", target.EventULID).
+				Strs("suppressed_warning_codes", []string{"cross_week_series_companion"}).
+				Msg("review warnings ignored for gating by source suppression policy")
+			continue
 		}
 
 		entry, err := txRepo.GetReviewQueueEntry(ctx, target.ReviewID)
@@ -2269,6 +2426,10 @@ func (s *AdminService) consolidateResolvePending(
 	// EventAllDay is refreshed alongside the payload so the review snapshot's
 	// all-day marker does not go stale (mirrors the resubmission path in
 	// create_event_core.go).
+	warningMode := ReviewWarningReplace
+	if slices.ContainsFunc(warnings, func(w ValidationWarning) bool { return w.Code == "cross_week_series_companion" }) {
+		warningMode = ReviewWarningReplaceCode
+	}
 	result, err := txRepo.UpsertReviewRow(ctx, ReviewQueueUpsertParams{
 		EventULID:         canonical.ULID,
 		OriginalPayload:   payloadJSON,
@@ -2276,7 +2437,7 @@ func (s *AdminService) consolidateResolvePending(
 		Warnings:          warningsJSON,
 		EventStartTime:    eventStartTime,
 		EventAllDay:       eventAllDayFromEvent(canonical),
-		WarningMode:       ReviewWarningReplace,
+		WarningMode:       warningMode,
 		RefreshPayload:    true,
 		Promotion:         ReviewPromotionPending,
 	})
@@ -2324,15 +2485,20 @@ func (s *AdminService) consolidateSyncSeriesCompanion(
 	txRepo Repository,
 	canonical *Event,
 	retireULIDs []string,
-	locked map[string]*Event,
+	locked *consolidationLockSet,
 ) (*CrossWeekCompanion, error) {
 	companion := s.consolidateFindSeriesCompanion(ctx, txRepo, canonical, retireULIDs)
 	if companion == nil {
 		return nil, nil
 	}
-	companionEvent, ok := locked[companion.ULID]
+	companionEvent, ok := locked.events[companion.ULID]
 	if !ok {
 		return nil, fmt.Errorf("series companion %s appeared during consolidation: %w", companion.ULID, ErrRetryable)
+	}
+
+	if locked.suppressed[companion.ULID] {
+		s.logConsolidationSuppression(companionEvent)
+		return companion, nil
 	}
 
 	warning, err := crossWeekSeriesWarningForEvent(canonical, companion.VenueName)
@@ -2370,6 +2536,25 @@ func (s *AdminService) consolidateSyncSeriesCompanion(
 	}
 
 	return companion, nil
+}
+
+func (s *AdminService) consolidateSuppressedCrossWeek(ctx context.Context, repo Repository, event *Event) (bool, error) {
+	suppressed, err := repo.EventSuppressesCrossWeekWarning(ctx, event.ID)
+	if err != nil {
+		return false, fmt.Errorf("read cross-week suppression for event %s: %w", event.ULID, err)
+	}
+	if suppressed {
+		s.logConsolidationSuppression(event)
+	}
+	return suppressed, nil
+}
+
+func (s *AdminService) logConsolidationSuppression(event *Event) {
+	s.logger.Info().
+		Str("event_name", event.Name).
+		Str("event_ulid", event.ULID).
+		Strs("suppressed_warning_codes", []string{"cross_week_series_companion"}).
+		Msg("review warnings ignored for gating by source suppression policy")
 }
 
 func replaceCrossWeekSeriesCompanionWarning(warnings []ValidationWarning, companion *CrossWeekCompanion) []ValidationWarning {

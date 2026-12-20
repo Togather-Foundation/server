@@ -68,6 +68,32 @@ func (q *Queries) CreatePlaceTombstone(ctx context.Context, arg CreatePlaceTombs
 	return err
 }
 
+const findEventPlaceByNameAndLocality = `-- name: FindEventPlaceByNameAndLocality :one
+SELECT id, ulid FROM places
+WHERE normalized_name = normalize_name($1)
+  AND COALESCE(address_locality, '') = $2
+  AND COALESCE(address_region, '') = $3
+LIMIT 1
+`
+
+type FindEventPlaceByNameAndLocalityParams struct {
+	Name     string      `json:"name"`
+	Locality pgtype.Text `json:"locality"`
+	Region   pgtype.Text `json:"region"`
+}
+
+type FindEventPlaceByNameAndLocalityRow struct {
+	ID   pgtype.UUID `json:"id"`
+	Ulid string      `json:"ulid"`
+}
+
+func (q *Queries) FindEventPlaceByNameAndLocality(ctx context.Context, arg FindEventPlaceByNameAndLocalityParams) (FindEventPlaceByNameAndLocalityRow, error) {
+	row := q.db.QueryRow(ctx, findEventPlaceByNameAndLocality, arg.Name, arg.Locality, arg.Region)
+	var i FindEventPlaceByNameAndLocalityRow
+	err := row.Scan(&i.ID, &i.Ulid)
+	return i, err
+}
+
 const getPlaceByULID = `-- name: GetPlaceByULID :one
 SELECT p.id, p.ulid, p.name, p.description, p.street_address, p.address_locality, p.address_region, p.postal_code, p.address_country, p.full_address, p.latitude, p.longitude, p.geo_point, p.telephone, p.email, p.url, p.maximum_attendee_capacity, p.venue_type, p.accessibility_features, p.origin_node_id, p.confidence, p.created_at, p.updated_at, p.deleted_at, p.deletion_reason, p.federation_uri, p.normalized_name, p.merged_into_id, p.enriched_at
   FROM places p

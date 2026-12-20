@@ -1385,27 +1385,12 @@ func (r *EventRepository) UpsertPlace(ctx context.Context, params events.PlaceCr
 	// Step 1: Check if an entity already exists by normalized name + location
 	// This enables reconciliation across different name variants (e.g., "DROM Taberna" vs "Drom Taberna", "Studio & Gallery" vs "Studio and Gallery")
 	// Uses normalize_name() function which handles: & <-> and, punctuation, whitespace, case
-	lookupRow := queryer.QueryRow(ctx, `
-SELECT id, ulid FROM places 
-WHERE normalized_name = normalize_name($1)
-  AND COALESCE(address_locality, '') = COALESCE($2, '')
-  AND COALESCE(address_region, '') = COALESCE($3, '')
-LIMIT 1
-`,
-		params.Name,
-		params.AddressLocality,
-		params.AddressRegion,
-	)
-
-	var existingRecord events.PlaceRecord
-	err := lookupRow.Scan(&existingRecord.ID, &existingRecord.ULID)
+	existingRecord, err := r.FindPlaceByNameAndLocality(ctx, params.Name, params.AddressLocality, params.AddressRegion)
 	if err == nil {
-		// Found existing entity with same normalized name in same location - reuse it
-		return &existingRecord, nil
+		return existingRecord, nil
 	}
-	// If error is not "no rows", something went wrong
-	if err != pgx.ErrNoRows {
-		return nil, fmt.Errorf("lookup place by normalized name: %w", err)
+	if !errors.Is(err, events.ErrNotFound) {
+		return nil, err
 	}
 
 	// Step 2: No existing entity found - proceed with upsert by federation_uri or ulid
@@ -4731,4 +4716,26 @@ func (r *EventRepository) GetEventSourceLicensePolicy(ctx context.Context, sourc
 	policy.AttributionText = row.AttributionText
 	policy.AttributionURL = row.AttributionUrl
 	return policy, nil
+}
+
+// FindPlaceByNameAndLocality uses the same reconciliation key as UpsertPlace.
+func (r *EventRepository) FindPlaceByNameAndLocality(ctx context.Context, name, locality, region string) (*events.PlaceRecord, error) {
+	row, err := (&Queries{db: r.queryer()}).FindEventPlaceByNameAndLocality(ctx, FindEventPlaceByNameAndLocalityParams{
+		Name: name, Locality: pgtype.Text{String: locality, Valid: true}, Region: pgtype.Text{String: region, Valid: true},
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, events.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lookup place by normalized name: %w", err)
+	}
+	return &events.PlaceRecord{ID: row.ID.String(), ULID: row.Ulid}, nil
+}
+
+func (r *EventRepository) EventSuppressesCrossWeekWarning(ctx context.Context, eventID string) (bool, error) {
+	var id pgtype.UUID
+	if err := id.Scan(eventID); err != nil {
+		return false, fmt.Errorf("parse event ID: %w", err)
+	}
+	return (&Queries{db: r.queryer()}).EventSuppressesCrossWeekWarning(ctx, id)
 }

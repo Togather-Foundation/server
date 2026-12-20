@@ -1271,12 +1271,18 @@ paths:
         (`event_ulid`). All events listed in `retire` are soft-deleted with tombstones.
         Open review queue entries for retired events are dismissed automatically.
         If a competing transaction retires a target between lookup and row lock,
+        or a later check discovers an event outside the planned write set,
         consolidation rolls back and returns 503 with `Retry-After: 1`.
 
         Post-consolidation validation (duplicate detection, quality checks) runs on
         the canonical event; results are returned in `warnings`, `is_duplicate`, and
         `needs_review`. Near-duplicate detection after consolidation uses a similarity
         threshold configurable via DEDUP_NEAR_DUPLICATE_THRESHOLD (default 0.4).
+        Both create and promote synchronize surviving cross-week series companions
+        and redirect stale third-party series references within the transaction.
+        Source-level `cross_week_series_companion` suppression applies when every
+        attributed source suppresses the code; missing or unsuppressed provenance
+        keeps the event eligible for review.
 
         Exactly one of the following must hold:
         - `event_ulid` only: promote an existing event as canonical with no field changes.

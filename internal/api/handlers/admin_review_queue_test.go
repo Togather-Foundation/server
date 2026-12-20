@@ -1071,3 +1071,10 @@ func TestReviewQueueDetail_CrossWeekSeriesCompanionExpanded(t *testing.T) {
 
 	mockRepo.AssertExpectations(t)
 }
+
+func (m *MockRepository) FindPlaceByNameAndLocality(_ context.Context, name, locality, region string) (*events.PlaceRecord, error) {
+	return nil, events.ErrNotFound
+}
+func (m *MockRepository) EventSuppressesCrossWeekWarning(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}

@@ -3493,3 +3493,15 @@ func TestCrossWeekSeriesCompanion_SuppressedDoesNotGate(t *testing.T) {
 		}
 	})
 }
+
+func (m *MockRepository) FindPlaceByNameAndLocality(_ context.Context, name, locality, region string) (*PlaceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if place := m.places[name+locality]; place != nil {
+		return place, nil
+	}
+	return nil, ErrNotFound
+}
+func (m *MockRepository) EventSuppressesCrossWeekWarning(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}

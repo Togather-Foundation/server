@@ -119,3 +119,10 @@ SELECT count(*)
  WHERE p.deleted_at IS NULL
    AND (sqlc.narg('city')::text IS NULL OR p.address_locality ILIKE '%' || sqlc.narg('city') || '%')
    AND (sqlc.narg('query')::text IS NULL OR p.name ILIKE '%' || sqlc.narg('query') || '%' OR p.description ILIKE '%' || sqlc.narg('query') || '%');
+
+-- name: FindEventPlaceByNameAndLocality :one
+SELECT id, ulid FROM places
+WHERE normalized_name = normalize_name(sqlc.arg('name'))
+  AND COALESCE(address_locality, '') = sqlc.arg('locality')
+  AND COALESCE(address_region, '') = sqlc.arg('region')
+LIMIT 1;
