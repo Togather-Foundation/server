@@ -968,6 +968,22 @@ func TestScrapeWithSelectors_MultiRowConsolidation(t *testing.T) {
 
 // TestScrapeWithSelectors_DescriptionSelectors verifies that description_selectors
 // extracts and concatenates text from multiple selectors (srv-nojwn).
+func TestComedyBarListingDescriptions(t *testing.T) {
+	cfg, err := LoadSourceConfig("../../configs/sources/comedy-bar.yaml", zerolog.Nop())
+	require.NoError(t, err)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `<div id="list"><div class="card"><a class="card-title" href="/shows/one">One</a><p class="card-text">A comedy show.</p></div><div class="card"><a class="card-title" href="/shows/two">Two</a></div></div>`)
+	}))
+	t.Cleanup(server.Close)
+	cfg.URL = server.URL
+	cfg.MaxPages = 1
+	events, _, err := newTestExtractor().ScrapeWithSelectors(context.Background(), cfg)
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	assert.Equal(t, "A comedy show.", events[0].Description)
+	assert.Empty(t, events[1].Description)
+}
+
 func TestScrapeWithSelectors_DescriptionSelectors(t *testing.T) {
 	t.Parallel()
 

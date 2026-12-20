@@ -8,6 +8,8 @@ license: "CC0-1.0"
 domain: arts
 enabled: true
 max_pages: 3
+suppress_review_warnings:
+  - cross_week_series_companion
 default_location:
   name: "Comedy Bar Bloor"
   street_address: "945 Bloor St W"
@@ -19,6 +21,8 @@ selectors:
   event_list: "#list div.card"
   name: ".card-title"
   url: "a.card-title"
+  description_selectors:
+    - ".card-text"
   explicit_date:
     date:
       selector: "a.card-title::href"
