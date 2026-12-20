@@ -127,6 +127,7 @@ type Querier interface {
 	// not soft-deleted). Used by the identity view to distinguish an absent entity
 	// (404) from one that merely has no identifiers yet.
 	EntityExists(ctx context.Context, arg EntityExistsParams) (bool, error)
+	EventSuppressesCrossWeekWarning(ctx context.Context, eventID pgtype.UUID) (bool, error)
 	// Expires all pending (non-accepted, non-expired) invitations for a user by
 	// setting accepted_at. This satisfies the unique partial index
 	// idx_user_invitations_active (WHERE accepted_at IS NULL), allowing a new
@@ -138,6 +139,7 @@ type Querier interface {
 	// so callers can update the warning details to point to a surviving canonical.
 	FindCrossWeekCompanionTargets(ctx context.Context, retireUlids []string) ([]FindCrossWeekCompanionTargetsRow, error)
 	FindEventByDedupHash(ctx context.Context, arg FindEventByDedupHashParams) (FindEventByDedupHashRow, error)
+	FindEventPlaceByNameAndLocality(ctx context.Context, arg FindEventPlaceByNameAndLocalityParams) (FindEventPlaceByNameAndLocalityRow, error)
 	// SQLc queries for event_review_queue domain.
 	// See docs/architecture/event-review-workflow.md for complete design.
 	// Find existing review by deduplication keys (checks source_external_id or dedup_hash)

@@ -3516,3 +3516,10 @@ func TestOccurrenceDispatchPath(t *testing.T) {
 		}
 	})
 }
+
+func (m *mockTransactionalRepo) FindPlaceByNameAndLocality(_ context.Context, name, locality, region string) (*PlaceRecord, error) {
+	return nil, ErrNotFound
+}
+func (m *mockTransactionalRepo) EventSuppressesCrossWeekWarning(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}

@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const eventSuppressesCrossWeekWarning = `-- name: EventSuppressesCrossWeekWarning :one
+SELECT COALESCE(bool_and(EXISTS (
+    SELECT 1 FROM scraper_sources c,
+    LATERAL unnest(CASE WHEN cardinality(c.urls)>0 THEN c.urls ELSE ARRAY[c.url] END) u(url)
+    WHERE c.name = s.name
+      AND rtrim(split_part(split_part(u.url, '#', 1), '?', 1), '/') =
+          COALESCE(s.feed_url, rtrim(split_part(split_part(es.source_url, '#', 1), '?', 1), '/'))
+      AND 'cross_week_series_companion' = ANY(c.suppress_review_warnings)
+)), false)::boolean
+FROM event_sources es
+JOIN sources s ON s.id = es.source_id
+WHERE es.event_id = $1::uuid
+`
+
+func (q *Queries) EventSuppressesCrossWeekWarning(ctx context.Context, eventID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, eventSuppressesCrossWeekWarning, eventID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getAllFieldProvenanceHistory = `-- name: GetAllFieldProvenanceHistory :many
 SELECT
   fp.id,

@@ -328,6 +328,8 @@ type Repository interface {
 	InsertIdempotencyKey(ctx context.Context, params IdempotencyKeyCreateParams) (*IdempotencyKey, error)
 	UpdateIdempotencyKeyEvent(ctx context.Context, key string, eventID string, eventULID string) error
 	UpsertPlace(ctx context.Context, params PlaceCreateParams) (*PlaceRecord, error)
+	FindPlaceByNameAndLocality(ctx context.Context, name, locality, region string) (*PlaceRecord, error)
+	EventSuppressesCrossWeekWarning(ctx context.Context, eventID string) (bool, error)
 	// UpsertEventSeries creates or updates an event_series row identified by ExternalKey and Synthetic.
 	// On conflict, series_start_date, series_end_date, rrule, exdates,
 	// rdates, and schedule_timezone are updated. Returns the UUID of the series row.

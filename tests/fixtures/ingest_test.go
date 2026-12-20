@@ -910,3 +910,10 @@ var _ events.Repository = (*IngestMockRepository)(nil)
 
 // Ensure ids package is imported (used elsewhere in events package)
 var _ = ids.NewULID
+
+func (m *IngestMockRepository) FindPlaceByNameAndLocality(_ context.Context, name, locality, region string) (*events.PlaceRecord, error) {
+	return nil, events.ErrNotFound
+}
+func (m *IngestMockRepository) EventSuppressesCrossWeekWarning(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
