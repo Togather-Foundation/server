@@ -7,6 +7,9 @@ trust_level: 7
 license: "CC0-1.0"
 domain: music
 enabled: true
+# Weekly jazz residencies are legitimate individual performances.
+suppress_review_warnings:
+  - cross_week_series_companion
 max_pages: 3
 # All Jazz Bistro events take place at the Jazz Bistro itself.
 default_location:

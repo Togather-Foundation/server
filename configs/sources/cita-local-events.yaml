@@ -11,6 +11,9 @@ license: "CC0-1.0"
 domain: education
 timezone: "America/Toronto"
 enabled: true
+# Weekly seminars are legitimate individual events.
+suppress_review_warnings:
+  - cross_week_series_companion
 default_location:
   name: "CITA – Canadian Institute for Theoretical Astrophysics"
   street_address: "60 St. George St."
