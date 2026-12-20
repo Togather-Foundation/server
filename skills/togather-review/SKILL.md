@@ -63,8 +63,9 @@ warning on nearly every event (e.g. a public-library calendar where
 `cross_week_series_companion` fires on each recurring programme), repeated batch
 approval is the wrong fix. Configure per-source `suppress_review_warnings` in the
 source YAML, run `server scrape sync`, and let future runs publish without a review
-row. Suppression is not retroactive: it only affects future ingest, so clear the
-items already queued for that source
+row. Consolidation respects cross-week suppression for each surviving event when
+all its attributed sources suppress that code, leaving existing review decisions
+intact. To clear items already queued for that source, use the normal review action
 (`server review batch --source <source-uuid> --action approve`). Only the benign allowlist
 can be suppressed (never duplicate, boundary or date-plausibility codes); warnings
 are still generated, stored only if a review entry is created for another reason,

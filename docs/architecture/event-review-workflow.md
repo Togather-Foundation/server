@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:803
+lines:806
 nav[20]{s,n,name,about}:
-27,777,#Event Review Workflow,~review;event;pending;admin;events
+27,780,#Event Review Workflow,~review;event;pending;admin;companion
 29,4,##Overview,~review;admin;queue;approval;auditable
 33,14,##Problem Statement,~event;events;dates;errors;reversed
 47,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
 135,18,##Architecture,~validation;domain;events;internal;normalization
 153,92,##1. State Machine Diagram,~admin;service;event;delete;approved
 245,44,##2. Decision Table,~review;event;via;companion;deleted
-289,80,##3. Consolidation Decision Table,~event;review;row;pending;companion>Dispatch Paths;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Retire Processing;Series Companion Cross-Linking;Review-row atomicity and lock order
-369,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
-403,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
-473,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
-536,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
-572,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
-630,16,##Warning Codes,~event;duplicate;review;year;date
-646,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
-659,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-683,80,##Admin Review API,~review;events;admin;api;event>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-763,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-779,7,##Implementation Tasks,~implementation;work;change;completed;configured
-786,18,##Related Documentation,~review;internal;events;queue;api
+289,83,##3. Consolidation Decision Table,~event;review;row;canonical;pending>Dispatch Paths;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Retire Processing;Series Companion Cross-Linking;Review-row atomicity and lock order
+372,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
+406,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
+476,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
+539,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
+575,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
+633,16,##Warning Codes,~event;duplicate;review;year;date
+649,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
+662,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
+686,80,##Admin Review API,~review;events;admin;api;event>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+766,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+782,7,##Implementation Tasks,~implementation;work;change;completed;configured
+789,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -312,7 +312,7 @@ review entries.
 
 ### Pending Resolution (step 7)
 
-`consolidateResolvePending` delegates to `Repository.UpsertReviewRow`, the single atomic create-or-merge operation. It runs inside the consolidation transaction, reuses the canonical's `events` row lock (`SELECT ... FOR NO KEY UPDATE` by ULID), then upserts the review row with `ON CONFLICT (event_id) DO UPDATE` and `warnings_mode='replace'`. The payload snapshot and all-day marker are refreshed on conflict; the review row's status, review metadata, provenance and the event times are never rewritten.
+`consolidateResolvePending` delegates to `Repository.UpsertReviewRow`, the single atomic create-or-merge operation. It runs inside the consolidation transaction, reuses the canonical's `events` row lock (`SELECT ... FOR NO KEY UPDATE` by ULID), then upserts the review row with `ON CONFLICT (event_id) DO UPDATE`. The warning mode is `replace_code` when refreshing the cross-week series warning, preserving other warning codes, and `replace` for other canonical refreshes. The payload snapshot and all-day marker are refreshed on conflict; the review row's status, review metadata, provenance and the event times are never rewritten.
 
 - **No row**: insert the review entry, then flip a non-deleted canonical to `pending_review`.
 - **Pending row**: refresh the snapshot and warnings, then flip (or keep) the canonical at `pending_review`.
@@ -354,11 +354,14 @@ Two callers for the same event can only wait on each other's `events` lock. Two 
 
 ### Series Companion Cross-Linking
 
-`consolidateSyncSeriesCompanion` re-runs cross-week companion detection against the post-retirement event graph:
+Both consolidation paths resolve the surviving companion and owners of third-party reviews before writing, then acquire their event locks together with the retire targets and any existing canonical in ascending UUID order. The create path re-reads the newly persisted canonical with its occurrences inside the transaction. `consolidateSyncSeriesCompanion` re-runs cross-week companion detection against the post-retirement event graph:
 - Finds a surviving companion (not in the retire list) via `FindSeriesCompanion`
 - Calls `UpsertReviewRow` with `warnings_mode='replace_code'` and `promotion='inserted'` for the companion. Under the companion's `events` row lock the upsert replaces any stale `cross_week_series_companion` warning, keeps every other warning, and preserves a decided row's status
 - An existing row (pending or decided) leaves the companion's lifecycle untouched
 - Only when the companion has **no** review row at all does the op insert one; a `published` companion is flipped to `pending_review` in the same transaction. There is no pre-check and no 23505-after-flip window
+- Eligible third-party reviews that reference a retired series member are redirected to the canonical, preserving unrelated warnings and review decisions.
+- Cross-week review gating respects the event's current scraper-source policy. For events with multiple attributed sources, all must suppress `cross_week_series_companion` for suppression to apply. An event with unknown or unsuppressed provenance remains eligible for review. This conservative rule preserves review coverage for sources that have not opted in.
+- Consolidation reads the policy for existing review owners under their event locks before writing and reads the newly created canonical's policy from its persisted provenance. A suppressed companion receives no review upsert, and a suppressed third-party owner receives no rewrite. The canonical's detected warning remains in the response and suppression is audit-logged. The suppressed cross-week code does not gate review or enter a new canonical review row.
 
 The same rule applies to `IngestService.crossLinkSeriesCompanions` (post-commit ingest cross-link): each companion gets one short transaction and the same create-or-merge; there the failure is logged and skipped because the cross-link is best-effort. Ingest uses `promotion='none'` because a series companion is a legitimate live event, not a duplicate.
 
