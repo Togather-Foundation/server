@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestGetWithProblemDetailSurfacesSourceError(t *testing.T) {
@@ -393,6 +395,74 @@ func TestWeekdayName(t *testing.T) {
 	for isodow, want := range cases {
 		if got := weekdayName(isodow); got != want {
 			t.Errorf("weekdayName(%d) = %q, want %q", isodow, got, want)
+		}
+	}
+}
+
+func TestReviewSeriesGapDays(t *testing.T) {
+	reviewTestMu.Lock()
+	defer reviewTestMu.Unlock()
+
+	originalServer, originalToken := reviewServerURL, reviewTokenFlag
+	originalJSON := reviewJSON
+	defer func() {
+		reviewServerURL, reviewTokenFlag, reviewJSON = originalServer, originalToken, originalJSON
+	}()
+	flag := reviewSeriesCmd.Flags().Lookup("gap-days")
+	require.NotNil(t, flag)
+	require.Equal(t, "7", flag.DefValue)
+
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		wantGap string
+	}{
+		{name: "default", wantGap: "7"},
+		{name: "opt-in", args: []string{"--gap-days", "35"}, wantGap: "35"},
+		{name: "nonmultiple", args: []string{"--gap-days", "8"}, wantGap: "8"},
+		{name: "below minimum", args: []string{"--gap-days", "6"}},
+		{name: "above maximum", args: []string{"--gap-days", "36"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			originalValue := flag.Value.String()
+			originalChanged := flag.Changed
+			require.NoError(t, flag.Value.Set(flag.DefValue))
+			t.Cleanup(func() {
+				require.NoError(t, flag.Value.Set(originalValue))
+				flag.Changed = originalChanged
+			})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("gap_days") != tc.wantGap || tc.wantGap == "" {
+					t.Errorf("unexpected gap_days in request: %s", r.URL.RawQuery)
+					http.Error(w, "unexpected request", http.StatusBadRequest)
+					return
+				}
+				_, _ = fmt.Fprintf(w, `{"items":[{"gap_bridged":%t}],"total_clusters":1}`, tc.wantGap == "35")
+			}))
+			defer srv.Close()
+			reviewServerURL, reviewTokenFlag = srv.URL, "test-jwt"
+			root, out, _ := setupReviewCmd(t, append([]string{"review", "series", "--json"}, tc.args...))
+			err := root.Execute()
+			if tc.wantGap == "" {
+				require.ErrorContains(t, err, "--gap-days must be between 7 and 35")
+				return
+			}
+			require.NoError(t, err)
+			require.Contains(t, out.String(), fmt.Sprintf(`"gap_bridged": %t`, tc.wantGap == "35"))
+		})
+	}
+}
+
+func TestPrintSeriesCandidatesGapBridged(t *testing.T) {
+	for _, bridged := range []bool{false, true} {
+		resp := SeriesCandidatesResponse{
+			TotalClusters: 1,
+			Items:         []SeriesCandidateItem{{GapBridged: bridged}},
+		}
+		var out bytes.Buffer
+		printSeriesCandidates(&out, resp, 0)
+		if strings.Contains(out.String(), "lower confidence") != bridged {
+			t.Errorf("gap warning should only appear for bridged clusters: %s", out.String())
 		}
 	}
 }

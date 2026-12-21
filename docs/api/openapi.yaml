@@ -1040,8 +1040,8 @@ paths:
         requested window (plus the one-day boundary allowance), and an edge
         requires the same `events.primary_venue_id`, normalized names with
         pg_trgm similarity `>= 0.80`, the same ISO weekday, occurrence dates
-        exactly 7 days apart, and local start times within 30 minutes. Edges are
-        transitive (connected components), so a cluster must contain at least
+        exactly 7 days apart by default, and local start times within 30 minutes.
+        Edges are transitive (connected components), so a cluster must contain at least
         `min_events` distinct events. The detector never groups on
         `event_occurrences.venue_id` (nullable).
 
@@ -1058,6 +1058,20 @@ paths:
         `POST /api/v1/admin/events/consolidate` with `transfer_occurrences: true`
         to make it one event with N occurrences. This endpoint is read-only:
         it never writes events, occurrences, review entries, or suppression state.
+
+        By default, edges link occurrences exactly 7 days apart. Set `gap_days`
+        (7-35, default 7) to opt into longer weekly gaps, evaluated in 7-day
+        steps. A gap edge must match the
+        same venue, weekday, local start time within 30 minutes, and normalized
+        name similarity of at least 0.80. A longer-gap edge uses the last in-window
+        occurrence of the earlier event and the first
+        in-window occurrence of the later event. Their trimmed full descriptions
+        must match (both may be empty), and no intervening eligible occurrence
+        may share the venue and synthetic flag on that weekday within 30 minutes
+        of either endpoint. Candidates joined from separate exact-week components
+        by such an edge report `gap_bridged: true` as a lower-confidence candidate.
+        Inspect every flagged candidate before deciding whether to consolidate. Set
+        `min_events=2` when looking for two already-consolidated season blocks.
 
         Clusters are paged: `offset` skips clusters after the deterministic sort
         (event count descending, then first date, name, venue, canonical ULID)
@@ -1119,6 +1133,19 @@ paths:
             minimum: 0
             maximum: 90
             default: 14
+        - name: gap_days
+          in: query
+          required: false
+          description: |
+            Maximum weekly gap between linked occurrences, in days (7-35,
+            default 7). Values are evaluated in 7-day steps. Larger values opt
+            into conservative gap edges; inspect every candidate. Candidates
+            containing a gap edge report `gap_bridged: true`.
+          schema:
+            type: integer
+            minimum: 7
+            maximum: 35
+            default: 7
         - name: min_events
           in: query
           required: false
@@ -7754,6 +7781,7 @@ components:
         - descriptions_truncated
         - distinct_description_count
         - content_varies
+        - gap_bridged
       properties:
         suggested_canonical_ulid:
           type: string
@@ -7823,6 +7851,9 @@ components:
             and `distinct_descriptions` come from the same pass). 0 when every
             member has no description. This is a count of distinct
             descriptions, not the number of members whose descriptions differ.
+        gap_bridged:
+          type: boolean
+          description: True when a longer weekly gap links otherwise separate exact-week components. Inspect the candidate before consolidating.
         content_varies:
           type: boolean
           description: >

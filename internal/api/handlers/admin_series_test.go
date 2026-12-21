@@ -39,6 +39,9 @@ func TestGetSeriesCandidates_400Validation(t *testing.T) {
 		{"days zero", "?days=0"},
 		{"days too large", "?days=366"},
 		{"days not a number", "?days=lots"},
+		{"gap too small", "?gap_days=6"},
+		{"gap too large", "?gap_days=36"},
+		{"gap not a number", "?gap_days=weekly"},
 		{"lookback negative", "?lookback_days=-1"},
 		{"lookback too large", "?lookback_days=91"},
 		{"min_events too small", "?min_events=1"},
@@ -126,6 +129,7 @@ func TestGetSeriesCandidates_200Shape(t *testing.T) {
 			DescriptionsTruncated    bool     `json:"descriptions_truncated"`
 			DistinctDescriptionCount int      `json:"distinct_description_count"`
 			ContentVaries            bool     `json:"content_varies"`
+			GapBridged               *bool    `json:"gap_bridged"`
 		} `json:"items"`
 		TotalClusters int  `json:"total_clusters"`
 		Truncated     bool `json:"truncated"`
@@ -147,6 +151,8 @@ func TestGetSeriesCandidates_200Shape(t *testing.T) {
 	assert.Len(t, item.Members, 3)
 	assert.Equal(t, 0, item.DistinctDescriptionCount, "no description fingerprints yields 0")
 	assert.False(t, item.ContentVaries)
+	require.NotNil(t, item.GapBridged)
+	assert.False(t, *item.GapBridged)
 	require.NotNil(t, item.DistinctDescriptions, "distinct_descriptions must be [] not null")
 	assert.Empty(t, item.DistinctDescriptions)
 	assert.Equal(t, 0, item.DescribedMemberCount)
@@ -220,12 +226,15 @@ func TestGetSeriesCandidates_RepositoryParams(t *testing.T) {
 		name         string
 		query        string
 		lookbackDays int
+		gapDays      int
 		expectVenue  string
 	}{
-		{name: "defaults", query: "?days=30&min_events=2&limit=7&venue_id=" + venueULID, lookbackDays: 14, expectVenue: venueULID},
-		{name: "lowercase venue normalized", query: "?days=30&min_events=2&limit=7&venue_id=01hp1ace000000000000000009", lookbackDays: 14, expectVenue: venueULID},
-		{name: "lookback zero", query: "?days=30&lookback_days=0&min_events=2&limit=7", lookbackDays: 0},
-		{name: "lookback explicit", query: "?days=30&lookback_days=45&min_events=2&limit=7", lookbackDays: 45},
+		{name: "defaults", query: "?days=30&min_events=2&limit=7&venue_id=" + venueULID, lookbackDays: 14, gapDays: 7, expectVenue: venueULID},
+		{name: "lowercase venue normalized", query: "?days=30&min_events=2&limit=7&venue_id=01hp1ace000000000000000009", lookbackDays: 14, gapDays: 7, expectVenue: venueULID},
+		{name: "lookback zero", query: "?days=30&lookback_days=0&min_events=2&limit=7", lookbackDays: 0, gapDays: 7},
+		{name: "lookback explicit", query: "?days=30&lookback_days=45&min_events=2&limit=7", lookbackDays: 45, gapDays: 7},
+		{name: "gap opt-in", query: "?days=30&gap_days=35", lookbackDays: 14, gapDays: 35},
+		{name: "gap nonmultiple", query: "?days=30&gap_days=8", lookbackDays: 14, gapDays: 8},
 	}
 
 	for _, tc := range cases {
@@ -246,6 +255,7 @@ func TestGetSeriesCandidates_RepositoryParams(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code)
 
 			require.Equal(t, tc.expectVenue, captured.VenueULID)
+			require.Equal(t, tc.gapDays, captured.GapDays)
 			require.Equal(t, "UTC", captured.Now.Location().String())
 
 			nowDate := time.Date(captured.Now.Year(), captured.Now.Month(), captured.Now.Day(), 0, 0, 0, 0, time.UTC)
@@ -458,4 +468,30 @@ func TestGetSeriesCandidates_SourceULID400(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "looks like a ULID")
 	assert.Contains(t, rec.Body.String(), "expected a source name or UUID")
 	repo.AssertNotCalled(t, "ListSeriesCandidatePairs", mock.Anything, mock.Anything)
+}
+
+func TestGetSeriesCandidates_GapBridged(t *testing.T) {
+	now := time.Now().UTC()
+	a := seriesMember("01HEVENT000000000000000001", "Storytime", now.AddDate(0, 0, 2).Format(time.DateOnly))
+	b := seriesMember("01HEVENT000000000000000002", "Storytime", now.AddDate(0, 0, 23).Format(time.DateOnly))
+	repo := new(MockRepository)
+	repo.On("ListSeriesCandidatePairs", mock.Anything, mock.Anything).Return([]events.SeriesCandidatePair{
+		{A: a, B: b, GapBridged: true},
+	}, nil)
+
+	h := newTestAdminHandler(repo)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/events/series-candidates?gap_days=21&min_events=2", nil)
+	req = withAdminUser(req, "admin@example.com")
+	rec := httptest.NewRecorder()
+	h.GetSeriesCandidates(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var resp struct {
+		Items []struct {
+			GapBridged bool `json:"gap_bridged"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.Len(t, resp.Items, 1)
+	assert.True(t, resp.Items[0].GapBridged)
 }

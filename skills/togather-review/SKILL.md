@@ -127,10 +127,19 @@ data for scripting.
 #### Gather the evidence
 
 The detector only proposes clusters that meet these mechanical preconditions: one
-primary venue, the same weekday, a 7-day step between linked members whose local
+primary venue, the same weekday, a 7-day step by default between linked members whose local
 start times are within 30 minutes, and similar member names. Clusters are built
 from pairwise links, so a long chain can drift more than 30 minutes end to end.
 The header prints the suggested canonical member's earliest qualifying time.
+
+For a holiday or season break, opt in with `--gap-days 35` (default 7, maximum
+35). Longer links use weekly steps between 14 and 35 days, capped by the flag.
+They require matching trimmed full descriptions and consecutive season blocks
+with no intervening eligible occurrence at the same venue and synthetic flag
+on that weekday within 30 minutes of either endpoint. The CLI marks these
+clusters and JSON includes `gap_bridged: true`. Inspect the gap and decide each
+cluster as usual. Use `--min-events 2` to find two already-consolidated season
+blocks.
 
 Each member needs at least one qualifying occurrence at the cluster's primary
 venue. An occurrence with no venue override uses the primary venue. Occurrences

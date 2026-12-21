@@ -21,6 +21,10 @@ const (
 	DefaultSeriesCandidateMinEvents = 3
 	// DefaultSeriesCandidateLimit caps the number of returned clusters.
 	DefaultSeriesCandidateLimit = 50
+	// DefaultSeriesCandidateGapDays preserves exact weekly cadence.
+	DefaultSeriesCandidateGapDays = 7
+	// MaxSeriesCandidateGapDays bounds opt-in seasonal-gap detection.
+	MaxSeriesCandidateGapDays = 35
 	// seriesCandidateDescriptionLimit is the maximum number of runes of a
 	// member description carried as admin display evidence. Storage truncates
 	// with Postgres left() (character-based) and the domain re-applies the cap
@@ -36,6 +40,8 @@ type SeriesCandidatesParams struct {
 	Days int
 	// LookbackDays includes this many days of recent past occurrences.
 	LookbackDays int
+	// GapDays is the maximum local-date distance between linked occurrences.
+	GapDays int
 	// MinEvents is the smallest number of distinct events a cluster must contain.
 	MinEvents int
 	// VenueULID optionally restricts the scan to one place.
@@ -59,6 +65,9 @@ func (p SeriesCandidatesParams) WithDefaults() SeriesCandidatesParams {
 	if p.LookbackDays < 0 {
 		p.LookbackDays = DefaultSeriesCandidateLookbackDays
 	}
+	if p.GapDays < DefaultSeriesCandidateGapDays || p.GapDays > MaxSeriesCandidateGapDays {
+		p.GapDays = DefaultSeriesCandidateGapDays
+	}
 	if p.MinEvents == 0 {
 		p.MinEvents = DefaultSeriesCandidateMinEvents
 	}
@@ -80,6 +89,8 @@ type SeriesCandidatesQuery struct {
 	// WindowEnd is the inclusive last local date (normally a date at 00:00).
 	// Like WindowStart, storage widens it by one day for venue-local dates.
 	WindowEnd time.Time
+	// GapDays bounds the weekly-step distance between linked occurrences.
+	GapDays int
 	// Now is the instant used to pick the earliest upcoming occurrence.
 	Now time.Time
 	// VenueULID optionally restricts the scan to one place.
@@ -121,10 +132,11 @@ type SeriesCandidateMember struct {
 	DescriptionTruncated bool `json:"-"`
 }
 
-// SeriesCandidatePair is one qualifying 7-day edge between two distinct events.
+// SeriesCandidatePair is one qualifying weekly or seasonal-gap edge between distinct events.
 type SeriesCandidatePair struct {
-	A SeriesCandidateMember
-	B SeriesCandidateMember
+	A          SeriesCandidateMember
+	B          SeriesCandidateMember
+	GapBridged bool
 }
 
 // SeriesCandidate is a connected component of events that look like one weekly
@@ -141,6 +153,8 @@ type SeriesCandidate struct {
 	FirstDate              string
 	LastDate               string
 	Members                []SeriesCandidateMember
+	// GapBridged indicates that an edge longer than one week joined weekly components.
+	GapBridged bool
 	// DistinctDescriptions is the deduped description evidence for admins: one
 	// entry per distinct non-empty fingerprint, in first-occurrence order
 	// within the component, each entry trimmed and capped at
@@ -188,6 +202,7 @@ func (s *AdminService) FindSeriesCandidates(ctx context.Context, params SeriesCa
 		WindowStart: startOfDateUTC(now.AddDate(0, 0, -params.LookbackDays)),
 		WindowEnd:   startOfDateUTC(now.AddDate(0, 0, params.Days)),
 		Now:         now,
+		GapDays:     params.GapDays,
 		VenueULID:   params.VenueULID,
 	}
 
@@ -255,7 +270,26 @@ func BuildSeriesCandidates(pairs []SeriesCandidatePair, params SeriesCandidatesP
 		}
 		addMember(pair.A)
 		addMember(pair.B)
-		union(pair.A.ULID, pair.B.ULID)
+		if !pair.GapBridged {
+			union(pair.A.ULID, pair.B.ULID)
+		}
+	}
+
+	// Build exact-week components first. A longer edge is significant
+	// only when it connects components that the weekly detector kept separate.
+	var bridgeMembers []string
+	for _, pair := range pairs {
+		if !pair.GapBridged || pair.A.ULID == "" || pair.B.ULID == "" || pair.A.ULID == pair.B.ULID {
+			continue
+		}
+		if find(pair.A.ULID) != find(pair.B.ULID) {
+			union(pair.A.ULID, pair.B.ULID)
+			bridgeMembers = append(bridgeMembers, pair.A.ULID)
+		}
+	}
+	bridgedComponents := make(map[string]bool)
+	for _, member := range bridgeMembers {
+		bridgedComponents[find(member)] = true
 	}
 
 	components := make(map[string][]SeriesCandidateMember)
@@ -265,11 +299,13 @@ func BuildSeriesCandidates(pairs []SeriesCandidatePair, params SeriesCandidatesP
 	}
 
 	clusters := make([]SeriesCandidate, 0, len(components))
-	for _, component := range components {
+	for root, component := range components {
 		if len(component) < params.MinEvents {
 			continue
 		}
-		clusters = append(clusters, buildSeriesCluster(component))
+		cluster := buildSeriesCluster(component)
+		cluster.GapBridged = bridgedComponents[root]
+		clusters = append(clusters, cluster)
 	}
 
 	sort.Slice(clusters, func(i, j int) bool {

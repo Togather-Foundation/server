@@ -25,8 +25,14 @@ Complete command table for the `server review` subcommand.
 | Scope series to one source | `./server review series --source <source-uuid> --limit 20` |
 | Page series candidates | `./server review series --offset 20 --limit 20` |
 | Include recent past | `./server review series --days 90 --lookback-days 30` |
+| Find season breaks up to 35 days | `./server review series --gap-days 35 --min-events 2` |
 | Series JSON output | `./server review series --days 90 --json` |
 | Consolidate a series | `./server review consolidate <canonical-ulid> <member-ulids...> --transfer-occurrences` |
 | Consolidate (3+ events) | `./server review consolidate <canonical-ulid> <dup1> <dup2>` |
 | Fix dates | `./server review fix <id> --start-date 2026-06-15T19:00:00-04:00` |
 | Dry-run any batch | append `--dry-run` to batch commands |
+
+`--gap-days` accepts 7–35 (default 7) and caps the number of days between
+linked weekly occurrences. Clusters joined across a longer gap have
+`gap_bridged: true` in JSON. Inspect each flagged candidate before deciding
+whether to consolidate.

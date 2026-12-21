@@ -842,3 +842,99 @@ func seriesTestWindowStart(now time.Time, lookbackDays int) time.Time {
 func seriesTestWindowEnd(now time.Time, days int) time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day()+days, 0, 0, 0, 0, time.UTC)
 }
+
+func TestListSeriesCandidatePairsSeasonGap(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := setupPostgres(t, ctx)
+	repo := &EventRepository{pool: pool, logger: zerolog.Nop()}
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		name                       string
+		gap                        int
+		descriptionA, descriptionB string
+		regular                    bool
+		wantGap                    bool
+	}{
+		{name: "two weeks", gap: 14, descriptionA: "Weekly class", descriptionB: "Weekly class", wantGap: true},
+		{name: "three weeks", gap: 21, descriptionA: "Weekly class", descriptionB: "\t Weekly class\n", wantGap: true},
+		{name: "maximum", gap: 35, descriptionA: "Weekly class", descriptionB: "Weekly class", wantGap: true},
+		{name: "over maximum", gap: 42, descriptionA: "Weekly class", descriptionB: "Weekly class"},
+		{name: "wrong weekday", gap: 22, descriptionA: "Weekly class", descriptionB: "Weekly class"},
+		{name: "different full descriptions", gap: 14, descriptionA: strings.Repeat("x", 600) + " one", descriptionB: strings.Repeat("x", 600) + " two"},
+		{name: "weekly", gap: 7, descriptionA: "Weekly class", descriptionB: "Weekly class", regular: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			venue := insertPlace(t, ctx, pool, tc.name, "Toronto", "ON")
+			var want []string
+			for _, block := range []struct {
+				start       int
+				description string
+			}{{2, tc.descriptionA}, {9 + tc.gap, tc.descriptionB}} {
+				for i := 0; i < 2; i++ {
+					want = append(want, insertSeriesTestEventWithDescription(t, ctx, pool, "Weekly class", block.description, venue, clock.FutureTimeAt(block.start+i*7, 18, 0)))
+				}
+			}
+			query := events.SeriesCandidatesQuery{WindowStart: seriesTestWindowStart(now, 14), WindowEnd: seriesTestWindowEnd(now, 90), Now: now, VenueULID: venue.ULID}
+			for _, gap := range []int{0, 7, 14, 20, 21, 28, 35, 42} {
+				query.GapDays = gap
+				pairs, err := repo.ListSeriesCandidatePairs(ctx, query)
+				require.NoError(t, err)
+				result := events.BuildSeriesCandidates(pairs, events.SeriesCandidatesParams{MinEvents: 2, GapDays: gap})
+				bridged := tc.wantGap && gap >= tc.gap && gap <= 35
+				if bridged || tc.regular {
+					require.Len(t, result.Items, 1, "gap=%d", gap)
+					require.ElementsMatch(t, want, memberULIDs(result.Items[0]))
+					require.Equal(t, bridged, result.Items[0].GapBridged, "gap=%d", gap)
+				} else {
+					require.Len(t, result.Items, 2, "gap=%d", gap)
+					for _, cluster := range result.Items {
+						require.Len(t, cluster.Members, 2)
+						require.False(t, cluster.GapBridged)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestListSeriesCandidatePairsSeasonBlocks(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := setupPostgres(t, ctx)
+	repo := &EventRepository{pool: pool, logger: zerolog.Nop()}
+	now := time.Now().UTC()
+	venue := insertPlace(t, ctx, pool, "Season Blocks", "Toronto", "ON")
+	var want []string
+	for _, start := range []int{2, 30} {
+		block := insertSeriesTestEventOnly(t, ctx, pool, "Weekly class", venue)
+		want = append(want, block.ulid)
+		for _, day := range []int{start, start + 7} {
+			insertSeriesTestOccurrence(t, ctx, pool, block.eventID, clock.FutureTimeAt(day, 18, 0), venue, nil)
+		}
+	}
+	query := events.SeriesCandidatesQuery{
+		WindowStart: seriesTestWindowStart(now, 14),
+		WindowEnd:   seriesTestWindowEnd(now, 90),
+		Now:         now,
+		VenueULID:   venue.ULID,
+	}
+	pairs, err := repo.ListSeriesCandidatePairs(ctx, query)
+	require.NoError(t, err)
+	require.Empty(t, pairs)
+	query.GapDays = 21
+	pairs, err = repo.ListSeriesCandidatePairs(ctx, query)
+	require.NoError(t, err)
+	require.Len(t, pairs, 1)
+	require.True(t, pairs[0].GapBridged)
+	result := events.BuildSeriesCandidates(pairs, events.SeriesCandidatesParams{MinEvents: 2, GapDays: 21})
+	require.Len(t, result.Items, 1)
+	require.True(t, result.Items[0].GapBridged)
+	require.ElementsMatch(t, want, memberULIDs(result.Items[0]))
+	require.Equal(t, 4, result.Items[0].OccurrenceCount)
+
+	// Another programme occupies an intervening matching weekly slot.
+	// The gap-only edge may not jump over that occurrence.
+	insertSeriesTestEvent(t, ctx, pool, "Different programme", venue, clock.FutureTimeAt(16, 18, 30))
+	pairs, err = repo.ListSeriesCandidatePairs(ctx, query)
+	require.NoError(t, err)
+	require.Empty(t, pairs)
+}
