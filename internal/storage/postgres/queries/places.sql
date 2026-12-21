@@ -121,8 +121,28 @@ SELECT count(*)
    AND (sqlc.narg('query')::text IS NULL OR p.name ILIKE '%' || sqlc.narg('query') || '%' OR p.description ILIKE '%' || sqlc.narg('query') || '%');
 
 -- name: FindEventPlaceByNameAndLocality :one
-SELECT id, ulid FROM places
-WHERE normalized_name = normalize_name(sqlc.arg('name'))
-  AND COALESCE(address_locality, '') = sqlc.arg('locality')
-  AND COALESCE(address_region, '') = sqlc.arg('region')
-LIMIT 1;
+-- Retain the exact reconciliation key, following only recorded merge redirects.
+-- UNION deduplicates visited rows so corrupt merge cycles terminate.
+-- Prefer a live direct match; redirect retired aliases only to a unique live destination.
+WITH RECURSIVE resolved_places AS (
+    SELECT p.id AS matched_id, p.id, p.ulid, p.merged_into_id, p.deleted_at
+      FROM places p
+     WHERE p.normalized_name = normalize_name(sqlc.arg('name'))
+       AND COALESCE(p.address_locality, '') = sqlc.arg('locality')
+       AND COALESCE(p.address_region, '') = sqlc.arg('region')
+       AND (p.deleted_at IS NULL OR p.merged_into_id IS NOT NULL)
+    UNION
+    SELECT r.matched_id, p.id, p.ulid, p.merged_into_id, p.deleted_at
+      FROM resolved_places r
+      JOIN places p ON p.id = r.merged_into_id
+), live_matches AS (
+    SELECT id, ulid, bool_or(matched_id = id) AS direct_match
+      FROM resolved_places
+     WHERE deleted_at IS NULL AND merged_into_id IS NULL
+     GROUP BY id, ulid
+)
+SELECT id, ulid
+  FROM live_matches
+ WHERE direct_match OR (SELECT count(*) FROM live_matches) = 1
+ ORDER BY direct_match DESC, ulid
+ LIMIT 1;

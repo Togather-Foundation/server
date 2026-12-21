@@ -4797,7 +4797,8 @@ func (r *EventRepository) GetEventSourceLicensePolicy(ctx context.Context, sourc
 	return policy, nil
 }
 
-// FindPlaceByNameAndLocality uses the same reconciliation key as UpsertPlace.
+// FindPlaceByNameAndLocality uses the same reconciliation key as UpsertPlace
+// and resolves unambiguous merged aliases to their live canonical place.
 func (r *EventRepository) FindPlaceByNameAndLocality(ctx context.Context, name, locality, region string) (*events.PlaceRecord, error) {
 	row, err := (&Queries{db: r.queryer()}).FindEventPlaceByNameAndLocality(ctx, FindEventPlaceByNameAndLocalityParams{
 		Name: name, Locality: pgtype.Text{String: locality, Valid: true}, Region: pgtype.Text{String: region, Valid: true},
