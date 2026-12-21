@@ -353,7 +353,8 @@ type Repository interface {
 	GetSourceTrustLevel(ctx context.Context, eventID string) (int, error)
 	GetSourceTrustLevelBySourceID(ctx context.Context, sourceID string) (int, error)
 
-	// Near-duplicate detection (Layer 2)
+	// Near-duplicate detection (Layer 2). startTime is in the occurrence timezone
+	// for matching local civil dates.
 	FindNearDuplicates(ctx context.Context, venueID string, startTime time.Time, eventName string, threshold float64, synthetic bool) ([]NearDuplicateCandidate, error)
 
 	// Cross-week series detection: checks for an existing published/pending event

@@ -2535,7 +2535,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings(t *testing.T) {
 	retiredULID := consolidateRetireULID
 	thirdULID := consolidateThirdULID
 
-	startTime := time.Date(2026, 3, 31, 10, 30, 0, 0, time.UTC)
+	startTime := time.Date(2026, 4, 1, 2, 30, 0, 0, time.UTC)
 
 	// Week3 (third-party) has a cross_week_series_companion warning pointing to week2 (retired).
 	thirdWarnings := []ValidationWarning{
@@ -2635,7 +2635,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings(t *testing.T) {
 
 	// The canonical has occurrences so the third-party update can compute dates.
 	canonEvent := known[canonULID]
-	canonEvent.Occurrences = []Occurrence{{StartTime: startTime}}
+	canonEvent.Occurrences = []Occurrence{{StartTime: startTime, Timezone: "America/Toronto"}}
 
 	svc := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, consolidateBaseURL, zerolog.Nop())
 
@@ -2674,6 +2674,7 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings(t *testing.T) {
 				t.Errorf("cross_week_series_companion companion_ulid = %q, want %q (canonical)", companionULID, canonULID)
 			}
 			companionName, _ := w.Details["companion_name"].(string)
+			require.Contains(t, w.Message, "2026-03-31")
 			if companionName != "Canonical Event" {
 				t.Errorf("cross_week_series_companion companion_name = %q, want %q", companionName, "Canonical Event")
 			}
@@ -2682,8 +2683,8 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings(t *testing.T) {
 				t.Errorf("cross_week_series_companion companion_date = %q, want %q", companionDate, "2026-03-31")
 			}
 			companionTime, _ := w.Details["companion_time"].(string)
-			if companionTime != "10:30:00" {
-				t.Errorf("cross_week_series_companion companion_time = %q, want %q", companionTime, "10:30:00")
+			if companionTime != "22:30:00" {
+				t.Errorf("cross_week_series_companion companion_time = %q, want %q", companionTime, "22:30:00")
 			}
 			venueName, _ := w.Details["venue_name"].(string)
 			if venueName != "The Tranzac" {
@@ -2908,20 +2909,12 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_MultipleRetiringEvents(t 
 		t.Fatalf("failed to unmarshal updated warnings: %v", err)
 	}
 
-	updatedULIDs := make(map[string]string)
+	require.Len(t, warnings, 2)
 	for _, w := range warnings {
-		if w.Code == "cross_week_series_companion" {
-			ulid, _ := w.Details["companion_ulid"].(string)
-			updatedULIDs[w.Message] = ulid
-		}
+		require.Equal(t, "cross_week_series_companion", w.Code)
+		require.Equal(t, consolidateCanonULID, w.Details["companion_ulid"])
 	}
 
-	if updatedULIDs["companion 1"] != consolidateCanonULID {
-		t.Errorf("companion 1 companion_ulid = %q, want %q", updatedULIDs["companion 1"], consolidateCanonULID)
-	}
-	if updatedULIDs["companion 2"] != consolidateCanonULID {
-		t.Errorf("companion 2 companion_ulid = %q, want %q", updatedULIDs["companion 2"], consolidateCanonULID)
-	}
 }
 
 func TestConsolidate_UpdateThirdPartyCompanionWarnings_NoWarnings(t *testing.T) {
@@ -3118,4 +3111,75 @@ func TestConsolidate_UpdateThirdPartyCompanionWarnings_ZeroStartTime(t *testing.
 	if err == nil {
 		t.Fatal("expected error for zero-value StartTime occurrences, got nil")
 	}
+}
+
+func TestCrossWeekSeriesWarningForEvent_LocalTime(t *testing.T) {
+	start := time.Date(2026, 4, 1, 2, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, timezone, defaultTZ, date, clock string
+	}{
+		{"occurrence timezone", "America/Vancouver", "America/Toronto", "2026-03-31", "19:30:00"},
+		{"service default", "", "America/Toronto", "2026-03-31", "22:30:00"},
+		{"UTC fallback", "", "", "2026-04-01", "02:30:00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			event := &Event{ULID: consolidateCanonULID, Name: "Evening Show", Occurrences: []Occurrence{{StartTime: start, Timezone: tc.timezone}}}
+			warning, err := crossWeekSeriesWarningForEvent(event, &CrossWeekCompanion{VenueName: "Venue"}, tc.defaultTZ)
+			require.NoError(t, err)
+			require.Equal(t, tc.date, warning.Details["companion_date"])
+			require.Equal(t, tc.clock, warning.Details["companion_time"])
+			require.Contains(t, warning.Message, tc.date)
+		})
+	}
+}
+
+func TestConsolidate_ProjectCreateOccurrenceTimezone(t *testing.T) {
+	repo := makeConsolidateRepo(nil)
+	svc := newConsolidateSvc(repo, 0.8)
+	input := EventInput{
+		Name: "Evening Show", License: "CC0-1.0",
+		VirtualLocation: &VirtualLocationInput{URL: "https://example.com/show"},
+		Occurrences:     []OccurrenceInput{{StartDate: "2027-03-16T02:00:00Z", Timezone: "America/Vancouver", VirtualURL: "https://example.com/show"}},
+	}
+	projected, err := svc.consolidateProjectCreate(context.Background(), repo, input)
+	require.NoError(t, err)
+	require.Len(t, projected.Occurrences, 1)
+	require.Equal(t, "America/Vancouver", projected.Occurrences[0].Timezone)
+	require.Equal(t, "2027-03-15T19:00:00-07:00", localOccurrenceStart(projected.Occurrences[0], "America/Toronto").Format(time.RFC3339))
+
+	input.Occurrences[0].StartDate = "2027-03-15"
+	input.Occurrences[0].AllDay = true
+	projected, err = svc.consolidateProjectCreate(context.Background(), repo, input)
+	require.NoError(t, err)
+	require.Len(t, projected.Occurrences, 1)
+	require.True(t, projected.Occurrences[0].IsAllDay)
+	require.Equal(t, "2027-03-15T00:00:00Z", localOccurrenceStart(projected.Occurrences[0], "America/Toronto").Format(time.RFC3339))
+}
+
+func TestCrossWeekSeriesWarningForEvent_AllDayUsesDatabaseDate(t *testing.T) {
+	// Simulate differing host and database zone rules. The DB says the
+	// occurrence is midnight March 15, even if the host's conversion disagrees.
+	event := &Event{ULID: consolidateCanonULID, Name: "All-day Show", Occurrences: []Occurrence{{
+		StartTime: time.Date(2027, 3, 15, 6, 0, 0, 0, time.UTC),
+		LocalDate: time.Date(2027, 3, 15, 0, 0, 0, 0, time.UTC),
+		Timezone:  "America/Vancouver", IsAllDay: true,
+	}}}
+	warning, err := crossWeekSeriesWarningForEvent(event, &CrossWeekCompanion{VenueName: "Venue"}, "America/Toronto")
+	require.NoError(t, err)
+	require.Equal(t, "2027-03-15", warning.Details["companion_date"])
+	require.Equal(t, "00:00:00", warning.Details["companion_time"])
+	require.Contains(t, warning.Message, "2027-03-15")
+}
+
+func TestCrossWeekSeriesWarningForEvent_UsesQueryCivilTime(t *testing.T) {
+	event := &Event{ULID: consolidateCanonULID, Name: "Evening Show", Occurrences: []Occurrence{{
+		StartTime: time.Date(2027, 3, 15, 6, 30, 0, 0, time.UTC),
+		Timezone:  "America/Vancouver",
+	}}}
+	companion := &CrossWeekCompanion{VenueName: "Venue", QueryStartDate: "2027-03-15", QueryStartTime: "00:30:00"}
+	warning, err := crossWeekSeriesWarningForEvent(event, companion, "America/Toronto")
+	require.NoError(t, err)
+	require.Equal(t, "2027-03-15", warning.Details["companion_date"])
+	require.Equal(t, "00:30:00", warning.Details["companion_time"])
+	require.Contains(t, warning.Message, "2027-03-15")
 }

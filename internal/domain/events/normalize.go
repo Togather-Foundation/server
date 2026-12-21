@@ -25,7 +25,7 @@ type SeriesCompanionQuery struct {
 	Synthetic      bool
 	NormalizedName string
 	VenueID        string
-	StartTime      time.Time
+	StartTime      time.Time // In the occurrence timezone, for civil date/time matching.
 	ExcludeULID    string
 	ExcludeULIDs   []string
 }
@@ -38,6 +38,10 @@ type CrossWeekCompanion struct {
 	StartDate string
 	StartTime string
 	VenueName string
+	// QueryStartDate and QueryStartTime carry the database-local civil start
+	// of the incoming occurrence for reverse companion evidence.
+	QueryStartDate string
+	QueryStartTime string
 }
 
 // multiSessionPatterns are compiled once at package level for efficiency.

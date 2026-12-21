@@ -583,15 +583,28 @@ func (s *IngestService) createEventCore(
 	// ── 8. Dedup warning checks (near-dup + cross-week series) ─────────────────
 	var dedupWarnings []ValidationWarning
 	var seriesCompanion *CrossWeekCompanion
+	var dedupStartTime time.Time
+	dedupZone := locationOrUTC(s.defaultTZ)
 	if params.PrimaryVenueID != nil && validated.StartDate != "" {
 		dbRepo := s.repo
 		if opts.TxRepo != nil {
 			dbRepo = opts.TxRepo
 		}
-		startTime, parseErr := time.Parse(time.RFC3339, strings.TrimSpace(validated.StartDate))
+		if len(validated.Occurrences) > 0 {
+			dedupZone = occurrenceZone("", validated.Occurrences[0].Timezone, s.defaultTZ)
+		}
+		var parseErr error
+		if validated.AllDay {
+			// The lookup uses civil date/time components. A UTC carrier preserves
+			// literal all-day midnight regardless of differing host/DB tzdata.
+			dedupStartTime, parseErr = parseAllDayCivilDate(validated.StartDate)
+		} else {
+			dedupStartTime, parseErr = parseEventStartDate(validated.StartDate, dedupZone)
+			dedupStartTime = dedupStartTime.In(dedupZone)
+		}
 		if parseErr == nil {
 			dedupWarnings, nearDuplicateCandidates, seriesCompanion, _ = s.runDedupWarningChecks(
-				ctx, dbRepo, validated.Name, *params.PrimaryVenueID, startTime,
+				ctx, dbRepo, validated.Name, *params.PrimaryVenueID, dedupStartTime,
 				ulidValue, opts.ExcludeFromNearDup, s.dedupConfig.NearDuplicateThreshold, validated.Synthetic, opts.DeferSeriesCompanion,
 			)
 			warnings = append(warnings, dedupWarnings...)
@@ -895,11 +908,11 @@ func (s *IngestService) createEventCore(
 		committed = true
 
 		// Post-commit near-dup cross-linking (only when we own the transaction)
-		s.crossLinkNearDuplicates(ctx, event, validated, nearDuplicateCandidates)
+		s.crossLinkNearDuplicates(ctx, event, validated, dedupZone, nearDuplicateCandidates)
 
 		// Post-commit series companion cross-linking: flag the companion (Week 1)
 		// when the new event (Week 2) is ingested so both sides show the badge.
-		s.crossLinkSeriesCompanions(ctx, event, validated, seriesCompanion)
+		s.crossLinkSeriesCompanions(ctx, event, dedupStartTime, seriesCompanion)
 
 		// Clear candidates — we already handled them
 		nearDuplicateCandidates = nil
@@ -938,7 +951,7 @@ func (s *IngestService) createEventCore(
 //   - ctx, txRepo: repo for DB queries (may be the caller's transaction)
 //   - name: the normalized event name
 //   - venueID: resolved primary venue ID (empty means no venue)
-//   - startTime: first occurrence start time
+//   - startTime: first occurrence start time in its occurrence timezone
 //   - ulid: this event's ULID (excluded from candidates)
 //   - excludeULIDs: additional ULIDs to exclude (e.g., retired events in consolidation)
 //   - nearDupThreshold: similarity threshold for near-duplicate detection
@@ -1037,18 +1050,7 @@ func (s *IngestService) runDedupWarningChecks(
 	}
 	if companion != nil {
 		if _, retired := excludeSet[companion.ULID]; !retired {
-			warnings = append(warnings, ValidationWarning{
-				Field:   "name",
-				Message: fmt.Sprintf("Event appears to be part of a recurring series with existing event %q at the same venue on %s", companion.Name, companion.StartDate),
-				Code:    "cross_week_series_companion",
-				Details: map[string]any{
-					"companion_ulid": companion.ULID,
-					"companion_name": companion.Name,
-					"companion_date": companion.StartDate,
-					"companion_time": companion.StartTime,
-					"venue_name":     companion.VenueName,
-				},
-			})
+			warnings = append(warnings, crossWeekSeriesWarningForCompanion(companion))
 		} else {
 			// Companion was excluded (e.g. being consolidated) — don't return it
 			companion = nil
@@ -1114,43 +1116,14 @@ func (s *IngestService) upsertReviewRowWithRetry(ctx context.Context, params Rev
 func (s *IngestService) crossLinkSeriesCompanions(
 	ctx context.Context,
 	newEvent *Event,
-	validated EventInput,
+	startTime time.Time,
 	companion *CrossWeekCompanion,
 ) {
-	if companion == nil {
+	if companion == nil || startTime.IsZero() {
 		return
 	}
 
-	startTime, _ := parseEventTimesFromEvent(newEvent)
-	if startTime.IsZero() {
-		if validated.StartDate == "" {
-			return
-		}
-		var err error
-		startTime, err = time.Parse(time.RFC3339, strings.TrimSpace(validated.StartDate))
-		if err != nil {
-			s.logger.Warn().Err(err).Str("start_date", validated.StartDate).
-				Msg("Series companion cross-link: failed to parse start_date, skipping")
-			return
-		}
-	}
-
-	newStartDate := startTime.UTC().Format("2006-01-02")
-	newStartTimeStr := startTime.UTC().Format("15:04:05")
-
-	companionWarning := ValidationWarning{
-		Field: "name",
-		Message: fmt.Sprintf("Event appears to be part of a recurring series with existing event %q at the same venue on %s",
-			newEvent.Name, newStartDate),
-		Code: "cross_week_series_companion",
-		Details: map[string]any{
-			"companion_ulid": newEvent.ULID,
-			"companion_name": newEvent.Name,
-			"companion_date": newStartDate,
-			"companion_time": newStartTimeStr,
-			"venue_name":     companion.VenueName,
-		},
-	}
+	companionWarning := crossWeekSeriesWarningForQueryEvent(newEvent, companion, startTime)
 	companionWarningJSON, err := toJSON([]ValidationWarning{companionWarning})
 	if err != nil {
 		s.logger.Warn().Err(err).Str("companion_ulid", companion.ULID).
@@ -1203,6 +1176,7 @@ func (s *IngestService) crossLinkNearDuplicates(
 	ctx context.Context,
 	newEvent *Event,
 	validated EventInput,
+	zone *time.Location,
 	candidates []NearDuplicateCandidate,
 ) {
 	if len(candidates) == 0 {
@@ -1229,8 +1203,8 @@ func (s *IngestService) crossLinkNearDuplicates(
 		}
 		existingWarnings, warnErr := nearDuplicateWarnings(existingEvent, newEvent.ULID, nearDupNewEventData{
 			Name:      validated.Name,
-			StartDate: validated.StartDate,
-			EndDate:   validated.EndDate,
+			StartDate: localNearDuplicateDate(validated.StartDate, zone, validated.AllDay),
+			EndDate:   localNearDuplicateDate(validated.EndDate, zone, validated.AllDay),
 			VenueName: func() string {
 				if validated.Location != nil {
 					return validated.Location.Name
@@ -1269,4 +1243,23 @@ func (s *IngestService) crossLinkNearDuplicates(
 				Msg("Near-duplicate: failed to upsert review queue entry for existing event, skipping")
 		}
 	}
+}
+
+// localNearDuplicateDate preserves optional evidence and renders the input in
+// the occurrence timezone. Date-only input carries its own civil date.
+func localNearDuplicateDate(raw string, zone *time.Location, allDay bool) string {
+	if raw == "" {
+		return ""
+	}
+	if allDay {
+		civil, err := parseAllDayCivilDate(raw)
+		if err == nil {
+			year, month, day := civil.Date()
+			return time.Date(year, month, day, 0, 0, 0, 0, zone).Format(time.RFC3339)
+		}
+	}
+	if parsed, err := parseEventStartDate(raw, zone); err == nil {
+		return parsed.In(zone).Format(time.RFC3339)
+	}
+	return raw
 }
