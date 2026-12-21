@@ -55,6 +55,9 @@ timezone: "America/Toronto"
 enabled: true
 max_pages: 260
 
+# Skip the BiblioCommons local-programme template placeholder.
+exclude_title_pattern: '(?i)^\[\*Standard Template for Local Programs\*\]$'
+
 # Per-source review-warning suppression. TPL publishes mostly recurring
 # programmes, so the cross-week-series heuristic fires on nearly every event
 # and would send the whole feed to pending_review (which the daily cleanup job
