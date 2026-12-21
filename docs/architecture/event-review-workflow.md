@@ -1,10 +1,10 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:806
+lines:816
 nav[20]{s,n,name,about}:
-27,780,#Event Review Workflow,~review;event;pending;admin;companion
+27,790,#Event Review Workflow,~review;event;pending;admin;events
 29,4,##Overview,~review;admin;queue;approval;auditable
-33,14,##Problem Statement,~event;events;dates;errors;reversed
+33,14,##Problem Statement,~local;event;events;venue;calendar
 47,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
 135,18,##Architecture,~validation;domain;events;internal;normalization
 153,92,##1. State Machine Diagram,~admin;service;event;delete;approved
@@ -18,10 +18,10 @@ nav[20]{s,n,name,about}:
 633,16,##Warning Codes,~event;duplicate;review;year;date
 649,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
 662,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-686,80,##Admin Review API,~review;events;admin;api;event>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-766,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-782,7,##Implementation Tasks,~implementation;work;change;completed;configured
-789,18,##Related Documentation,~review;internal;events;queue;api
+686,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+776,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+792,7,##Implementation Tasks,~implementation;work;change;completed;configured
+799,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -715,7 +715,7 @@ endpoint closes that gap.
 
 The admin HTTP write timeout is 30 seconds. The scan first matches occurrences
 at the same primary venue and with the same synthetic flag, seven local calendar
-days apart. If a global request reaches the write deadline, use
+days apart by default. If a global request reaches the write deadline, use
 `server review series --source <uuid>` to scan one provenance source at a time.
 
 Detection is deliberately conservative. Candidates are published, non-deleted
@@ -727,18 +727,28 @@ widens each side by one day. Dates, member `occurrence_count`, cluster
 the requested window (plus that one-day allowance), not each event's full
 lifetime. Two distinct events form an edge only when
 they share the primary venue, their normalized names have pg_trgm similarity
-`>= 0.80`, their occurrence local dates differ by exactly 7 days, they share the
+`>= 0.80`, their occurrence local dates differ by exactly 7 days by default, they share the
 same ISO weekday, and their local start times are within 30 minutes. Connected
 components are built with union-find in the domain layer; clusters smaller than
 `min_events` (default 3) are dropped. `event_occurrences.venue_id` is nullable
 and is never used for grouping.
+
+Opt in to holiday and season gaps with `gap_days` (CLI `--gap-days`), an integer
+from 7 to 35 inclusive. The default is 7. Longer edges span 14, 21, 28, or 35
+local calendar days within the supplied cap, linking the last in-window
+occurrence of the earlier event to the first of the later event. The trimmed
+full descriptions must match (including two empty descriptions). An intervening
+occurrence at the same venue, synthetic flag, and weekday within 30 minutes of
+either endpoint prevents the link. A cluster joined across such a gap reports
+`gap_bridged: true`. Use `min_events=2` (`--min-events 2`) to discover two
+already-consolidated season blocks. Each cluster still requires a decision.
 
 The response proposes a canonical member (earliest upcoming occurrence, or the
 earliest overall) and lists the members. The agent inspects the cluster and
 decides whether to call `POST /api/v1/admin/events/consolidate` with
 `transfer_occurrences: true` to keep one occurrence per distinct slot. The
 detector only proposes clusters that meet these mechanical preconditions (one
-venue, one weekday, a 7-day step between linked members within 30 minutes of each
+venue, one weekday, a weekly step between linked members within 30 minutes of each
 other, similar names); because clusters are built from pairwise links, a long
 chain can drift past 30 minutes end to end. The decision left to the agent is
 whether the members are the same programme for the same audience. Each cluster

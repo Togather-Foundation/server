@@ -1929,7 +1929,7 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 	}, nil
 }
 
-// ListSeriesCandidatePairs returns conservative 7-day edges between events that
+// ListSeriesCandidatePairs returns conservative weekly and opt-in seasonal-gap edges between events that
 // look like the same weekly programme scraped as separate events. The query is
 // read-only and bounded by the supplied local-date window. Connected components
 // are built in the domain layer with union-find.
@@ -1943,11 +1943,12 @@ func (r *EventRepository) ListSeriesCandidatePairs(ctx context.Context, params e
 	// Carry the venue and synthetic flag into occ so the weekly join can
 	// partition by both before testing individual occurrence pairs.
 	// Notes on the edge predicate:
-	//   - b.local_day_of_week = a.local_day_of_week is implied by the +7-day
+	//   - b.local_day_of_week = a.local_day_of_week is implied by the weekly-step
 	//     date rule, but kept explicit so an index-only change cannot silently
 	//     relax the weekday contract.
 	//   - TIME subtraction does not wrap across midnight: 23:50 and 00:10 are
 	//     22h40m apart, so they will not match. This matches FindSeriesCompanion.
+	gapDays := (events.SeriesCandidatesParams{GapDays: params.GapDays}).WithDefaults().GapDays
 	var sourceUUID pgtype.UUID
 	if params.SourceID != "" {
 		parsed, err := uuid.Parse(params.SourceID)
@@ -1986,17 +1987,6 @@ WITH occ AS (
               AND es.source_id = $5::uuid
        ))
 ),
-paired AS (
-    SELECT DISTINCT a.event_id AS a_event_id, b.event_id AS b_event_id
-      FROM occ a
-      JOIN occ b
-        ON b.primary_venue_id = a.primary_venue_id
-       AND b.synthetic = a.synthetic
-       AND a.event_id <> b.event_id
-       AND b.local_date = a.local_date + 7
-       AND b.local_day_of_week = a.local_day_of_week
-       AND abs(extract(epoch FROM (a.local_start_time - b.local_start_time))) <= 1800
-),
 agg AS (
     SELECT event_id,
            min(local_date) AS first_date,
@@ -2007,6 +1997,49 @@ agg AS (
            min(local_date) FILTER (WHERE start_time >= $3::timestamptz) AS next_date
       FROM occ
      GROUP BY event_id
+),
+paired AS (
+    SELECT DISTINCT a.event_id AS a_event_id, b.event_id AS b_event_id,
+           false AS gap_bridged
+      FROM occ a
+      JOIN occ b
+        ON b.primary_venue_id = a.primary_venue_id
+       AND b.synthetic = a.synthetic
+       AND a.event_id <> b.event_id
+       AND b.local_date = a.local_date + 7
+       AND b.local_day_of_week = a.local_day_of_week
+       AND abs(extract(epoch FROM (a.local_start_time - b.local_start_time))) <= 1800
+    UNION ALL
+    SELECT DISTINCT a.event_id AS a_event_id, b.event_id AS b_event_id,
+           true AS gap_bridged
+      FROM occ a
+      CROSS JOIN generate_series(14, $6::int, 7) AS gap(days)
+      JOIN occ b
+        ON b.primary_venue_id = a.primary_venue_id
+       AND b.synthetic = a.synthetic
+       AND a.event_id <> b.event_id
+       AND b.local_date = a.local_date + gap.days
+       AND b.local_day_of_week = a.local_day_of_week
+       AND abs(extract(epoch FROM (a.local_start_time - b.local_start_time))) <= 1800
+      JOIN agg aa ON aa.event_id = a.event_id
+      JOIN agg ab ON ab.event_id = b.event_id
+     WHERE $6::int >= 14
+       -- A longer edge must bridge the facing boundaries of separate
+       -- event blocks, without skipping another occurrence at that slot.
+       AND a.local_date = aa.last_date
+       AND b.local_date = ab.first_date
+       AND NOT EXISTS (
+           SELECT 1 FROM occ intervening
+            WHERE intervening.primary_venue_id = a.primary_venue_id
+              AND intervening.synthetic = a.synthetic
+              AND intervening.local_day_of_week = a.local_day_of_week
+              AND intervening.local_date > a.local_date
+              AND intervening.local_date < b.local_date
+              AND (
+                  abs(extract(epoch FROM (a.local_start_time - intervening.local_start_time))) <= 1800
+                  OR abs(extract(epoch FROM (b.local_start_time - intervening.local_start_time))) <= 1800
+              )
+       )
 )
 SELECT DISTINCT
        ea.ulid,
@@ -2048,7 +2081,8 @@ SELECT DISTINCT
             ELSE md5(btrim(eb.description, E' \t\r\n'))
        END AS b_description_fingerprint,
        left(btrim(COALESCE(eb.description, ''), E' \t\r\n'), 600) AS b_description_preview,
-       COALESCE(length(btrim(eb.description, E' \t\r\n')) > 600, false) AS b_description_truncated
+       COALESCE(length(btrim(eb.description, E' \t\r\n')) > 600, false) AS b_description_truncated,
+       p.gap_bridged
   FROM paired p
   JOIN events ea ON ea.id = p.a_event_id
   JOIN places pa ON pa.id = ea.primary_venue_id
@@ -2057,7 +2091,12 @@ SELECT DISTINCT
   JOIN agg aa ON aa.event_id = p.a_event_id
   JOIN agg ab ON ab.event_id = p.b_event_id
  WHERE similarity(normalize_name(ea.name), normalize_name(eb.name)) >= 0.80
-`, params.WindowStart.Format("2006-01-02"), params.WindowEnd.Format("2006-01-02"), params.Now, params.VenueULID, sourceUUID)
+   -- Longer gaps need matching full description content to avoid linking
+   -- different programmes that reuse a similar title and time slot.
+   AND (NOT p.gap_bridged OR
+        btrim(COALESCE(ea.description, ''), E' \t\r\n') =
+        btrim(COALESCE(eb.description, ''), E' \t\r\n'))
+`, params.WindowStart.Format("2006-01-02"), params.WindowEnd.Format("2006-01-02"), params.Now, params.VenueULID, sourceUUID, gapDays)
 	if err != nil {
 		return nil, fmt.Errorf("list series candidate pairs: %w", err)
 	}
@@ -2067,6 +2106,7 @@ SELECT DISTINCT
 	for rows.Next() {
 		var a, b events.SeriesCandidateMember
 		var aNextDate, bNextDate *string
+		var gapBridged bool
 		if err := rows.Scan(
 			&a.ULID, &a.Name, &a.LifecycleState, &a.VenueULID, &a.VenueName,
 			&a.StartDate, &a.LastDate, &a.OccurrenceCount, &a.FirstLocalStartTime, &a.FirstDayOfWeek, &aNextDate,
@@ -2076,12 +2116,13 @@ SELECT DISTINCT
 			&b.StartDate, &b.LastDate, &b.OccurrenceCount, &b.FirstLocalStartTime, &b.FirstDayOfWeek, &bNextDate,
 			&b.DescriptionFingerprint,
 			&b.Description, &b.DescriptionTruncated,
+			&gapBridged,
 		); err != nil {
 			return nil, fmt.Errorf("scan series candidate pair: %w", err)
 		}
 		a.NextOccurrenceDate = aNextDate
 		b.NextOccurrenceDate = bNextDate
-		pairs = append(pairs, events.SeriesCandidatePair{A: a, B: b})
+		pairs = append(pairs, events.SeriesCandidatePair{A: a, B: b, GapBridged: gapBridged})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate series candidate pairs: %w", err)

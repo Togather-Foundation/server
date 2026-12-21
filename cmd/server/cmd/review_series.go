@@ -60,6 +60,7 @@ type SeriesCandidateItem struct {
 	DescriptionsTruncated    bool                    `json:"descriptions_truncated"`
 	DistinctDescriptionCount int                     `json:"distinct_description_count"`
 	ContentVaries            bool                    `json:"content_varies"`
+	GapBridged               bool                    `json:"gap_bridged"`
 }
 
 type SeriesCandidatesResponse struct {
@@ -74,13 +75,16 @@ var (
 		Short: "Find weekly programmes scraped as separate events",
 		Long: `Find conservative weekly-series candidates — the same programme at the
 same venue, same weekday, same start time (±30 min), on a 7-day cadence, but
-published as N separate events.
+published as N separate events. --gap-days allows longer whole-week steps up to
+the specified number of days, and clusters spanning gaps are flagged as lower
+confidence.
 
 Sources that suppress cross_week_series_companion publish these without
 creating review rows, so they never appear in the queue. Use this command to
 discover them, then consolidate each cluster into one event with N occurrences:
 
   server review series --days 90
+  server review series --gap-days 35 --min-events 2
   server review series --source tpl-events --limit 20
   server review series --offset 20 --limit 20
   server review consolidate <canonical> <member-ulids...> --transfer-occurrences --dry-run
@@ -114,6 +118,7 @@ through the deterministic cluster order. --json emits the same data for scriptin
 
 	seriesDays         int
 	seriesLookbackDays int
+	seriesGapDays      int
 	seriesMinEventFlag int
 	seriesVenue        string
 	seriesSource       string
@@ -126,6 +131,8 @@ func init() {
 		fmt.Sprintf("Look-ahead window in days (%d-%d)", seriesMinDays, seriesMaxDays))
 	reviewSeriesCmd.Flags().IntVar(&seriesLookbackDays, "lookback-days", domainevents.DefaultSeriesCandidateLookbackDays,
 		fmt.Sprintf("Include recent past occurrences in days (%d-%d)", seriesMinLookbackDays, seriesMaxLookbackDays))
+	reviewSeriesCmd.Flags().IntVar(&seriesGapDays, "gap-days", domainevents.DefaultSeriesCandidateGapDays,
+		fmt.Sprintf("Maximum days between linked occurrences, in whole-week steps (%d-%d)", domainevents.DefaultSeriesCandidateGapDays, domainevents.MaxSeriesCandidateGapDays))
 	reviewSeriesCmd.Flags().IntVar(&seriesMinEventFlag, "min-events", domainevents.DefaultSeriesCandidateMinEvents,
 		fmt.Sprintf("Minimum distinct events per cluster (%d-%d)", seriesMinEvents, seriesMaxEvents))
 	reviewSeriesCmd.Flags().StringVar(&seriesVenue, "venue", "", "Restrict to a place ULID")
@@ -144,6 +151,9 @@ func validateSeriesFlags() error {
 	}
 	if seriesLookbackDays < seriesMinLookbackDays || seriesLookbackDays > seriesMaxLookbackDays {
 		return fmt.Errorf("--lookback-days must be between %d and %d", seriesMinLookbackDays, seriesMaxLookbackDays)
+	}
+	if seriesGapDays < domainevents.DefaultSeriesCandidateGapDays || seriesGapDays > domainevents.MaxSeriesCandidateGapDays {
+		return fmt.Errorf("--gap-days must be between %d and %d", domainevents.DefaultSeriesCandidateGapDays, domainevents.MaxSeriesCandidateGapDays)
 	}
 	if seriesMinEventFlag < seriesMinEvents || seriesMinEventFlag > seriesMaxEvents {
 		return fmt.Errorf("--min-events must be between %d and %d", seriesMinEvents, seriesMaxEvents)
@@ -176,6 +186,7 @@ func runReviewSeries(cmd *cobra.Command, args []string) error {
 	params := url.Values{}
 	params.Set("days", strconv.Itoa(seriesDays))
 	params.Set("lookback_days", strconv.Itoa(seriesLookbackDays))
+	params.Set("gap_days", strconv.Itoa(seriesGapDays))
 	params.Set("min_events", strconv.Itoa(seriesMinEventFlag))
 	params.Set("offset", strconv.Itoa(seriesOffset))
 	params.Set("limit", strconv.Itoa(seriesLimit))
@@ -254,8 +265,8 @@ func printSeriesCandidates(out io.Writer, resp SeriesCandidatesResponse, offset 
 		_, _ = fmt.Fprintln(out)
 		_, _ = fmt.Fprintln(out, "The detector covers all published events but is deliberately conservative")
 		_, _ = fmt.Fprintln(out, "(same venue, similar name, same weekday, start time within 30 minutes,")
-		_, _ = fmt.Fprintln(out, "exact 7-day cadence). Absence is not proof that no series exist.")
-		_, _ = fmt.Fprintln(out, "Widen --days/--lookback-days or lower --min-events to look further.")
+		_, _ = fmt.Fprintln(out, "whole-week steps up to --gap-days, default 7). Absence is not proof that no series exist.")
+		_, _ = fmt.Fprintln(out, "Widen --days/--lookback-days/--gap-days or lower --min-events to look further.")
 		return
 	}
 
@@ -283,6 +294,9 @@ func printSeriesCandidates(out io.Writer, resp SeriesCandidatesResponse, offset 
 			item.FirstDate,
 			item.LastDate,
 		)
+		if item.GapBridged {
+			_, _ = fmt.Fprintln(out, "   gap-bridged: lower confidence; inspect gaps carefully")
+		}
 		if seriesNamesDiffer(item) {
 			_, _ = fmt.Fprintln(out, "   names differ: inspect carefully")
 		}

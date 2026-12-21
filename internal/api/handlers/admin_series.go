@@ -62,6 +62,7 @@ type seriesCandidateResponse struct {
 	DescriptionsTruncated    bool                            `json:"descriptions_truncated"`
 	DistinctDescriptionCount int                             `json:"distinct_description_count"`
 	ContentVaries            bool                            `json:"content_varies"`
+	GapBridged               bool                            `json:"gap_bridged"`
 }
 
 type seriesCandidatesResponse struct {
@@ -88,6 +89,11 @@ func (h *AdminHandler) GetSeriesCandidates(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	lookbackDays, err := parseBoundedQueryInt(query, "lookback_days", seriesCandidatesDefaultLook, seriesCandidatesMinLookback, seriesCandidatesMaxLookback)
+	if err != nil {
+		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
+		return
+	}
+	gapDays, err := parseBoundedQueryInt(query, "gap_days", events.DefaultSeriesCandidateGapDays, events.DefaultSeriesCandidateGapDays, events.MaxSeriesCandidateGapDays)
 	if err != nil {
 		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid request", err, h.Env)
 		return
@@ -125,6 +131,7 @@ func (h *AdminHandler) GetSeriesCandidates(w http.ResponseWriter, r *http.Reques
 		Now:          time.Now(),
 		Days:         days,
 		LookbackDays: lookbackDays,
+		GapDays:      gapDays,
 		MinEvents:    minEvents,
 		VenueULID:    venueID,
 		Source:       source,
@@ -175,6 +182,7 @@ func (h *AdminHandler) GetSeriesCandidates(w http.ResponseWriter, r *http.Reques
 			DescriptionsTruncated:    cluster.DescriptionsTruncated,
 			DistinctDescriptionCount: cluster.DistinctDescriptionCount,
 			ContentVaries:            cluster.ContentVaries,
+			GapBridged:               cluster.GapBridged,
 		})
 	}
 

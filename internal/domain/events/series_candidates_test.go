@@ -443,3 +443,24 @@ func TestBuildSeriesCandidatesDescriptionEvidence(t *testing.T) {
 		assert.False(t, cluster.DescriptionsTruncated)
 	})
 }
+
+func TestBuildSeriesCandidatesGapBridged(t *testing.T) {
+	a := seriesTestMember("a", "Weekly class", "2026-01-01")
+	b := seriesTestMember("b", "Weekly class", "2026-01-08")
+	c := seriesTestMember("c", "Weekly class", "2026-01-15")
+	d := seriesTestMember("d", "Weekly class", "2026-02-05")
+	for _, tc := range []struct {
+		name    string
+		pairs   []SeriesCandidatePair
+		bridged bool
+	}{
+		{name: "redundant gap edge", pairs: []SeriesCandidatePair{{A: a, B: c, GapBridged: true}, seriesTestPair(a, b), seriesTestPair(b, c)}},
+		{name: "actual gap edge", pairs: []SeriesCandidatePair{{A: c, B: d, GapBridged: true}, seriesTestPair(a, b), seriesTestPair(b, c)}, bridged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := BuildSeriesCandidates(tc.pairs, SeriesCandidatesParams{MinEvents: 2, GapDays: 21})
+			require.Len(t, result.Items, 1)
+			assert.Equal(t, tc.bridged, result.Items[0].GapBridged)
+		})
+	}
+}
