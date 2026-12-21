@@ -422,6 +422,12 @@ For evening events in Toronto, April 10 at 20:30 EDT and April 11 at 19:30 EDT s
 - **Action:** Event with venue "Rex Bar" in Toronto.
 - **Expected:** `FindSimilarPlaces` accepts locality and region parameters. If the query filters by locality/region, only the Toronto match is returned.
 
+### S7.12: Named venue matches a previously merged alias
+
+- **Given:** A reviewed venue merge retires "Wavelength @ St. Anne's" into "St. Anne's Parish Hall".
+- **Action:** A later event uses the original venue name, locality, and region.
+- **Expected:** Named-place preflight and upsert follow recorded merge redirects to the live canonical place, including subsequent merges. An active direct match takes priority. Ordinary deleted rows, cyclic chains and aliases with conflicting live destinations do not supply a venue match. The existing unmatched-place path handles these cases.
+
 ---
 
 ## 8. Organization Fuzzy Dedup Scenarios

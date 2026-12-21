@@ -103,6 +103,11 @@ both, A is tombstoned, and no identifier references A.
    transaction rolls back: identifiers still belong to A and A is not soft-deleted.
 4. Given a merge where both sides assert the same authority+URI, then the union is deduplicated
    and one primary remains.
+5. Given a subsequent event whose named venue matches a merged place's normalized name,
+   locality, and region, resolve the recorded merge chain to its live canonical place.
+   Prefer a live exact match when present. If retired aliases point to multiple live
+   destinations, or a chain ends in a deletion or cycle, use the normal unmatched-place
+   path. Restoring a merged row restores its eligibility for direct matching.
 
 ### User Story 3 — Inspect identity via API and CLI (Priority: P0)
 

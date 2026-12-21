@@ -69,11 +69,28 @@ func (q *Queries) CreatePlaceTombstone(ctx context.Context, arg CreatePlaceTombs
 }
 
 const findEventPlaceByNameAndLocality = `-- name: FindEventPlaceByNameAndLocality :one
-SELECT id, ulid FROM places
-WHERE normalized_name = normalize_name($1)
-  AND COALESCE(address_locality, '') = $2
-  AND COALESCE(address_region, '') = $3
-LIMIT 1
+WITH RECURSIVE resolved_places AS (
+    SELECT p.id AS matched_id, p.id, p.ulid, p.merged_into_id, p.deleted_at
+      FROM places p
+     WHERE p.normalized_name = normalize_name($1)
+       AND COALESCE(p.address_locality, '') = $2
+       AND COALESCE(p.address_region, '') = $3
+       AND (p.deleted_at IS NULL OR p.merged_into_id IS NOT NULL)
+    UNION
+    SELECT r.matched_id, p.id, p.ulid, p.merged_into_id, p.deleted_at
+      FROM resolved_places r
+      JOIN places p ON p.id = r.merged_into_id
+), live_matches AS (
+    SELECT id, ulid, bool_or(matched_id = id) AS direct_match
+      FROM resolved_places
+     WHERE deleted_at IS NULL AND merged_into_id IS NULL
+     GROUP BY id, ulid
+)
+SELECT id, ulid
+  FROM live_matches
+ WHERE direct_match OR (SELECT count(*) FROM live_matches) = 1
+ ORDER BY direct_match DESC, ulid
+ LIMIT 1
 `
 
 type FindEventPlaceByNameAndLocalityParams struct {
@@ -87,6 +104,9 @@ type FindEventPlaceByNameAndLocalityRow struct {
 	Ulid string      `json:"ulid"`
 }
 
+// Retain the exact reconciliation key, following only recorded merge redirects.
+// UNION deduplicates visited rows so corrupt merge cycles terminate.
+// Prefer a live direct match; redirect retired aliases only to a unique live destination.
 func (q *Queries) FindEventPlaceByNameAndLocality(ctx context.Context, arg FindEventPlaceByNameAndLocalityParams) (FindEventPlaceByNameAndLocalityRow, error) {
 	row := q.db.QueryRow(ctx, findEventPlaceByNameAndLocality, arg.Name, arg.Locality, arg.Region)
 	var i FindEventPlaceByNameAndLocalityRow

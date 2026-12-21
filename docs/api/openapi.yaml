@@ -6825,7 +6825,11 @@ components:
             format: uri
 
     PlaceInput:
-      description: Input schema for specifying event locations with address and geographic coordinates
+      description: >-
+        Input schema for specifying event locations with address and geographic coordinates.
+        Named-place matching uses normalized name, locality and region. A live direct
+        match takes priority, and a matching retired venue alias resolves through its
+        recorded merge chain when there is a unique live destination.
       type: object
       required: [name]
       properties:

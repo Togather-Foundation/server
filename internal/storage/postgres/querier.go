@@ -139,6 +139,9 @@ type Querier interface {
 	// so callers can update the warning details to point to a surviving canonical.
 	FindCrossWeekCompanionTargets(ctx context.Context, retireUlids []string) ([]FindCrossWeekCompanionTargetsRow, error)
 	FindEventByDedupHash(ctx context.Context, arg FindEventByDedupHashParams) (FindEventByDedupHashRow, error)
+	// Retain the exact reconciliation key, following only recorded merge redirects.
+	// UNION deduplicates visited rows so corrupt merge cycles terminate.
+	// Prefer a live direct match; redirect retired aliases only to a unique live destination.
 	FindEventPlaceByNameAndLocality(ctx context.Context, arg FindEventPlaceByNameAndLocalityParams) (FindEventPlaceByNameAndLocalityRow, error)
 	// SQLc queries for event_review_queue domain.
 	// See docs/architecture/event-review-workflow.md for complete design.

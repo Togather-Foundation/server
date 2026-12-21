@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
+	"github.com/Togather-Foundation/server/tests/testhelpers/clock"
 
 	"github.com/oklog/ulid/v2"
 	"github.com/rs/zerolog"
@@ -54,6 +56,117 @@ func TestUpsertPlaceReconciliation(t *testing.T) {
 
 		require.Equal(t, place1.ID, place2.ID, "Same place name in same city should reconcile")
 		require.Equal(t, place1.ULID, place2.ULID)
+	})
+}
+
+// TestPlaceReconciliationAfterMerge exercises named ingest and the lookup used
+// by both ingest and review preflight after an approved venue merge.
+func TestPlaceReconciliationAfterMerge(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewEventRepository(pool, zerolog.Nop())
+	alias := insertPlace(t, ctx, pool, "Wavelength @ St. Anne's", "Toronto", "ON")
+	primary := insertPlace(t, ctx, pool, "St. Anne's Parish Hall", "Toronto", "ON")
+	canonical := insertPlace(t, ctx, pool, "St. Anne's Hall", "Toronto", "ON")
+
+	_, err := repo.MergePlaces(ctx, alias.ID, primary.ID)
+	require.NoError(t, err)
+	_, err = repo.MergePlaces(ctx, primary.ID, canonical.ID)
+	require.NoError(t, err)
+
+	t.Run("ingest follows the merge chain", func(t *testing.T) {
+		lookup, err := repo.FindPlaceByNameAndLocality(ctx, "Wavelength @ St. Anne's", "Toronto", "ON")
+		require.NoError(t, err)
+		require.Equal(t, canonical.ID, lookup.ID)
+		require.Equal(t, canonical.ULID, lookup.ULID)
+
+		ingest := events.NewIngestService(repo, "sel.togather.foundation", "America/Toronto", config.ValidationConfig{MaxFutureDays: 365}, zerolog.Nop())
+		result, err := ingest.Ingest(ctx, events.EventInput{
+			Name: "Wavelength concert", Description: "Live music at St. Anne's Hall.",
+			StartDate: clock.FutureTime(1).Format(time.RFC3339),
+			Location:  &events.PlaceInput{Name: "Wavelength @ St. Anne's", AddressLocality: "Toronto", AddressRegion: "ON", AddressCountry: "CA"},
+			Source:    &events.SourceInput{URL: "https://wavelength.example/events", EventID: "concert-1", Name: "wavelength"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, canonical.ULID, result.PlaceULID)
+		require.NotNil(t, result.Event.PrimaryVenueID)
+		require.Equal(t, canonical.ID, *result.Event.PrimaryVenueID)
+		var occurrenceVenueID string
+		require.NoError(t, pool.QueryRow(ctx, `
+SELECT COALESCE(o.venue_id, e.primary_venue_id)::text
+  FROM event_occurrences o JOIN events e ON e.id = o.event_id
+ WHERE e.ulid = $1`, result.Event.ULID).Scan(&occurrenceVenueID))
+		require.Equal(t, canonical.ID, occurrenceVenueID)
+		var count int
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM places").Scan(&count))
+		require.Equal(t, 3, count)
+	})
+
+	t.Run("an active exact match takes precedence", func(t *testing.T) {
+		live := insertPlace(t, ctx, pool, "Wavelength @ St. Anne's", "Toronto", "ON")
+		result, err := repo.UpsertPlace(ctx, createPlaceParams("Wavelength @ St. Anne's", "Toronto", "ON", "CA"))
+		require.NoError(t, err)
+		require.Equal(t, live.ID, result.ID)
+	})
+
+	t.Run("ambiguous retired aliases do not redirect", func(t *testing.T) {
+		first := insertPlace(t, ctx, pool, "Shared venue label", "Toronto", "ON")
+		second := insertPlace(t, ctx, pool, "Shared venue label", "Toronto", "ON")
+		one := insertPlace(t, ctx, pool, "Distinct venue one", "Toronto", "ON")
+		two := insertPlace(t, ctx, pool, "Distinct venue two", "Toronto", "ON")
+		_, err := repo.MergePlaces(ctx, first.ID, one.ID)
+		require.NoError(t, err)
+		_, err = repo.MergePlaces(ctx, second.ID, two.ID)
+		require.NoError(t, err)
+		_, err = repo.FindPlaceByNameAndLocality(ctx, "Shared venue label", "Toronto", "ON")
+		require.ErrorIs(t, err, events.ErrNotFound)
+	})
+
+	t.Run("locality and region remain part of the matching key", func(t *testing.T) {
+		_, err := repo.FindPlaceByNameAndLocality(ctx, "St. Anne's Parish Hall", "Ottawa", "ON")
+		require.ErrorIs(t, err, events.ErrNotFound)
+		_, err = repo.FindPlaceByNameAndLocality(ctx, "St. Anne's Parish Hall", "Toronto", "QC")
+		require.ErrorIs(t, err, events.ErrNotFound)
+	})
+
+	t.Run("ordinary deleted places are not reused", func(t *testing.T) {
+		deleted := insertPlace(t, ctx, pool, "Closed Venue", "Toronto", "ON")
+		_, err := pool.Exec(ctx, "UPDATE places SET deleted_at = now() WHERE id = $1", deleted.ID)
+		require.NoError(t, err)
+		_, err = repo.FindPlaceByNameAndLocality(ctx, "Closed Venue", "Toronto", "ON")
+		require.ErrorIs(t, err, events.ErrNotFound)
+		result, err := repo.UpsertPlace(ctx, createPlaceParams("Closed Venue", "Toronto", "ON", "CA"))
+		require.NoError(t, err)
+		require.NotEqual(t, deleted.ID, result.ID)
+	})
+
+	t.Run("a retired destination cannot resolve", func(t *testing.T) {
+		_, err := pool.Exec(ctx, "UPDATE places SET deleted_at = now() WHERE id = $1", canonical.ID)
+		require.NoError(t, err)
+		_, err = repo.FindPlaceByNameAndLocality(ctx, "St. Anne's Parish Hall", "Toronto", "ON")
+		require.ErrorIs(t, err, events.ErrNotFound)
+	})
+
+	t.Run("restored alias resolves to itself", func(t *testing.T) {
+		// Phase 2 undo is deferred; simulate restoration of the recorded place row.
+		_, err := pool.Exec(ctx, "UPDATE places SET deleted_at = NULL, deletion_reason = NULL, merged_into_id = NULL WHERE id = $1", primary.ID)
+		require.NoError(t, err)
+		result, err := repo.FindPlaceByNameAndLocality(ctx, "St. Anne's Parish Hall", "Toronto", "ON")
+		require.NoError(t, err)
+		require.Equal(t, primary.ID, result.ID)
+	})
+
+	t.Run("corrupt merge cycle terminates", func(t *testing.T) {
+		first := insertPlace(t, ctx, pool, "Cycle A", "Toronto", "ON")
+		second := insertPlace(t, ctx, pool, "Cycle B", "Toronto", "ON")
+		_, err := pool.Exec(ctx, "UPDATE places SET deleted_at = now(), merged_into_id = $2 WHERE id = $1", first.ID, second.ID)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, "UPDATE places SET deleted_at = now(), merged_into_id = $2 WHERE id = $1", second.ID, first.ID)
+		require.NoError(t, err)
+		lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		_, err = repo.FindPlaceByNameAndLocality(lookupCtx, "Cycle A", "Toronto", "ON")
+		require.ErrorIs(t, err, events.ErrNotFound)
 	})
 }
 
