@@ -1479,6 +1479,9 @@ func TestScenario_S6_NearDuplicateDetails(t *testing.T) {
 
 		service := newTestService(repo)
 		input := completeEventInput("Rex Jazz Night")
+		input.StartDate = "2027-03-16T02:00:00Z"
+		input.EndDate = "2027-03-16T04:00:00Z"
+		input.Occurrences = []OccurrenceInput{{StartDate: input.StartDate, EndDate: input.EndDate, Timezone: "America/Vancouver"}}
 
 		result, err := service.Ingest(context.Background(), input)
 		if err != nil {
@@ -1518,8 +1521,11 @@ func TestScenario_S6_NearDuplicateDetails(t *testing.T) {
 		if _, ok := details["new_event_name"]; !ok {
 			t.Error("Expected Details.new_event_name to be set")
 		}
-		if _, ok := details["new_event_startDate"]; !ok {
-			t.Error("Expected Details.new_event_startDate to be set")
+		if got := details["new_event_startDate"]; got != "2027-03-15T19:00:00-07:00" {
+			t.Errorf("new_event_startDate = %v, want 2027-03-15T19:00:00-07:00", got)
+		}
+		if got := details["new_event_endDate"]; got != "2027-03-15T21:00:00-07:00" {
+			t.Errorf("new_event_endDate = %v, want 2027-03-15T21:00:00-07:00", got)
 		}
 		if _, ok := details["new_event_venue"]; !ok {
 			t.Error("Expected Details.new_event_venue to be set")

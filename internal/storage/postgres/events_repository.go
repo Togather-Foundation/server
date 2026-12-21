@@ -1782,31 +1782,56 @@ SELECT trust_level FROM sources WHERE id = $1
 	return trustLevel, nil
 }
 
-// FindNearDuplicates finds events at the same venue on the same date with similar names.
+// localLookupZone prefers the named occurrence zone so PostgreSQL uses the same
+// timezone data as the generated local columns. A caller carrying a fixed
+// offset (including an unnamed RFC3339 zone) uses its offset instead.
+func localLookupZone(start time.Time) (string, int) {
+	zone := start.Location().String()
+	if zone != "Local" && zone != "" {
+		if _, err := time.LoadLocation(zone); err == nil {
+			return zone, 0
+		}
+	}
+	_, offset := start.Zone()
+	return "", offset
+}
+
+// FindNearDuplicates finds events at the same venue on the same local date with similar names.
+// startTime must be in the incoming occurrence timezone.
 // Uses pg_trgm similarity() for fuzzy name matching. Returns candidates above the threshold.
 func (r *EventRepository) FindNearDuplicates(ctx context.Context, venueID string, startTime time.Time, eventName string, threshold float64, synthetic bool) ([]events.NearDuplicateCandidate, error) {
 	queryer := r.queryer()
+	zone, offset := localLookupZone(startTime)
 
 	// Match events at the same venue on the same calendar date with similar names.
 	// Uses pg_trgm similarity() which returns a float between 0 and 1.
 	rows, err := queryer.Query(ctx, `
+WITH input AS (
+  SELECT CASE WHEN $6::text = ''
+         THEN $2::timestamptz AT TIME ZONE make_interval(secs => $7::integer)
+         ELSE $2::timestamptz AT TIME ZONE $6::text END AS local_start
+)
 SELECT * FROM (
   -- DISTINCT ON (e.id): an event may have multiple occurrences on the same date;
   -- deduplicate to one row per event, keeping the occurrence with highest name similarity.
   SELECT DISTINCT ON (e.id) e.ulid, e.name, similarity(e.name, $3) AS sim,
-         o.start_time, o.end_time, COALESCE(p.name, '') AS venue_name
+         o.start_time, o.end_time,
+         EXTRACT(EPOCH FROM ((o.start_time AT TIME ZONE o.timezone) - (o.start_time AT TIME ZONE 'UTC')))::integer AS start_offset,
+         EXTRACT(EPOCH FROM ((o.end_time AT TIME ZONE o.timezone) - (o.end_time AT TIME ZONE 'UTC')))::integer AS end_offset,
+         COALESCE(p.name, '') AS venue_name
     FROM events e
     JOIN event_occurrences o ON o.event_id = e.id
     LEFT JOIN places p ON p.id = e.primary_venue_id
+    CROSS JOIN input
    WHERE e.deleted_at IS NULL
      AND e.primary_venue_id = $1
-     AND DATE(o.start_time) = DATE($2::timestamptz)
+     AND o.local_date = input.local_start::date
      AND similarity(e.name, $3) >= $4 AND e.synthetic = $5
    ORDER BY e.id, sim DESC
 ) sub
 ORDER BY sim DESC
 LIMIT 5
-`, venueID, startTime, eventName, threshold, synthetic)
+`, venueID, startTime, eventName, threshold, synthetic, zone, offset)
 	if err != nil {
 		return nil, fmt.Errorf("find near duplicates: %w", err)
 	}
@@ -1818,12 +1843,16 @@ LIMIT 5
 		// start_time is NOT NULL in event_occurrences schema; scanning into time.Time (not *time.Time) is safe.
 		var startT time.Time
 		var endT *time.Time
-		if err := rows.Scan(&c.ULID, &c.Name, &c.Similarity, &startT, &endT, &c.VenueName); err != nil {
+		var startOffset int
+		var endOffset *int
+		if err := rows.Scan(&c.ULID, &c.Name, &c.Similarity, &startT, &endT, &startOffset, &endOffset, &c.VenueName); err != nil {
 			return nil, fmt.Errorf("scan near duplicate: %w", err)
 		}
-		c.StartDate = startT.UTC().Format(time.RFC3339)
-		if endT != nil {
-			c.EndDate = endT.UTC().Format(time.RFC3339)
+		// Use PostgreSQL's zone offsets so evidence agrees with the generated
+		// local date even for database-supported legacy timezone names.
+		c.StartDate = startT.In(time.FixedZone("", startOffset)).Format(time.RFC3339)
+		if endT != nil && endOffset != nil {
+			c.EndDate = endT.In(time.FixedZone("", *endOffset)).Format(time.RFC3339)
 		}
 		candidates = append(candidates, c)
 	}
@@ -1838,19 +1867,30 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 	queryer := r.queryer()
 
 	excluded := append([]string{params.ExcludeULID}, params.ExcludeULIDs...)
+	zone, offset := localLookupZone(params.StartTime)
 
 	var companionULID string
 	var companionName, companionVenueName string
-	var companionStartTime time.Time // scan timestamptz directly — pgx v5 does not convert to string
+	var companionStartDate, companionLocalTime string
+	var queryStartDate, queryStartTime string
 
 	err := queryer.QueryRow(ctx, `
+	WITH input AS (
+	  SELECT CASE WHEN $6::text = ''
+	         THEN $3::timestamptz AT TIME ZONE make_interval(secs => $7::integer)
+	         ELSE $3::timestamptz AT TIME ZONE $6::text END AS local_start
+	)
 	SELECT e.ulid,
 	       e.name,
-	       o.start_time,
+	       to_char(o.local_date, 'YYYY-MM-DD'),
+	       to_char(o.local_start_time, 'HH24:MI:SS'),
+	       to_char(input.local_start, 'YYYY-MM-DD'),
+	       to_char(input.local_start, 'HH24:MI:SS'),
 	       COALESCE(p.name, '') AS venue_name
 	  FROM events e
 	  JOIN event_occurrences o ON o.event_id = e.id
 	  LEFT JOIN places p ON p.id = e.primary_venue_id
+	 CROSS JOIN input
 	 WHERE e.deleted_at IS NULL
 	   AND e.lifecycle_state IN ('published', 'pending_review')
 	   AND e.primary_venue_id = $1
@@ -1859,15 +1899,15 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 	   AND normalize_name(e.name) % normalize_name($2)
 	   AND similarity(normalize_name(e.name), normalize_name($2)) >= 0.8
 	   AND (
-	       (o.start_time >= $3::timestamptz - INTERVAL '21 days' AND o.start_time < $3::timestamptz - INTERVAL '6 days')
+	       (o.local_date BETWEEN input.local_start::date - 21 AND input.local_start::date - 7)
 	       OR
-	       (o.start_time > $3::timestamptz + INTERVAL '6 days' AND o.start_time <= $3::timestamptz + INTERVAL '21 days')
+	       (o.local_date BETWEEN input.local_start::date + 7 AND input.local_start::date + 21)
 	   )
-	   AND ABS(EXTRACT(EPOCH FROM (o.start_time::time - $3::timestamptz::time))) < 1800
+	   AND ABS(EXTRACT(EPOCH FROM (o.local_start_time - input.local_start::time))) < 1800
 	 ORDER BY e.id, o.start_time
 	 LIMIT 1
-	`, params.VenueID, params.NormalizedName, params.StartTime, params.Synthetic, excluded).Scan(
-		&companionULID, &companionName, &companionStartTime, &companionVenueName,
+	`, params.VenueID, params.NormalizedName, params.StartTime, params.Synthetic, excluded, zone, offset).Scan(
+		&companionULID, &companionName, &companionStartDate, &companionLocalTime, &queryStartDate, &queryStartTime, &companionVenueName,
 	)
 	if err == pgx.ErrNoRows {
 		return nil, nil
@@ -1878,16 +1918,14 @@ func (r *EventRepository) FindSeriesCompanion(ctx context.Context, params events
 		return nil, fmt.Errorf("find series companion: %w", err)
 	}
 
-	// Format start_time as RFC3339 date (calendar date) and local time-of-day.
-	companionStartDate := companionStartTime.UTC().Format("2006-01-02")
-	companionLocalTime := companionStartTime.UTC().Format("15:04:05")
-
 	return &events.CrossWeekCompanion{
-		ULID:      companionULID,
-		Name:      companionName,
-		StartDate: companionStartDate,
-		StartTime: companionLocalTime,
-		VenueName: companionVenueName,
+		ULID:           companionULID,
+		Name:           companionName,
+		StartDate:      companionStartDate,
+		StartTime:      companionLocalTime,
+		VenueName:      companionVenueName,
+		QueryStartDate: queryStartDate,
+		QueryStartTime: queryStartTime,
 	}, nil
 }
 

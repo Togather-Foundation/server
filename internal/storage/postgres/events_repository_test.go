@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/domain/ids"
 	"github.com/Togather-Foundation/server/tests/testhelpers/clock"
@@ -323,6 +325,160 @@ func TestFindSimilarOrganizationsReturnsAddressFields(t *testing.T) {
 	require.Equal(t, "info@torjazz.org", *c.Email)
 }
 
+func TestFindNearDuplicatesLocalDate(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewEventRepository(pool, zerolog.Nop())
+	org := insertOrganization(t, ctx, pool, "Toronto Arts Org")
+	place := insertPlace(t, ctx, pool, "The Rex Jazz Bar", "Toronto", "ON")
+	loc, err := time.LoadLocation("America/Toronto")
+	require.NoError(t, err)
+
+	start := time.Date(2026, time.January, 9, 23, 30, 0, 0, loc)
+	ulid := insertEvent(t, ctx, pool, "Jazz Night", "Live jazz", org, place, "music", "published", nil, start)
+	nextDate := start.Add(19 * time.Hour)
+	require.Equal(t, start.UTC().Format(time.DateOnly), nextDate.UTC().Format(time.DateOnly))
+	candidates, err := repo.FindNearDuplicates(ctx, place.ID, nextDate, "Jazz Night", 0.8, false)
+	require.NoError(t, err)
+	require.Empty(t, candidates, "consecutive local evenings must not match on their shared UTC date")
+
+	sameDate := start.Add(-5 * time.Hour)
+	require.NotEqual(t, start.UTC().Format(time.DateOnly), sameDate.UTC().Format(time.DateOnly))
+	candidates, err = repo.FindNearDuplicates(ctx, place.ID, sameDate, "Jazz Night", 0.8, false)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	require.Equal(t, ulid, candidates[0].ULID)
+	require.Equal(t, start.Format(time.RFC3339), candidates[0].StartDate)
+	require.Equal(t, start.Add(2*time.Hour).Format(time.RFC3339), candidates[0].EndDate)
+
+	// Emulate host tzdata disagreeing with the database for this named zone.
+	wrongOffset := sameDate.In(time.FixedZone("America/Toronto", 2*60*60))
+	require.NotEqual(t, sameDate.Format(time.DateOnly), wrongOffset.Format(time.DateOnly))
+	candidates, err = repo.FindNearDuplicates(ctx, place.ID, wrongOffset, "Jazz Night", 0.8, false)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	require.Equal(t, ulid, candidates[0].ULID)
+
+	// A caller with a custom fixed offset still carries its own local date.
+	fixedOffset := sameDate.In(time.FixedZone("Custom zone", -5*60*60))
+	candidates, err = repo.FindNearDuplicates(ctx, place.ID, fixedOffset, "Jazz Night", 0.8, false)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	require.Equal(t, ulid, candidates[0].ULID)
+}
+
+func TestIngestNearDuplicatesLocalDate(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewEventRepository(pool, zerolog.Nop())
+	ingest := events.NewIngestService(repo, "https://toronto.togather.foundation", "America/Toronto", config.ValidationConfig{}, zerolog.Nop()).
+		WithDedupConfig(config.DedupConfig{NearDuplicateThreshold: 0.8})
+	org := insertOrganization(t, ctx, pool, "Toronto Arts Org")
+	place := insertPlace(t, ctx, pool, "The Rex Jazz Bar", "Toronto", "ON")
+	loc, err := time.LoadLocation("America/Toronto")
+	require.NoError(t, err)
+	day := clock.FutureTime(40).In(loc)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 23, 30, 0, 0, loc)
+	const name = "Jazz Night"
+	ulid := insertEvent(t, ctx, pool, name, "Live jazz", org, place, "music", "published", nil, start)
+
+	ingestAt := func(at time.Time) []events.ValidationWarning {
+		t.Helper()
+		result, err := ingest.Ingest(ctx, events.EventInput{
+			Name: name, Description: "Live jazz in Toronto.",
+			StartDate: at.UTC().Format(time.RFC3339), EndDate: at.Add(time.Hour).UTC().Format(time.RFC3339),
+			Location: &events.PlaceInput{Name: "The Rex Jazz Bar", AddressLocality: "Toronto", AddressRegion: "ON"},
+		})
+		require.NoError(t, err)
+		require.False(t, result.IsMerged)
+		return result.Warnings
+	}
+	nextDate := start.AddDate(0, 0, 1).Add(-5 * time.Hour)
+	require.Equal(t, start.UTC().Format(time.DateOnly), nextDate.UTC().Format(time.DateOnly))
+	warnings := ingestAt(nextDate)
+	for _, w := range warnings {
+		require.NotEqual(t, "potential_duplicate", w.Code)
+	}
+	entry, err := repo.GetReviewByEventUlid(ctx, ulid)
+	require.NoError(t, err)
+	require.Nil(t, entry, "the existing event must not be cross-linked")
+
+	sameDate := start.Add(-5 * time.Hour)
+	warnings = ingestAt(sameDate)
+	var potentialDuplicate bool
+	for _, w := range warnings {
+		if w.Code == "potential_duplicate" {
+			potentialDuplicate = true
+		}
+	}
+	require.True(t, potentialDuplicate)
+	entry, err = repo.GetReviewByEventUlid(ctx, ulid)
+	require.NoError(t, err)
+	require.NotNil(t, entry, "same local date must cross-link the existing event")
+	var codes []events.ValidationWarning
+	require.NoError(t, json.Unmarshal(entry.Warnings, &codes))
+	var crossLinked bool
+	for _, w := range codes {
+		if w.Code == "near_duplicate_of_new_event" {
+			crossLinked = true
+			require.Equal(t, sameDate.Format(time.RFC3339), w.Details["new_event_startDate"])
+			require.Equal(t, sameDate.Add(time.Hour).Format(time.RFC3339), w.Details["new_event_endDate"])
+		}
+	}
+	require.True(t, crossLinked)
+}
+
+func TestFindSeriesCompanionLocalDate(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewEventRepository(pool, zerolog.Nop())
+	org := insertOrganization(t, ctx, pool, "Toronto Arts Org")
+	place := insertPlace(t, ctx, pool, "The Rex Jazz Bar", "Toronto", "ON")
+	loc, err := time.LoadLocation("America/Toronto")
+	require.NoError(t, err)
+
+	// Saturday evening shifts across UTC midnight when DST starts the next day.
+	start := time.Date(2026, time.March, 7, 19, 30, 0, 0, loc)
+	nextWeek := start.AddDate(0, 0, 7)
+	require.NotEqual(t, start.UTC().Weekday(), nextWeek.UTC().Weekday())
+	ulid := insertEvent(t, ctx, pool, "Jazz Jam Session", "Live jazz", org, place, "music", "published", nil, start)
+
+	query := events.SeriesCompanionQuery{
+		NormalizedName: "jazz jam session",
+		VenueID:        place.ID,
+		StartTime:      nextWeek,
+	}
+	companion, err := repo.FindSeriesCompanion(ctx, query)
+	require.NoError(t, err)
+	require.NotNil(t, companion)
+	require.Equal(t, ulid, companion.ULID)
+	require.Equal(t, "2026-03-07", companion.StartDate)
+	require.Equal(t, "19:30:00", companion.StartTime)
+	require.Equal(t, "2026-03-14", companion.QueryStartDate)
+	require.Equal(t, "19:30:00", companion.QueryStartTime)
+
+	// PostgreSQL must resolve the named zone, even if host tzdata places
+	// the instant an hour earlier than the database does.
+	query.StartTime = nextWeek.In(time.FixedZone("America/Toronto", -5*60*60))
+	companion, err = repo.FindSeriesCompanion(ctx, query)
+	require.NoError(t, err)
+	require.NotNil(t, companion)
+	require.Equal(t, ulid, companion.ULID)
+	require.Equal(t, "2026-03-14", companion.QueryStartDate)
+	require.Equal(t, "19:30:00", companion.QueryStartTime)
+
+	query.StartTime = nextWeek.In(time.FixedZone("Custom zone", -4*60*60))
+	companion, err = repo.FindSeriesCompanion(ctx, query)
+	require.NoError(t, err)
+	require.NotNil(t, companion)
+	require.Equal(t, ulid, companion.ULID)
+
+	query.StartTime = nextWeek.AddDate(0, 0, 1)
+	companion, err = repo.FindSeriesCompanion(ctx, query)
+	require.NoError(t, err)
+	require.NotNil(t, companion, "retain matches within the existing 7–21 day window across weekdays")
+}
+
 func TestFindSeriesCompanion(t *testing.T) {
 	ctx := context.Background()
 	pool, _ := setupPostgres(t, ctx)
@@ -332,8 +488,11 @@ func TestFindSeriesCompanion(t *testing.T) {
 	org := insertOrganization(t, ctx, pool, "Toronto Arts Org")
 	place := insertPlace(t, ctx, pool, "The Rex Jazz Bar", "Toronto", "ON")
 
-	// Week 1: a published companion event at 19:00 UTC, 40 days from now.
-	week1Start := clock.FutureTime(40)
+	loc, err := time.LoadLocation("America/Toronto")
+	require.NoError(t, err)
+	// Week 1: a published companion event at 19:00 Toronto time, 40 days from now.
+	day := clock.FutureTime(40).In(loc)
+	week1Start := time.Date(day.Year(), day.Month(), day.Day(), 19, 0, 0, 0, loc)
 	week1ULID := insertEvent(t, ctx, pool, "Jazz Jam Session", "Live jazz", org, place, "music", "published", nil, week1Start)
 
 	// Week 2: the incoming event 7 days later at the same time.

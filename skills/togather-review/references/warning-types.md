@@ -42,7 +42,8 @@ cross-linking for that source. During consolidation, fully suppressed review own
 receive no companion upsert or third-party rewrite.
 
 Recurring event where each occurrence was scraped as a separate event.
-Weekly seminars, regular meetups, recurring shows.
+Weekly seminars, regular meetups, recurring shows. Companion dates and times
+are compared and reported in the occurrence timezone.
 
 **The `companion_ulid` in the warning is the nearest neighbor, not the
 surviving canonical primary.** The warning says "this event matches existing
@@ -72,7 +73,7 @@ venue resolver deduplicates later. Only reject if the place is clearly wrong
 
 **Never suppressible** (duplicate safety).
 
-Event might be a duplicate of an existing event.
+Event might be a duplicate of an existing event on the same venue-local date.
 - Truly identical → `consolidate`
 - Different dates of same series → `merge` into primary
 - Different events, similar names → approve with `record_not_duplicates`

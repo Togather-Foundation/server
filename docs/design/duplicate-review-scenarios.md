@@ -274,7 +274,8 @@ that acquired two rows historically still resolves to the same event.
 ## 6. Near-Duplicate Detection Scenarios
 
 **Code path:** `ingest.go:398-431`  
-**SQL:** `FindNearDuplicates` — same venue + same date + `similarity(name) > threshold`  
+**SQL:** `FindNearDuplicates` — same venue + same venue-local date + `similarity(name) >= threshold`
+
 **Default threshold:** 0.4
 
 ### S6.1: Near-duplicate found — flagged for review (with not-duplicate filtering)
@@ -299,7 +300,9 @@ that acquired two rows historically still resolves to the same event.
 
 - **Given:** Event "Jazz Night" at V1 on 2026-03-01.
 - **Action:** Event "Jazz Night" at V1 on 2026-03-08.
-- **Expected:** Query filters by `start_time::date`. Different date = no match.
+- **Expected:** Query filters by `local_date`. Different venue-local date = no match.
+
+For evening events in Toronto, April 10 at 20:30 EDT and April 11 at 19:30 EDT share April 11 in UTC but have distinct venue-local dates, so they do not match. Two similar events on April 10 at 19:30 and 20:30 EDT still match even though their UTC dates differ.
 
 ### S6.5: No venue (virtual event) — skip check
 

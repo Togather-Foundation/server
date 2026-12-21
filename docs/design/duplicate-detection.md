@@ -19,7 +19,7 @@ Event arrives →
      a. Auto-merge: fill gaps, overwrite if new source has higher trust
      b. Record provenance (new event_source)
      c. Return IsMerged: true (no review needed)
-  3. Near-duplicate check (same venue + overlapping date + fuzzy name) →
+  3. Near-duplicate check (same venue + same venue-local date + fuzzy name) →
      a. Add "potential_duplicate" warning with candidate event ULID(s)
      b. Route to review queue
   4. Place/Org similarity check →
@@ -109,13 +109,13 @@ FROM events e
 JOIN event_occurrences o ON o.event_id = e.id
 WHERE e.lifecycle_state NOT IN ('deleted')
   AND e.primary_venue_id = $venue_id
-  AND o.start_time::date = $start_date
-  AND similarity(e.name, $name) > $threshold
+  AND o.local_date = $start_date
+  AND similarity(e.name, $name) >= $threshold
 ORDER BY similarity(e.name, $name) DESC
 LIMIT 5;
 ```
 
-Uses `pg_trgm`'s `similarity()` function. Threshold is configurable (default: 0.4).
+The input date is computed in the occurrence timezone. Candidate timestamps in review warnings include their local UTC offset. Uses `pg_trgm`'s `similarity()` function. Threshold is configurable (default: 0.4).
 
 When candidates are found, the event enters the review queue with a `potential_duplicate` warning containing:
 - `duplicate_of_ulid` — the candidate event's ULID

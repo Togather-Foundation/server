@@ -1680,7 +1680,7 @@ func (s *AdminService) Consolidate(ctx context.Context, params ConsolidateParams
 				ctx, txRepo,
 				canonicalEvent.Name,
 				*canonicalEvent.PrimaryVenueID,
-				canonicalEvent.Occurrences[0].StartTime,
+				localOccurrenceStart(canonicalEvent.Occurrences[0], s.defaultTZ),
 				canonicalEvent.ULID,
 				params.Retire,
 				s.ingestService.dedupConfig.NearDuplicateThreshold, canonicalEvent.Synthetic, true,
@@ -1992,7 +1992,7 @@ func (s *AdminService) consolidateProjectCreate(ctx context.Context, repo Reposi
 				return nil, err
 			}
 			if timing != nil {
-				projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: timing.StartTime})
+				projected.Occurrences = append(projected.Occurrences, projectedOccurrence(timing, occurrence.StartDate))
 			}
 		}
 	} else if normalized.StartDate != "" {
@@ -2001,11 +2001,31 @@ func (s *AdminService) consolidateProjectCreate(ctx context.Context, repo Reposi
 			return nil, err
 		}
 		if timing != nil {
-			projected.Occurrences = append(projected.Occurrences, Occurrence{StartTime: timing.StartTime})
+			projected.Occurrences = append(projected.Occurrences, projectedOccurrence(timing, normalized.StartDate))
 		}
 	}
 	slices.SortFunc(projected.Occurrences, func(a, b Occurrence) int { return a.StartTime.Compare(b.StartTime) })
 	return projected, nil
+}
+
+// projectedOccurrence retains the civil date and timezone needed by the
+// preflight companion lookup before a row has been written.
+func projectedOccurrence(timing *OccurrenceCreateParams, rawStart string) Occurrence {
+	occurrence := Occurrence{StartTime: timing.StartTime, Timezone: timing.Timezone, IsAllDay: timing.IsAllDay}
+	if timing.IsAllDay {
+		// createOccurrenceTiming has already successfully parsed this date.
+		occurrence.LocalDate, _ = parseAllDayCivilDate(rawStart)
+	}
+	return occurrence
+}
+
+// localOccurrenceStart is a civil date/time lookup value. For all-day rows
+// prefer the database-derived date and literal local midnight.
+func localOccurrenceStart(occurrence Occurrence, defaultTZ string) time.Time {
+	if occurrence.IsAllDay && !occurrence.LocalDate.IsZero() {
+		return civilDateUTC(occurrence.LocalDate)
+	}
+	return occurrence.StartTime.In(occurrenceZone("", occurrence.Timezone, defaultTZ))
 }
 
 // consolidateRetireEvents encapsulates steps 5 and 6 of the Consolidate algorithm:
@@ -2167,17 +2187,18 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 		return nil
 	}
 
-	var startTime time.Time
+	var earliest Occurrence
 	for _, occ := range canonicalEvent.Occurrences {
-		if !occ.StartTime.IsZero() && (startTime.IsZero() || occ.StartTime.Before(startTime)) {
-			startTime = occ.StartTime
+		if !occ.StartTime.IsZero() && (earliest.StartTime.IsZero() || occ.StartTime.Before(earliest.StartTime)) {
+			earliest = occ
 		}
 	}
-	if startTime.IsZero() {
+	if earliest.StartTime.IsZero() {
 		return fmt.Errorf("canonical event %s has no valid start times in occurrences", canonicalEvent.ULID)
 	}
-	canonicalDate := startTime.UTC().Format("2006-01-02")
-	canonicalTime := startTime.UTC().Format("15:04:05")
+	startTime := localOccurrenceStart(earliest, s.defaultTZ)
+	canonicalDate := startTime.Format("2006-01-02")
+	canonicalTime := startTime.Format("15:04:05")
 	canonicalVenueName := ""
 	if canonicalEvent.PrimaryVenueName != nil {
 		canonicalVenueName = *canonicalEvent.PrimaryVenueName
@@ -2232,6 +2253,7 @@ func (s *AdminService) consolidateUpdateThirdPartyCompanionWarnings(
 					w.Details["companion_date"] = canonicalDate
 					w.Details["companion_time"] = canonicalTime
 					w.Details["venue_name"] = canonicalVenueName
+					w.Message = fmt.Sprintf("Event appears to be part of a recurring series with existing event %q at the same venue on %s", canonicalEvent.Name, canonicalDate)
 					warnings[i] = w
 					updated = true
 					break
@@ -2432,7 +2454,7 @@ func (s *AdminService) consolidateFindSeriesCompanion(
 		Synthetic:      canonical.Synthetic,
 		NormalizedName: canonical.Name,
 		VenueID:        *canonical.PrimaryVenueID,
-		StartTime:      canonical.Occurrences[0].StartTime,
+		StartTime:      localOccurrenceStart(canonical.Occurrences[0], s.defaultTZ),
 		ExcludeULID:    canonical.ULID,
 		ExcludeULIDs:   retireULIDs,
 	})
@@ -2471,7 +2493,7 @@ func (s *AdminService) consolidateSyncSeriesCompanion(
 		return companion, nil
 	}
 
-	warning, err := crossWeekSeriesWarningForEvent(canonical, companion.VenueName)
+	warning, err := crossWeekSeriesWarningForEvent(canonical, companion, s.defaultTZ)
 	if err != nil {
 		return nil, fmt.Errorf("build companion cross-week warning for canonical %s: %w", canonical.ULID, err)
 	}
@@ -2566,25 +2588,30 @@ func crossWeekSeriesWarningForCompanion(companion *CrossWeekCompanion) Validatio
 	}
 }
 
-func crossWeekSeriesWarningForEvent(event *Event, venueName string) (ValidationWarning, error) {
+func crossWeekSeriesWarningForEvent(event *Event, companion *CrossWeekCompanion, defaultTZ string) (ValidationWarning, error) {
 	startTime, _ := parseEventTimesFromEvent(event)
 	if startTime.IsZero() {
 		return ValidationWarning{}, fmt.Errorf("event %s has no start time", event.ULID)
 	}
-	startDate := startTime.UTC().Format("2006-01-02")
-	startTimeStr := startTime.UTC().Format("15:04:05")
-	return ValidationWarning{
-		Field:   "name",
-		Message: fmt.Sprintf("Event appears to be part of a recurring series with existing event %q at the same venue on %s", event.Name, startDate),
-		Code:    "cross_week_series_companion",
-		Details: map[string]any{
-			"companion_ulid": event.ULID,
-			"companion_name": event.Name,
-			"companion_date": startDate,
-			"companion_time": startTimeStr,
-			"venue_name":     venueName,
-		},
-	}, nil
+	startTime = localOccurrenceStart(event.Occurrences[0], defaultTZ)
+	return crossWeekSeriesWarningForQueryEvent(event, companion, startTime), nil
+}
+
+// crossWeekSeriesWarningForQueryEvent builds the reverse companion warning.
+// Use the same database-local date and clock as the companion query when
+// available, with local startTime as a fallback for in-memory repositories.
+func crossWeekSeriesWarningForQueryEvent(event *Event, companion *CrossWeekCompanion, startTime time.Time) ValidationWarning {
+	date, clock := companion.QueryStartDate, companion.QueryStartTime
+	if date == "" || clock == "" {
+		date, clock = startTime.Format(time.DateOnly), startTime.Format("15:04:05")
+	}
+	return crossWeekSeriesWarningForCompanion(&CrossWeekCompanion{
+		ULID:      event.ULID,
+		Name:      event.Name,
+		StartDate: date,
+		StartTime: clock,
+		VenueName: companion.VenueName,
+	})
 }
 
 // consolidateRefreshReviewPayload refreshes the normalized_payload and original_payload

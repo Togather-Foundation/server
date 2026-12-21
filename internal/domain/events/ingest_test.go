@@ -34,14 +34,16 @@ type MockRepository struct {
 	nextReviewID      int
 
 	// Enhanced storage for scenario tests
-	sourceTrustLevels  map[string]int                   // sourceID -> trust level
-	eventTrustOverride map[string]int                   // eventID -> trust level (overrides source-based lookup)
-	notDuplicates      map[string]bool                  // "eventA|eventB" -> true (canonical order)
-	nearDuplicates     []NearDuplicateCandidate         // configurable return for FindNearDuplicates
-	similarPlaces      []SimilarPlaceCandidate          // configurable return for FindSimilarPlaces
-	similarOrgs        []SimilarOrgCandidate            // configurable return for FindSimilarOrganizations
-	reviewEntries      map[string]*ReviewQueueEntry     // lookup key -> entry (for FindReviewByDedup)
-	occurrenceDates    map[string]*occurrenceDateUpdate // eventULID -> updated dates
+	sourceTrustLevels    map[string]int  // sourceID -> trust level
+	eventTrustOverride   map[string]int  // eventID -> trust level (overrides source-based lookup)
+	notDuplicates        map[string]bool // "eventA|eventB" -> true (canonical order)
+	nearDuplicateStart   time.Time
+	seriesCompanionStart time.Time
+	nearDuplicates       []NearDuplicateCandidate         // configurable return for FindNearDuplicates
+	similarPlaces        []SimilarPlaceCandidate          // configurable return for FindSimilarPlaces
+	similarOrgs          []SimilarOrgCandidate            // configurable return for FindSimilarOrganizations
+	reviewEntries        map[string]*ReviewQueueEntry     // lookup key -> entry (for FindReviewByDedup)
+	occurrenceDates      map[string]*occurrenceDateUpdate // eventULID -> updated dates
 
 	// Tracking for assertions
 	approveReviewCalled        bool
@@ -1038,6 +1040,7 @@ func (m *MockRepository) FindNearDuplicates(ctx context.Context, venueID string,
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	m.nearDuplicateStart = startTime
 	if m.shouldFailFindNearDuplicates {
 		return nil, errors.New("mock find near duplicates error")
 	}
@@ -1065,6 +1068,7 @@ func (m *MockRepository) FindSeriesCompanion(ctx context.Context, params SeriesC
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	m.seriesCompanionStart = params.StartTime
 	if m.shouldFailFindSeriesCompanion {
 		return nil, errors.New("mock find series companion error")
 	}
@@ -3148,18 +3152,24 @@ func TestCrossWeekSeriesCompanion(t *testing.T) {
 			Name:        "Weekly Pottery",
 			Description: "Test event",
 			License:     "CC0-1.0",
-			StartDate:   "2026-03-15T19:00:00Z",
+			StartDate:   "2026-03-16T02:00:00Z",
 			Location: &PlaceInput{
 				ID: "https://test.togather.ca/places/" + placeULID,
 			},
 			Occurrences: []OccurrenceInput{
-				{StartDate: "2026-03-15T19:00:00Z"},
+				{StartDate: "2026-03-16T02:00:00Z", Timezone: "America/Vancouver"},
 			},
 		}
 
 		_, err := svc.Ingest(context.Background(), input)
 		if err != nil {
 			t.Fatalf("Ingest() error = %v", err)
+		}
+
+		for _, start := range []time.Time{repo.nearDuplicateStart, repo.seriesCompanionStart} {
+			if got := start.Format(time.RFC3339); got != "2026-03-15T19:00:00-07:00" {
+				t.Errorf("dedup lookup start = %s, want 2026-03-15T19:00:00-07:00", got)
+			}
 		}
 
 		// Week 1's review queue entry should now have cross_week_series_companion merged in.
@@ -3180,6 +3190,12 @@ func TestCrossWeekSeriesCompanion(t *testing.T) {
 		for _, w := range mergedWarnings {
 			if w.Code == "cross_week_series_companion" {
 				found = true
+				if got := w.Details["companion_time"]; got != "19:00:00" {
+					t.Errorf("companion_time = %v, want 19:00:00", got)
+				}
+				if !strings.Contains(w.Message, "2026-03-15") {
+					t.Errorf("warning message = %q, want local date", w.Message)
+				}
 				if w.Details["companion_ulid"] == nil {
 					t.Error("companion_ulid missing from cross_week_series_companion details")
 				}

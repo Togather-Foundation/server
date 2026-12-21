@@ -54,13 +54,21 @@ func checkConsolidatedSeriesWarning(t *testing.T, warnings []events.ValidationWa
 	require.Equal(t, []string{want}, links)
 }
 
+func consolidateSeriesStart(t *testing.T) time.Time {
+	t.Helper()
+	loc, err := time.LoadLocation("America/Toronto")
+	require.NoError(t, err)
+	day := clock.FutureTime(40).In(loc)
+	return time.Date(day.Year(), day.Month(), day.Day(), 19, 0, 0, 0, loc)
+}
+
 func TestConsolidateCreateSeriesCompanion(t *testing.T) {
 	ctx := t.Context()
 	pool, _ := setupPostgres(t, ctx)
 	repo := NewEventRepository(pool, zerolog.Nop())
 	venue := insertPlace(t, ctx, pool, "Weekly Library Room", "Toronto", "ON")
 	org := insertOrganization(t, ctx, pool, "Weekly Library")
-	start := clock.FutureTime(40)
+	start := consolidateSeriesStart(t)
 	const name = "Weekly Knitting Circle"
 	const baseURL = "https://toronto.togather.foundation"
 	seed := func(name string, at time.Time, state string) *events.Event {
@@ -97,7 +105,7 @@ func TestConsolidateCreateSeriesCompanion(t *testing.T) {
 	wantLocks := []string{companion.ID, retired.ID, thirdParty.ID}
 	slices.Sort(wantLocks)
 	recorded := &recordConsolidateLocks{Repository: repo, t: t, want: wantLocks}
-	admin := events.NewAdminService(recorded, false, "UTC", config.ValidationConfig{}, baseURL, zerolog.Nop())
+	admin := events.NewAdminService(recorded, false, "America/Toronto", config.ValidationConfig{}, baseURL, zerolog.Nop())
 	result, err := admin.Consolidate(ctx, events.ConsolidateParams{
 		Event: &events.EventInput{
 			Name: name, Description: "Learn knitting together at the library.", StartDate: start.Format(time.RFC3339),
@@ -138,7 +146,7 @@ func TestConsolidatePromoteSeriesPreservesCanonicalWarnings(t *testing.T) {
 	repo := NewEventRepository(pool, zerolog.Nop())
 	venue := insertPlace(t, ctx, pool, "Weekly Library Room", "Toronto", "ON")
 	org := insertOrganization(t, ctx, pool, "Weekly Library")
-	start := clock.FutureTime(40)
+	start := consolidateSeriesStart(t)
 	const name = "Weekly Knitting Circle"
 	canonical := insertEvent(t, ctx, pool, name, "Learn knitting together.", org, venue, "arts", "pending_review", nil, start)
 	retired := insertEvent(t, ctx, pool, name, "Learn knitting together.", org, venue, "arts", "published", nil, start)
@@ -156,7 +164,7 @@ func TestConsolidatePromoteSeriesPreservesCanonicalWarnings(t *testing.T) {
 		Warnings: warnings, EventStartTime: event.Occurrences[0].StartTime,
 	})
 	require.NoError(t, err)
-	admin := events.NewAdminService(repo, false, "UTC", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
+	admin := events.NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
 	result, err := admin.Consolidate(ctx, events.ConsolidateParams{EventULID: canonical, Retire: []string{retired}})
 	require.NoError(t, err)
 	require.True(t, result.NeedsReview)
@@ -196,11 +204,11 @@ func TestConsolidateCreateSeriesCompanionAppearsAfterPreflight(t *testing.T) {
 	repo := NewEventRepository(pool, zerolog.Nop())
 	venue := insertPlace(t, ctx, pool, "Series Room", "Toronto", "ON")
 	org := insertOrganization(t, ctx, pool, "Series Library")
-	start := clock.FutureTime(40)
+	start := consolidateSeriesStart(t)
 	const name = "Weekly Craft Workshop"
 	companion := insertEvent(t, ctx, pool, name, "Learn crafts.", org, venue, "arts", "published", nil, start.AddDate(0, 0, 7))
 	retired := insertEvent(t, ctx, pool, "Old Workshop", "Learn crafts.", org, venue, "arts", "published", nil, start)
-	admin := events.NewAdminService(&lateConsolidateCompanion{Repository: repo}, false, "UTC", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
+	admin := events.NewAdminService(&lateConsolidateCompanion{Repository: repo}, false, "America/Toronto", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
 	result, err := admin.Consolidate(ctx, events.ConsolidateParams{
 		Event: &events.EventInput{
 			Name: name, Description: "Learn to make crafts together.", StartDate: start.Format(time.RFC3339),
@@ -250,7 +258,7 @@ func TestConsolidateCreateSeriesReviewOwnerAppearsAfterPreflight(t *testing.T) {
 	repo := NewEventRepository(pool, zerolog.Nop())
 	venue := insertPlace(t, ctx, pool, "Series Room", "Toronto", "ON")
 	org := insertOrganization(t, ctx, pool, "Series Library")
-	start := clock.FutureTime(40)
+	start := consolidateSeriesStart(t)
 	const name = "Weekly Craft Workshop"
 	companion := insertEvent(t, ctx, pool, name, "Learn crafts.", org, venue, "arts", "published", nil, start.AddDate(0, 0, 7))
 	retired := insertEvent(t, ctx, pool, "Old Workshop", "Learn crafts.", org, venue, "arts", "pending_review", nil, start)
@@ -281,7 +289,7 @@ func TestConsolidateCreateSeriesReviewOwnerAppearsAfterPreflight(t *testing.T) {
 	}
 	// Both pending review rows reference the retired event, but only the third
 	// party survives retirement and would need to be updated after preflight.
-	admin := events.NewAdminService(&lateConsolidateReviewOwner{Repository: repo}, false, "UTC", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
+	admin := events.NewAdminService(&lateConsolidateReviewOwner{Repository: repo}, false, "America/Toronto", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
 	result, err := admin.Consolidate(ctx, events.ConsolidateParams{
 		Event: &events.EventInput{
 			Name: name, Description: "Learn to make crafts together.", StartDate: start.Format(time.RFC3339),

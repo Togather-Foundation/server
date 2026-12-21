@@ -7,7 +7,6 @@ import (
 
 	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
-	"github.com/Togather-Foundation/server/tests/testhelpers/clock"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
@@ -40,7 +39,7 @@ func TestConsolidateSeriesSourceSuppression(t *testing.T) {
 			repo := NewEventRepository(pool, zerolog.Nop())
 			venue := insertPlace(t, ctx, pool, "Craft Library Room", "Toronto", "ON")
 			org := insertOrganization(t, ctx, pool, "Craft Library")
-			start := clock.FutureTime(40)
+			start := consolidateSeriesStart(t)
 			feeds := map[string]string{}
 			sources := map[string]string{}
 			for _, label := range []string{"suppressed", "also-suppressed", "regular", "unknown", "secondary"} {
@@ -123,7 +122,7 @@ func TestConsolidateSeriesSourceSuppression(t *testing.T) {
 			} else {
 				params.EventULID = seed(name, start, tc.canonicalSources).ULID
 			}
-			admin := events.NewAdminService(repo, false, "UTC", config.ValidationConfig{}, baseURL, zerolog.Nop())
+			admin := events.NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, baseURL, zerolog.Nop())
 			result, err := admin.Consolidate(ctx, params)
 			require.NoError(t, err)
 			checkConsolidatedSeriesWarning(t, result.Warnings, companion.ULID)

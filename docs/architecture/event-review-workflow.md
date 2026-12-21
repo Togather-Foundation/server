@@ -35,8 +35,8 @@ The Event Review Workflow handles events with data quality issues (e.g., reverse
 Event providers sometimes submit events with data quality issues, most commonly:
 - **Reversed dates**: `endDate` appears chronologically before `startDate`
 - **Timezone errors**: Overnight events incorrectly converted from local time to UTC
-- **Near-duplicates**: pg_trgm similarity match against an existing event at the same venue on the same date
-- **Cross-week series**: Event at same venue, same name, 7-21 days apart, same time-of-day (±30 min)
+- **Near-duplicates**: pg_trgm similarity match against an existing event at the same venue on the same venue-local calendar date
+- **Cross-week series**: Event at same venue, same name, 7-21 local calendar days apart, same local time-of-day (within 30 min)
 
 Rather than rejecting these events (400 error), the system:
 1. Accepts them with warnings (202 Accepted)
@@ -637,9 +637,9 @@ ALTER TABLE events ADD CONSTRAINT events_lifecycle_state_check
 | `reversed_dates_timezone_likely` | High | End time 0-4 AM, duration < 7h after correction. Likely overnight event with timezone error. |
 | `reversed_dates_corrected_needs_review` | Low | Reversed dates corrected but doesn't match high-confidence pattern. |
 | `multi_session_likely` | — | Event appears to be a multi-session course or recurring series. |
-| `potential_duplicate` | — | pg_trgm near-duplicate match against existing event at same venue, same date. |
+| `potential_duplicate` | — | pg_trgm near-duplicate match against existing event at same venue, same venue-local date. |
 | `near_duplicate_of_new_event` | — | Companion warning on the *existing* event during near-dup cross-linking. References the newly ingested event. |
-| `cross_week_series_companion` | — | Same venue, same name, 7-21 days apart, same time-of-day (±30 min). |
+| `cross_week_series_companion` | — | Same venue, same name, 7-21 local calendar days apart, same local time-of-day (within 30 min). |
 | `exact_duplicate` | — | Layer 1 dedup hash match (generated during consolidate create path only). |
 | `outside_geo_boundary` | — | Event location (region or locality) is outside the configured geographic boundary. In `reject` mode this is a hard error (400); in `review` mode it is a warning that routes the event to the review queue. |
 | `ambiguous_year_far_future` | — | Event date has an inferred year (no explicit year in source) and falls beyond `VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS` (default 60). Routes the event to review to confirm the correct year. |
