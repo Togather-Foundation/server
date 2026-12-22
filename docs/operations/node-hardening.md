@@ -198,7 +198,11 @@ ps -p <ppid> -o comm,args                            # the parent that should re
 ```
 
 A health check that only asks "does `/health` answer?" will not see this. Check the process
-table too.
+table too. The standalone app and blue/green Compose slots enable `init: true` to
+reap orphaned processes. For long-running containers started directly with
+`docker run`, use `--init`. Recreate previously deployed containers to activate
+this setting, then run the [browser process reaping check](../deploy/deployment-testing.md#browser-process-reaping)
+after scheduled headless scrapes have settled.
 
 ## 6. Monitor the node, not just the app
 

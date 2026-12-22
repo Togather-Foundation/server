@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,122 @@ import (
 // Tests that require a real headless browser must call t.Skip when this returns false.
 func headlessEnabled() bool {
 	return os.Getenv("SCRAPER_HEADLESS_ENABLED") == "true"
+}
+
+func TestRodLaunchBrowser_CleanupAfterCancel(t *testing.T) {
+	if !headlessEnabled() {
+		t.Skip("set SCRAPER_HEADLESS_ENABLED=true to run headless browser tests")
+	}
+	profileRoot := t.TempDir()
+	t.Setenv("TMPDIR", profileRoot)
+	ext := NewRodExtractor(zerolog.Nop(), 1, os.Getenv("SCRAPER_CHROME_PATH"), true)
+
+	for _, cancelBeforeCleanup := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		browser, cleanup, err := ext.launchBrowser(ctx)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		profiles, err := filepath.Glob(filepath.Join(profileRoot, "rod-userdata-*"))
+		assert.NoError(t, err)
+		assert.Len(t, profiles, 1)
+		_, err = browser.Page(proto.TargetCreateTarget{URL: "about:blank"})
+		assert.NoError(t, err)
+		if cancelBeforeCleanup {
+			cancel()
+		}
+		cleanup()
+		cancel()
+
+		profiles, err = filepath.Glob(filepath.Join(profileRoot, "rod-userdata-*"))
+		require.NoError(t, err)
+		require.Empty(t, profiles, "browser profile should be removed after process exit")
+	}
+}
+
+func TestRodLaunchBrowser_ConnectFailureCleansProfile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("fake browser ownership validation uses Linux procfs")
+	}
+	// Advertise a debugging URL, but reject the browser's WebSocket
+	// handshake. The fake browser remains running until cleanup kills it.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/json/version" {
+			_, _ = fmt.Fprintf(w, `{"webSocketDebuggerUrl":"ws://%s/devtools/browser/test"}`, r.Host)
+			return
+		}
+		http.Error(w, "no WebSocket", http.StatusBadRequest)
+	}))
+	defer server.Close()
+
+	profileRoot := t.TempDir()
+	t.Setenv("TMPDIR", profileRoot)
+	fakeBrowser := filepath.Join(t.TempDir(), "browser")
+	script := fmt.Sprintf("#!/bin/bash\nprintf 'DevTools listening on ws://%s/devtools/browser/test\\n' >&2\nwhile (( SECONDS < 15 )); do :; done\n", strings.TrimPrefix(server.URL, "http://"))
+	require.NoError(t, os.WriteFile(fakeBrowser, []byte(script), 0700))
+	ext := NewRodExtractor(zerolog.Nop(), 1, fakeBrowser, true)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	browser, cleanup, err := ext.launchBrowser(ctx)
+	if cleanup != nil {
+		cleanup()
+	}
+	require.ErrorContains(t, err, "failed to connect to browser")
+	require.Nil(t, browser)
+	require.Nil(t, cleanup)
+	profiles, err := filepath.Glob(filepath.Join(profileRoot, "rod-userdata-*"))
+	require.NoError(t, err)
+	require.Empty(t, profiles, "failed connection should reap browser before removing profile")
+}
+
+func TestRodLaunchBrowser_DebugURLFailureCleansProfile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("failed launch ownership validation uses Linux procfs")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The debug endpoint closes unexpectedly while the browser is still
+		// running. Launcher.Launch returns an error with a nonzero PID.
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	defer server.Close()
+
+	profileRoot := t.TempDir()
+	t.Setenv("TMPDIR", profileRoot)
+	fakeBrowser := filepath.Join(t.TempDir(), "browser")
+	script := fmt.Sprintf("#!/bin/bash\nprintf 'DevTools listening on ws://%s/devtools/browser/test\\n' >&2\nwhile (( SECONDS < 15 )); do :; done\n", strings.TrimPrefix(server.URL, "http://"))
+	require.NoError(t, os.WriteFile(fakeBrowser, []byte(script), 0700))
+	ext := NewRodExtractor(zerolog.Nop(), 1, fakeBrowser, true)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	browser, cleanup, err := ext.launchBrowser(ctx)
+	if cleanup != nil {
+		cleanup()
+	}
+	require.ErrorContains(t, err, "failed to launch browser")
+	require.Nil(t, browser)
+	require.Nil(t, cleanup)
+	profiles, err := filepath.Glob(filepath.Join(profileRoot, "rod-userdata-*"))
+	require.NoError(t, err)
+	require.Empty(t, profiles, "failed launch should reap its owned browser before removing profile")
+}
+
+func TestRodLaunchBrowser_PreCancelled(t *testing.T) {
+	profileRoot := t.TempDir()
+	t.Setenv("TMPDIR", profileRoot)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	ext := NewRodExtractor(zerolog.Nop(), 1, "", true)
+	browser, cleanup, err := ext.launchBrowser(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Nil(t, browser)
+	require.Nil(t, cleanup)
+	profiles, err := filepath.Glob(filepath.Join(profileRoot, "rod-userdata-*"))
+	require.NoError(t, err)
+	require.Empty(t, profiles)
 }
 
 func TestScrapeSinglePage_LoadMore(t *testing.T) {

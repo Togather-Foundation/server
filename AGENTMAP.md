@@ -29,7 +29,7 @@ verification.md,90,run;agent;scripts;local;test;race;scraper;worktree
 docs/contributors/meta/
 agent_workflows.md,211,code;commits;test;beads;docs;lines;tests;feb
 docs/deploy/
-deployment-testing.md,1040,deploy;server;togather;bash;deployment;ssh;slot;docker
+deployment-testing.md,1059,deploy;server;togather;bash;deployment;ssh;slot;docker
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 api-guide.md,1364,event;api;events;url;https;json;name;source

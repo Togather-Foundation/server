@@ -95,6 +95,8 @@ services:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
         BUILD_DATE: ${BUILD_DATE:-unknown}
     container_name: togather-server
+    # Reap orphaned Chromium descendants and forward signals to the Go server.
+    init: true
     restart: unless-stopped
     # Load environment variables from root .env file (../../.env from docker-compose.yml location)
     env_file:
