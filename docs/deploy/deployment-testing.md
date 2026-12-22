@@ -1,35 +1,35 @@
 <!-- AGENT:NAV
 purpose:~deploy;server;togather;bash;deployment;ssh;slot;docker
-lines:1040
+lines:1059
 nav[28]{s,n,name,about}:
-35,1006,#Deployment Testing Checklist,~deploy;server;togather;bash;deployment
+35,1025,#Deployment Testing Checklist,~deploy;server;togather;bash;deployment
 39,7,##Purpose,~agents;automated;checklist;deploy;deployments
-46,91,##Quick Reference for Agents,~deployment;deploy;commit;staging;verification>One-command deployment verification
-137,97,##Pre-Deployment Checks,~deploy;ssh;bash;database;deployment>Deployment tooling regression tests;Deployment Configuration;Environment Preparation;Database backup readiness;Local Build Verification
-234,23,##Deployment Execution,~deploy;deployment;slot;bash;errors
-257,94,##Post-Deployment Health Checks,~server;health;slot;bash;deploy>Container Health;Database Health;Application Health;Caddy Proxy Health
-351,69,##Functional Testing,~api;curl;bash;domain;https>Places and Organizations APIs;Events API;Admin UI;API Endpoints
-420,46,##Resource Verification,~domain;server;slot;bash;togather
-466,34,##Security Checks,~https;bash;curl;domain;certificate
-500,35,##Rollback Verification,~deploy;rollback;bash;server;slot
-535,26,##Data Integrity,~server;togather;deploy;bash;count
-561,20,##Networking,~network;containers;port;active;bash
-581,32,##Documentation and State,~deployment;version;lock;state;deploy
-613,74,##Common Issues and Solutions,~caddy;container;server;deploy;static>Issue: Caddy not routing to new slot;Issue: Health check returns "degraded";Issue: Container unhealthy or not starting;Issue: Static files (JS/CSS) not updating after deployment
-687,29,##Agent Instructions,~deploy;test;bash;environment;remote
-716,87,##Automated Testing Scripts,~test;deploy;staging;tests;production>Usage Recommendations;Configuration;Primary Test Script: `test-remote.sh`
-803,10,##Related Documentation,~deployment;architecture;caddy;remote;rollback
-813,13,##Summary,~checklist;capable;catch;correct;deployment
-826,215,##Project Structure Reference,~togather;deploy;docker;server;blue
-830,12,###Docker Compose Files,~docker;blue;green;compose;deploy
-842,17,###Container Naming Conventions,~togather;names;blue;green;server
-859,23,###Port Mapping Conventions,~container;localhost;port;8080;active
-882,22,###Image Build and Tagging Strategy,~togather;compose;docker;build;commit
-904,32,###Deployment State File,~deployment;current;deploy;version;active
-936,29,###Directory Structure on Server,~env;blue;green;slot;data
-965,17,###Configuration File Locations,~deploy;env;opt;staging;togather
-982,28,###Common Misunderstandings to Avoid,~correct;docker;wrong;compose;togather
-1010,31,###Quick Reference Commands,~deploy;server;check;ssh;docker
+46,92,##Quick Reference for Agents,~deployment;deploy;commit;staging;verification>One-command deployment verification;Browser Process Reaping
+138,97,##Pre-Deployment Checks,~deploy;ssh;bash;database;deployment>Deployment tooling regression tests;Deployment Configuration;Environment Preparation;Database backup readiness;Local Build Verification
+235,23,##Deployment Execution,~deploy;deployment;slot;bash;errors
+258,94,##Post-Deployment Health Checks,~server;health;slot;bash;deploy>Container Health;Database Health;Application Health;Caddy Proxy Health
+352,69,##Functional Testing,~api;curl;bash;domain;https>Events API;Places and Organizations APIs;Admin UI;API Endpoints
+421,64,##Resource Verification,~server;slot;browser;chromium;zombie;init>Browser Process Reaping;Static Files;Configuration
+485,34,##Security Checks,~https;bash;curl;domain;certificate
+519,35,##Rollback Verification,~deploy;rollback;bash;server;slot
+554,26,##Data Integrity,~server;togather;deploy;bash;count
+580,20,##Networking,~network;containers;port;active;bash
+600,32,##Documentation and State,~deployment;version;lock;state;deploy
+632,74,##Common Issues and Solutions,~caddy;container;server;deploy;static>Issue: Container unhealthy or not starting;Issue: Caddy not routing to new slot;Issue: Health check returns "degraded";Issue: Static files (JS/CSS) not updating after deployment
+706,29,##Agent Instructions,~deploy;test;bash;environment;remote
+735,87,##Automated Testing Scripts,~test;deploy;staging;tests;production>Usage Recommendations;Configuration;Primary Test Script: `test-remote.sh`
+822,10,##Related Documentation,~deployment;architecture;caddy;remote;rollback
+832,13,##Summary,~checklist;capable;catch;correct;deployment
+845,215,##Project Structure Reference,~togather;deploy;docker;server;blue
+849,12,###Docker Compose Files,~docker;blue;green;compose;deploy
+861,17,###Container Naming Conventions,~togather;names;blue;green;server
+878,23,###Port Mapping Conventions,~container;localhost;port;8080;active
+901,22,###Image Build and Tagging Strategy,~togather;compose;docker;build;commit
+923,32,###Deployment State File,~deployment;current;deploy;version;active
+955,29,###Directory Structure on Server,~env;blue;green;slot;data
+984,17,###Configuration File Locations,~deploy;env;opt;staging;togather
+1001,28,###Common Misunderstandings to Avoid,~correct;docker;wrong;compose;togather
+1029,31,###Quick Reference Commands,~deploy;server;check;ssh;docker
 -->
 
 # Deployment Testing Checklist
@@ -70,7 +70,8 @@ See [Scraper-only verification](../contributors/agent-guides/verification.md#scr
 
 Run the full CI and race gates sequentially. The integration suites currently
 reuse database containers, so simultaneous gate processes can reset each other's
-fixtures (`t_7af2cb9b`).
+fixtures (`t_7af2cb9b`). Run the separate [browser process reaping check](#browser-process-reaping)
+after scheduled headless scrape passes have settled.
 
 ### One-command deployment verification
 
@@ -418,6 +419,24 @@ fixtures or mutate the target database.
 ---
 
 ## Resource Verification
+
+### Browser Process Reaping
+
+After the scheduled headless scrape pass has settled, run this read-only
+check against the active application container from your checkout. Replace
+`<server>` and `<SLOT>` with the verified host and active slot.
+
+```bash
+ssh deploy@<server> 'bash -s -- togather-server-<SLOT>' \
+  < deploy/testing/check-app-processes.sh
+```
+
+Run it after successive scrape passes to detect orphaned Chromium and crashpad
+processes accumulating over time. The script checks that Docker init is enabled
+and fails if zombies remain after a short grace period. Record the result in the
+verification handoff. The base Compose app enables init for both blue/green slots;
+existing containers receive this setting when recreated. HTTP health checks alone
+cannot detect unreaped child processes.
 
 ### Static Files
 

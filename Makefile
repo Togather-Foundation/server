@@ -532,10 +532,12 @@ docker-compose-lint:
 		echo "✗ docker not found. Install Docker to validate compose files"; \
 		exit 1; \
 	fi
-	@cd $(DOCKER_COMPOSE_DIR) && docker compose -f docker-compose.yml config --quiet
-	@echo "✓ docker-compose.yml is valid"
-	@cd $(DOCKER_COMPOSE_DIR) && docker compose -f docker-compose.blue-green.yml config --quiet
-	@echo "✓ docker-compose.blue-green.yml is valid"
+	@cd $(DOCKER_COMPOSE_DIR) && config=$$(docker compose -f docker-compose.yml config --format json) && \
+		printf '%s' "$$config" | python3 -c 'import json, sys; sys.exit(0 if json.load(sys.stdin)["services"]["app"].get("init") is True else "app must enable init")'
+	@echo "✓ docker-compose.yml is valid and app enables init"
+	@cd $(DOCKER_COMPOSE_DIR) && config=$$(docker compose -f docker-compose.blue-green.yml config --format json) && \
+		printf '%s' "$$config" | python3 -c 'import json, sys; services = json.load(sys.stdin)["services"]; sys.exit(0 if all(services[name].get("init") is True for name in ("togather-blue", "togather-green")) else "both deployment slots must enable init")'
+	@echo "✓ docker-compose.blue-green.yml is valid and both slots enable init"
 
 # Run full CI pipeline locally
 ci: sqlc-generate vulncheck

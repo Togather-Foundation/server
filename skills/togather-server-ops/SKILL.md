@@ -210,6 +210,11 @@ Run cleanup retains source rows and refuses shared or modified events. See the
 
 Operational rules that prevent silent data loss and provenance mistakes:
 
+- **Browser process reaping.** Run the [read-only browser process check](../../docs/deploy/deployment-testing.md#browser-process-reaping)
+  against the active app container after scheduled headless scrape passes have
+  settled. Docker init must be enabled and the container must have no persistent
+  zombie processes. HTTP health alone does not detect orphaned Chromium children.
+
 - **Per-run caps are global settings, not per-feed.** `scraper_config.max_batch_size`
   (default 100, one `scraper_config` row) is the per-run event cap the scheduled job
   passes as `ScrapeOptions.Limit` — it is **not** the ingest POST size, which is a

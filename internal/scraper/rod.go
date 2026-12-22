@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,8 @@ const (
 	rodDefaultTimeout     = 30 * time.Second
 	rodDefaultWaitTimeout = 10 * time.Second
 	rodDefaultRateLimit   = time.Second
+	rodCloseTimeout       = 5 * time.Second  // bound graceful browser shutdown
+	rodExitTimeout        = 5 * time.Second  // bound waiting for launcher exit
 	rodTimeoutOverhead    = 30 * time.Second // overhead for browser launch, navigation, extraction per page
 	rodUserAgent          = ScraperUserAgent // reuse from jsonld.go
 )
@@ -178,7 +181,12 @@ func (e *RodExtractor) ScrapeWithBrowser(ctx context.Context, config SourceConfi
 // use, high-frequency scheduled scrapes), replace with a long-lived browser pool
 // and open a new page per call instead.
 func (e *RodExtractor) launchBrowser(ctx context.Context) (*rod.Browser, func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	l := launcher.New().
+		Context(ctx).
+		RemoteDebuggingPort(0).
 		Headless(true).
 		Set("no-sandbox", "").
 		Set("disable-dev-shm-usage", "")
@@ -187,42 +195,113 @@ func (e *RodExtractor) launchBrowser(ctx context.Context) (*rod.Browser, func(),
 		l = l.Bin(e.chromePath)
 	}
 
-	// Use a temp dir for user data to avoid conflicts between concurrent runs.
+	// Give every scrape its own profile, including when Rod defaults specify
+	// a shared directory. Never launch without an owned profile to clean up.
 	tmpDir, err := os.MkdirTemp("", "rod-userdata-*")
 	if err != nil {
-		// non-fatal: proceed without a dedicated user-data dir
-		e.logger.Debug().Err(err).Msg("rod: failed to create temp user-data dir, proceeding without it")
-	} else {
-		l = l.UserDataDir(tmpDir)
+		return nil, nil, fmt.Errorf("rod: creating user-data dir: %w", err)
 	}
+	l = l.UserDataDir(tmpDir)
 
 	u, launchErr := l.Launch()
+	// Capture the process handle as soon as Rod reports a launched PID. On
+	// Linux os.Process uses pidfds where supported, so shutdown can target
+	// this process even if its numeric PID is later recycled.
+	var process *os.Process
+	if l.PID() != 0 {
+		process, err = os.FindProcess(l.PID())
+		if err != nil {
+			e.logger.Debug().Err(err).Msg("rod: could not open browser process handle")
+		} else if (launchErr != nil || runtime.GOOS == "linux") && !ownsBrowserProfile(l.PID(), tmpDir) {
+			// A browser may exit immediately after launch; Rod may also
+			// have killed and reaped it before reporting a launch error.
+			// On Linux confirm the process still owns this unique profile.
+			// Without procfs, do not signal a PID from a failed launch.
+			_ = process.Release()
+			process = nil
+		}
+	}
 	if launchErr != nil {
-		if tmpDir != "" {
+		if l.PID() == 0 {
+			// No browser was started. Launcher.Cleanup would wait on an
+			// exit channel that may never close in this case.
 			_ = os.RemoveAll(tmpDir)
+		} else {
+			e.closeBrowser(l, nil, process)
 		}
 		return nil, nil, fmt.Errorf("rod: failed to launch browser: %w", launchErr)
 	}
 
-	browser := rod.New().ControlURL(u)
+	browser := rod.New().ControlURL(u).Context(ctx)
 	if connectErr := browser.Connect(); connectErr != nil {
-		if tmpDir != "" {
-			_ = os.RemoveAll(tmpDir)
-		}
+		e.closeBrowser(l, nil, process)
 		return nil, nil, fmt.Errorf("rod: failed to connect to browser: %w", connectErr)
 	}
 
-	// Bind the caller's context so cancellations and timeouts are respected.
-	browser = browser.Context(ctx)
+	return browser, func() { e.closeBrowser(l, browser, process) }, nil
+}
 
-	cleanup := func() {
-		_ = browser.Close()
-		if tmpDir != "" {
-			_ = os.RemoveAll(tmpDir)
+// ownsBrowserProfile verifies a Linux process belongs to this launch. On
+// platforms without procfs a failed launch is left to Rod's existing waiter
+// rather than risk signalling a recycled PID.
+func ownsBrowserProfile(pid int, profile string) bool {
+	args, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil {
+		return false
+	}
+	return slices.Contains(strings.Split(string(args), "\x00"), "--user-data-dir="+profile)
+}
+
+// closeBrowser waits for Rod's own process waiter before removing the profile.
+// The launcher's Cleanup waits for the launched command (the leakless guard
+// on supported platforms) and removes the owned user-data directory.
+func (e *RodExtractor) closeBrowser(l *launcher.Launcher, browser *rod.Browser, process *os.Process) {
+	if process != nil {
+		defer func() { _ = process.Release() }()
+	}
+
+	done := make(chan struct{})
+	go func() {
+		l.Cleanup()
+		close(done)
+	}()
+
+	if browser != nil {
+		// A scrape may have exhausted its own deadline. Browser.Close still
+		// needs a live context to send the browser-level CDP shutdown command.
+		ctx, cancel := context.WithTimeout(context.Background(), rodCloseTimeout)
+		if closeErr := browser.Context(ctx).Close(); closeErr != nil {
+			e.logger.Debug().Err(closeErr).Msg("rod: browser close error")
+		}
+		cancel()
+		select {
+		case <-done:
+			return
+		case <-time.After(rodExitTimeout):
 		}
 	}
 
-	return browser, cleanup, nil
+	// A failed connection or stalled shutdown has no usable CDP connection.
+	// Terminate the known browser process and allow Rod to wait for it. The
+	// Docker init process reaps any exited orphaned Chromium descendants.
+	// Do not signal a numeric process group after the owned browser exits;
+	// that group ID may have been recycled. Descendants that survive root
+	// termination will require container shutdown to clear them.
+	select {
+	case <-done:
+		return
+	default:
+	}
+	if process != nil {
+		if killErr := process.Kill(); killErr != nil {
+			e.logger.Debug().Err(killErr).Msg("rod: browser termination error")
+		}
+	}
+	select {
+	case <-done:
+	case <-time.After(rodExitTimeout):
+		e.logger.Warn().Int("pid", l.PID()).Msg("rod: timed out waiting for browser exit")
+	}
 }
 
 // scrapePages performs the actual browser-based scraping across potentially

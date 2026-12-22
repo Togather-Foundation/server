@@ -19,7 +19,7 @@ docker build \
 Run the server:
 
 ```bash
-docker run -p 8080:8080 togather-server:latest serve
+docker run --init -p 8080:8080 togather-server:latest serve
 ```
 
 Check version:
@@ -124,6 +124,9 @@ For local development and single-node deployments with PostgreSQL, use the inclu
 - Environment: Configured via `.env` file
 - Health check: `/app/server healthcheck` every 30s
 - Build context: Repository root (multi-stage Dockerfile)
+- Init process: Both the standalone app and blue/green slots use Docker init
+  to reap orphaned Chromium processes and forward shutdown signals. Use
+  `--init` for long-running direct `docker run` deployments as shown above.
 
 ### Persistent Data
 
