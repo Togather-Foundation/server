@@ -303,7 +303,7 @@ coverage:
 coverage-check:
 	@echo ""
 	@echo "Checking coverage threshold (35% minimum)..."
-	@COVERAGE=$$(go tool cover -func=coverage.out | grep total | awk '{print $$3}' | sed 's/%//'); \
+	@COVERAGE=$$(go tool cover -func=coverage.out | awk '$$1 == "total:" {gsub(/%/, "", $$3); print $$3}'); \
 	THRESHOLD=35; \
 	if [ -z "$$COVERAGE" ]; then \
 		echo "ERROR: Could not parse coverage percentage"; \
