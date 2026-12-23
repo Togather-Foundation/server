@@ -511,8 +511,6 @@ jobs:
 
       - name: Generate full coverage report
         run: make coverage
-        env:
-          SHACL_VALIDATION_ENABLED: "true"
 
       - name: Check coverage threshold
         run: |
