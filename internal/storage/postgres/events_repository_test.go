@@ -334,6 +334,7 @@ func TestFindNearDuplicatesLocalDate(t *testing.T) {
 	loc, err := time.LoadLocation("America/Toronto")
 	require.NoError(t, err)
 
+	// fixed-date: The query compares supplied local dates, never the current date.
 	start := time.Date(2026, time.January, 9, 23, 30, 0, 0, loc)
 	ulid := insertEvent(t, ctx, pool, "Jazz Night", "Live jazz", org, place, "music", "published", nil, start)
 	nextDate := start.Add(19 * time.Hour)
@@ -438,6 +439,7 @@ func TestFindSeriesCompanionLocalDate(t *testing.T) {
 	require.NoError(t, err)
 
 	// Saturday evening shifts across UTC midnight when DST starts the next day.
+	// fixed-date: The fixture exercises the 2026 DST transition without comparing to now.
 	start := time.Date(2026, time.March, 7, 19, 30, 0, 0, loc)
 	nextWeek := start.AddDate(0, 0, 7)
 	require.NotEqual(t, start.UTC().Weekday(), nextWeek.UTC().Weekday())
@@ -452,8 +454,10 @@ func TestFindSeriesCompanionLocalDate(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, companion)
 	require.Equal(t, ulid, companion.ULID)
+	// fixed-date: Expected value for the fixed DST transition fixture above.
 	require.Equal(t, "2026-03-07", companion.StartDate)
 	require.Equal(t, "19:30:00", companion.StartTime)
+	// fixed-date: Expected value for the fixed DST transition fixture above.
 	require.Equal(t, "2026-03-14", companion.QueryStartDate)
 	require.Equal(t, "19:30:00", companion.QueryStartTime)
 
@@ -464,6 +468,7 @@ func TestFindSeriesCompanionLocalDate(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, companion)
 	require.Equal(t, ulid, companion.ULID)
+	// fixed-date: Expected value for the fixed DST transition fixture above.
 	require.Equal(t, "2026-03-14", companion.QueryStartDate)
 	require.Equal(t, "19:30:00", companion.QueryStartTime)
 

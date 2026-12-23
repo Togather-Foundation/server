@@ -506,15 +506,17 @@ jobs:
       - name: Install bc for coverage threshold check
         run: sudo apt-get update && sudo apt-get install -y bc
 
+      - name: Bootstrap embedded web files
+        run: make webfiles-bootstrap
+
       - name: Generate full coverage report
         run: make coverage
-        continue-on-error: true
         env:
           SHACL_VALIDATION_ENABLED: "true"
 
       - name: Check coverage threshold
         run: |
-          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          COVERAGE=$(go tool cover -func=coverage.out | awk '$1 == "total:" {gsub(/%/, "", $3); print $3}')
           echo "Current coverage: ${COVERAGE}%"
           echo "Threshold: ${COVERAGE_THRESHOLD}%"
           if (( $(echo "$COVERAGE >= $COVERAGE_THRESHOLD" | bc -l) )); then

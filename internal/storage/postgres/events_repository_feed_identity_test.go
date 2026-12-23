@@ -33,7 +33,8 @@ func TestFindByFeedEventID(t *testing.T) {
 	start := clock.FutureTime(3)
 
 	const (
-		feedURL       = "https://calendar.example.org/calendar/ical/cita/public/basic.ics"
+		feedURL = "https://calendar.example.org/calendar/ical/cita/public/basic.ics"
+		// fixed-date: This is an opaque source identifier, never compared with the clock.
 		sourceEventID = "evt_R20250311T190000@example.org:2026-11-10T15:00:00-05:00"
 	)
 
