@@ -19,7 +19,7 @@ type Repository interface {
 	ListDevelopers(ctx context.Context, limit, offset int) ([]*Developer, error)
 	UpdateDeveloper(ctx context.Context, id uuid.UUID, params UpdateDeveloperParams) (*Developer, error)
 	UpdateDeveloperLastLogin(ctx context.Context, id uuid.UUID) error
-	DeactivateDeveloper(ctx context.Context, id uuid.UUID) error
+	DeactivateDeveloper(ctx context.Context, id uuid.UUID) (int64, error)
 	CountDevelopers(ctx context.Context) (int64, error)
 	ValidateDeveloperPassword(ctx context.Context, id uuid.UUID, password string) (bool, error)
 
@@ -35,7 +35,6 @@ type Repository interface {
 	CreateAPIKey(ctx context.Context, params CreateAPIKeyDBParams) (*CreateAPIKeyResult, error)
 	DeactivateAPIKey(ctx context.Context, id uuid.UUID) error
 	GetAPIKeyByID(ctx context.Context, id uuid.UUID) (*APIKey, error)
-	RevokeAllDeveloperAPIKeys(ctx context.Context, developerID uuid.UUID) (int64, error)
 	CheckAPIKeyOwnership(ctx context.Context, keyID uuid.UUID, developerID uuid.UUID) (bool, error)
 
 	// Usage operations
@@ -84,13 +83,14 @@ type CreateInvitationDBParams struct {
 
 // CreateAPIKeyDBParams contains database-level parameters for creating an API key.
 type CreateAPIKeyDBParams struct {
-	Prefix        string
-	KeyHash       string
-	HashVersion   int
-	Name          string
-	DeveloperID   uuid.UUID
-	Role          string
-	RateLimitTier string
-	IsActive      bool
-	ExpiresAt     *time.Time
+	Prefix         string
+	KeyHash        string
+	HashVersion    int
+	SessionVersion int64
+	Name           string
+	DeveloperID    uuid.UUID
+	Role           string
+	RateLimitTier  string
+	IsActive       bool
+	ExpiresAt      *time.Time
 }

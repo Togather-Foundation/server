@@ -407,16 +407,9 @@ func (h *AdminDevelopersHandler) DeactivateDeveloper(w http.ResponseWriter, r *h
 		return
 	}
 
-	// Deactivate developer
-	if err := h.repo.DeactivateDeveloper(r.Context(), developerID); err != nil {
-		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Failed to deactivate developer", err, h.env)
-		return
-	}
-
-	// Revoke all API keys atomically
-	revokedCount, err := h.repo.RevokeAllDeveloperAPIKeys(r.Context(), developerID)
+	revokedCount, err := h.repo.DeactivateDeveloper(r.Context(), developerID)
 	if err != nil {
-		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Failed to revoke developer API keys", err, h.env)
+		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Failed to deactivate developer", err, h.env)
 		return
 	}
 

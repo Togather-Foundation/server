@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
 
@@ -15,7 +16,7 @@ func TestGenerateDeveloperToken(t *testing.T) {
 	expiryHours := 24
 	issuer := "https://test.togather.foundation"
 
-	token, expiresAt, err := GenerateDeveloperToken(devID, email, name, secret, expiryHours, issuer)
+	token, expiresAt, err := GenerateDeveloperToken(devID, email, name, secret, expiryHours, issuer, 1)
 	if err != nil {
 		t.Fatalf("GenerateDeveloperToken failed: %v", err)
 	}
@@ -45,7 +46,7 @@ func TestGenerateDeveloperToken_ValidationErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, err := GenerateDeveloperToken(tt.devID, tt.email, "Test Dev", tt.secret, 24, "https://test.togather.foundation")
+			_, _, err := GenerateDeveloperToken(tt.devID, tt.email, "Test Dev", tt.secret, 24, "https://test.togather.foundation", 1)
 			if tt.expectError && err == nil {
 				t.Error("Expected error but got none")
 			}
@@ -63,7 +64,7 @@ func TestValidateDeveloperToken(t *testing.T) {
 	secret := []byte("test-secret-key")
 	issuer := "https://test.togather.foundation"
 
-	token, _, err := GenerateDeveloperToken(devID, email, name, secret, 24, issuer)
+	token, _, err := GenerateDeveloperToken(devID, email, name, secret, 24, issuer, 1)
 	if err != nil {
 		t.Fatalf("GenerateDeveloperToken failed: %v", err)
 	}
@@ -124,7 +125,7 @@ func TestValidateDeveloperToken_WrongSecret(t *testing.T) {
 	secret := []byte("correct-secret")
 	issuer := "https://test.togather.foundation"
 
-	token, _, err := GenerateDeveloperToken(devID, email, name, secret, 24, issuer)
+	token, _, err := GenerateDeveloperToken(devID, email, name, secret, 24, issuer, 1)
 	if err != nil {
 		t.Fatalf("GenerateDeveloperToken failed: %v", err)
 	}
@@ -143,7 +144,7 @@ func TestValidateDeveloperToken_ExpiredToken(t *testing.T) {
 	issuer := "https://test.togather.foundation"
 
 	// Generate token with negative expiry (already expired)
-	token, _, err := GenerateDeveloperToken(devID, email, name, secret, -1, issuer)
+	token, _, err := GenerateDeveloperToken(devID, email, name, secret, -1, issuer, 1)
 	if err != nil {
 		t.Fatalf("GenerateDeveloperToken failed: %v", err)
 	}
@@ -167,5 +168,22 @@ func TestValidateDeveloperToken_RejectsAdminToken(t *testing.T) {
 	_, err = ValidateDeveloperToken(adminToken, []byte("test-secret"))
 	if err == nil {
 		t.Error("Expected error when validating admin token as developer token")
+	}
+}
+
+func TestValidateDeveloperToken_RejectsLegacyTokenWithoutSessionVersion(t *testing.T) {
+	secret := []byte("test-secret-key")
+	claims := jwt.MapClaims{
+		"developer_id": uuid.New().String(),
+		"sub":          "developer",
+		"type":         "developer",
+		"exp":          time.Now().Add(time.Hour).Unix(),
+	}
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidateDeveloperToken(token, secret); err != ErrInvalidToken {
+		t.Fatalf("expected invalid token error, got %v", err)
 	}
 }

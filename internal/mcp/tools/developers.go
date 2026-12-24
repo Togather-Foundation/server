@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -353,7 +354,7 @@ func (t *DeveloperTools) ManageAPIKeyHandler(ctx context.Context, request mcp.Ca
 	// Route to appropriate handler
 	switch args.Action {
 	case "create":
-		return t.handleCreateKey(ctx, developerID, args.Name, args.ExpiresInDays)
+		return t.handleCreateKey(ctx, developerID, auth.AgentKeyFromContext(ctx).DeveloperSessionVersion, args.Name, args.ExpiresInDays)
 	case "revoke":
 		return t.handleRevokeKey(ctx, developerID, args.KeyID)
 	default:
@@ -362,7 +363,7 @@ func (t *DeveloperTools) ManageAPIKeyHandler(ctx context.Context, request mcp.Ca
 }
 
 // handleCreateKey creates a new API key.
-func (t *DeveloperTools) handleCreateKey(ctx context.Context, developerID uuid.UUID, name string, expiresInDays *int) (*mcp.CallToolResult, error) {
+func (t *DeveloperTools) handleCreateKey(ctx context.Context, developerID uuid.UUID, sessionVersion int64, name string, expiresInDays *int) (*mcp.CallToolResult, error) {
 	// Validate name
 	if name == "" {
 		return mcp.NewToolResultError("name is required for action='create'"), nil
@@ -370,18 +371,21 @@ func (t *DeveloperTools) handleCreateKey(ctx context.Context, developerID uuid.U
 
 	// Create API key
 	params := developers.CreateAPIKeyParams{
-		DeveloperID:   developerID,
-		Name:          name,
-		ExpiresInDays: expiresInDays,
+		DeveloperID:    developerID,
+		Name:           name,
+		ExpiresInDays:  expiresInDays,
+		SessionVersion: &sessionVersion,
 	}
 
 	plainKey, keyInfo, err := t.service.CreateAPIKey(ctx, params)
 	if err != nil {
 		// Map domain errors to user-friendly messages
-		switch err {
-		case developers.ErrMaxKeysReached:
+		switch {
+		case errors.Is(err, developers.ErrDeveloperInactive):
+			return mcp.NewToolResultError("developer account is inactive or the API key has been revoked"), nil
+		case errors.Is(err, developers.ErrMaxKeysReached):
 			return mcp.NewToolResultError("maximum number of API keys reached - please revoke an existing key before creating a new one"), nil
-		case developers.ErrDeveloperNotFound:
+		case errors.Is(err, developers.ErrDeveloperNotFound):
 			return mcp.NewToolResultError("developer not found"), nil
 		default:
 			return mcp.NewToolResultError("failed to create API key: " + err.Error()), nil

@@ -72,7 +72,7 @@ func TestGitHubCallbackAllowedOrganizationCreatesDeveloper(t *testing.T) {
 	id := uuid.New()
 	githubID := int64(42)
 	username := "user"
-	dev := &developers.Developer{ID: id, Email: "user@example.com", Name: username, GitHubID: &githubID, GitHubUsername: &username, IsActive: true}
+	dev := &developers.Developer{ID: id, Email: "user@example.com", Name: username, GitHubID: &githubID, GitHubUsername: &username, IsActive: true, SessionVersion: 1}
 	repo.On("GetDeveloperByGitHubID", mock.Anything, githubID).Return(nil, developers.ErrDeveloperNotFound).Once()
 	// The callback checks for an existing email, then the service checks it again before creating.
 	repo.On("GetDeveloperByEmail", mock.Anything, dev.Email).Return(nil, developers.ErrDeveloperNotFound).Twice()

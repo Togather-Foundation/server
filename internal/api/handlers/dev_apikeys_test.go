@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/api/middleware"
 	"github.com/Togather-Foundation/server/internal/audit"
 	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/developers"
@@ -36,12 +37,14 @@ func TestDevKeyCreate(t *testing.T) {
 			},
 			mockSetup: func(m *MockDeveloperRepository) {
 				m.On("GetDeveloperByID", mock.Anything, developerID).Return(&developers.Developer{
-					ID:      developerID,
-					MaxKeys: 5,
+					ID:             developerID,
+					MaxKeys:        5,
+					IsActive:       true,
+					SessionVersion: 1,
 				}, nil)
 				m.On("CountDeveloperAPIKeys", mock.Anything, developerID).Return(int64(2), nil)
 				m.On("CreateAPIKey", mock.Anything, mock.MatchedBy(func(params developers.CreateAPIKeyDBParams) bool {
-					return params.Name == "Test API Key" && params.DeveloperID == developerID && params.Role == "agent"
+					return params.Name == "Test API Key" && params.DeveloperID == developerID && params.Role == "agent" && params.SessionVersion == 1
 				})).Return(&developers.CreateAPIKeyResult{
 					ID:            keyID,
 					Key:           "sel_test_abcdefghijklmnopqrstuvwxyz123456",
@@ -66,14 +69,33 @@ func TestDevKeyCreate(t *testing.T) {
 			},
 		},
 		{
+			name: "inactive developer cannot mint a key",
+			requestBody: createDevAPIKeyRequest{
+				Name: "Blocked Key",
+			},
+			mockSetup: func(m *MockDeveloperRepository) {
+				m.On("GetDeveloperByID", mock.Anything, developerID).Return(&developers.Developer{
+					ID:             developerID,
+					SessionVersion: 2,
+				}, nil).Once()
+			},
+			expectedStatus: http.StatusForbidden,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
+				assert.Contains(t, rec.Body.String(), "Developer account is inactive")
+			},
+		},
+		{
 			name: "max keys limit reached",
 			requestBody: createDevAPIKeyRequest{
 				Name: "Another Key",
 			},
 			mockSetup: func(m *MockDeveloperRepository) {
 				m.On("GetDeveloperByID", mock.Anything, developerID).Return(&developers.Developer{
-					ID:      developerID,
-					MaxKeys: 5,
+					ID:             developerID,
+					MaxKeys:        5,
+					IsActive:       true,
+					SessionVersion: 1,
 				}, nil)
 				m.On("CountDeveloperAPIKeys", mock.Anything, developerID).Return(int64(5), nil)
 			},
@@ -89,8 +111,10 @@ func TestDevKeyCreate(t *testing.T) {
 			},
 			mockSetup: func(m *MockDeveloperRepository) {
 				m.On("GetDeveloperByID", mock.Anything, developerID).Return(&developers.Developer{
-					ID:      developerID,
-					MaxKeys: 5,
+					ID:             developerID,
+					MaxKeys:        5,
+					IsActive:       true,
+					SessionVersion: 1,
 				}, nil)
 				m.On("CountDeveloperAPIKeys", mock.Anything, developerID).Return(int64(0), nil)
 				m.On("CreateAPIKey", mock.Anything, mock.Anything).Return(&developers.CreateAPIKeyResult{
@@ -121,8 +145,10 @@ func TestDevKeyCreate(t *testing.T) {
 			},
 			mockSetup: func(m *MockDeveloperRepository) {
 				m.On("GetDeveloperByID", mock.Anything, developerID).Return(&developers.Developer{
-					ID:      developerID,
-					MaxKeys: 5,
+					ID:             developerID,
+					MaxKeys:        5,
+					IsActive:       true,
+					SessionVersion: 1,
 				}, nil)
 				m.On("CountDeveloperAPIKeys", mock.Anything, developerID).Return(int64(0), nil)
 				m.On("CreateAPIKey", mock.Anything, mock.Anything).Return(&developers.CreateAPIKeyResult{
@@ -175,6 +201,7 @@ func TestDevKeyCreate(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/dev/api-keys", bytes.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
 			req = withDeveloperClaims(req, developerID, "dev@example.com", "Test Developer")
+			middleware.DeveloperClaims(req).SessionVersion = 1
 			rec := httptest.NewRecorder()
 
 			handler.CreateAPIKey(rec, req)

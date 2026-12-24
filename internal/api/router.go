@@ -902,7 +902,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	}
 
 	// Developer API key management endpoints with DevCookieAuth middleware
-	devCookieAuth := middleware.DevCookieAuth(developerJWTKey) // Use derived developer JWT key (srv-yuyg9)
+	devCookieAuth := middleware.DevCookieAuth(developerJWTKey, developerRepo.GetDeveloperByID) // Use derived developer JWT key (srv-yuyg9)
 	devLogout := devCookieAuth(http.HandlerFunc(devAuthHandler.Logout))
 	devListKeys := devCookieAuth(http.HandlerFunc(devAPIKeyHandler.ListAPIKeys))
 	devCreateKey := devCookieAuth(http.HandlerFunc(devAPIKeyHandler.CreateAPIKey))

@@ -78,9 +78,9 @@ func (m *MockDeveloperRepository) UpdateDeveloperLastLogin(ctx context.Context, 
 	return args.Error(0)
 }
 
-func (m *MockDeveloperRepository) DeactivateDeveloper(ctx context.Context, id uuid.UUID) error {
+func (m *MockDeveloperRepository) DeactivateDeveloper(ctx context.Context, id uuid.UUID) (int64, error) {
 	args := m.Called(ctx, id)
-	return args.Error(0)
+	return args.Get(0).(int64), args.Error(1)
 }
 
 func (m *MockDeveloperRepository) CountDevelopers(ctx context.Context) (int64, error) {
@@ -222,10 +222,11 @@ func TestDevLogin(t *testing.T) {
 			},
 			mockSetup: func(m *MockDeveloperRepository) {
 				dev := &developers.Developer{
-					ID:       devID,
-					Email:    "dev@example.com",
-					Name:     "Test Developer",
-					IsActive: true,
+					SessionVersion: 1,
+					ID:             devID,
+					Email:          "dev@example.com",
+					Name:           "Test Developer",
+					IsActive:       true,
 				}
 				m.On("GetDeveloperByEmail", mock.Anything, "dev@example.com").Return(dev, nil)
 				m.On("ValidateDeveloperPassword", mock.Anything, devID, "password123").Return(true, nil)
@@ -264,10 +265,11 @@ func TestDevLogin(t *testing.T) {
 			},
 			mockSetup: func(m *MockDeveloperRepository) {
 				dev := &developers.Developer{
-					ID:       devID,
-					Email:    "dev@example.com",
-					Name:     "Test Developer",
-					IsActive: true,
+					SessionVersion: 1,
+					ID:             devID,
+					Email:          "dev@example.com",
+					Name:           "Test Developer",
+					IsActive:       true,
 				}
 				m.On("GetDeveloperByEmail", mock.Anything, "dev@example.com").Return(dev, nil)
 				m.On("ValidateDeveloperPassword", mock.Anything, devID, "wrongpassword").Return(false, nil)
@@ -300,10 +302,11 @@ func TestDevLogin(t *testing.T) {
 			},
 			mockSetup: func(m *MockDeveloperRepository) {
 				dev := &developers.Developer{
-					ID:       devID,
-					Email:    "inactive@example.com",
-					Name:     "Inactive Developer",
-					IsActive: false,
+					SessionVersion: 1,
+					ID:             devID,
+					Email:          "inactive@example.com",
+					Name:           "Inactive Developer",
+					IsActive:       false,
 				}
 				m.On("GetDeveloperByEmail", mock.Anything, "inactive@example.com").Return(dev, nil)
 				// When developer is inactive, the service checks IsActive before ValidateDeveloperPassword
@@ -409,9 +412,10 @@ func TestDevAcceptInvitation(t *testing.T) {
 				m.On("CreateDeveloper", mock.Anything, mock.MatchedBy(func(params developers.CreateDeveloperDBParams) bool {
 					return params.Email == "newdev@example.com" && params.Name == "New Developer"
 				})).Return(&developers.Developer{
-					ID:    developerID,
-					Email: "newdev@example.com",
-					Name:  "New Developer",
+					SessionVersion: 1,
+					ID:             developerID,
+					Email:          "newdev@example.com",
+					Name:           "New Developer",
 				}, nil)
 				m.On("AcceptInvitation", mock.Anything, invitationID).Return(nil)
 			},

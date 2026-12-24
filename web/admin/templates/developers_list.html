@@ -200,11 +200,12 @@
                             <small class="form-hint">Maximum number of API keys this developer can create</small>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Status</label>
-                            <select class="form-select" id="edit-developer-active">
+                            <label class="form-label" for="edit-developer-active">Status</label>
+                            <select class="form-select" id="edit-developer-active" aria-describedby="edit-developer-active-help">
                                 <option value="true">Active</option>
                                 <option value="false">Deactivated</option>
                             </select>
+                            <div class="form-hint" id="edit-developer-active-help">Deactivation revokes sessions and API keys.</div>
                         </div>
                     </div>
                     <div class="modal-footer">

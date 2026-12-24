@@ -3,11 +3,10 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/Togather-Foundation/server/internal/auth"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -17,87 +16,52 @@ type APIKeyRepository struct {
 }
 
 func (r *APIKeyRepository) LookupByPrefix(ctx context.Context, prefix string) (*auth.APIKey, error) {
-	queryer := r.queryer()
-	row := queryer.QueryRow(ctx, `
-SELECT id, prefix, key_hash, hash_version, name, source_id, role, rate_limit_tier, is_active, expires_at, federation_node_id, developer_id
-  FROM api_keys
- WHERE prefix = $1
- LIMIT 1
-`, prefix)
-
-	var data struct {
-		ID               string
-		Prefix           string
-		Hash             string
-		HashVersion      int
-		Name             string
-		SourceID         *string
-		Role             string
-		RateLimitTier    string
-		IsActive         bool
-		ExpiresAt        *time.Time
-		FederationNodeID *string
-		DeveloperID      *string
+	data, err := New(r.queryer()).GetAPIKeyByPrefix(ctx, prefix)
+	if err == pgx.ErrNoRows {
+		return nil, auth.ErrInvalidAPIKey
 	}
-	if err := row.Scan(
-		&data.ID,
-		&data.Prefix,
-		&data.Hash,
-		&data.HashVersion,
-		&data.Name,
-		&data.SourceID,
-		&data.Role,
-		&data.RateLimitTier,
-		&data.IsActive,
-		&data.ExpiresAt,
-		&data.FederationNodeID,
-		&data.DeveloperID,
-	); err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, auth.ErrInvalidAPIKey
-		}
+	if err != nil {
 		return nil, fmt.Errorf("lookup api key: %w", err)
 	}
 
 	key := &auth.APIKey{
-		ID:               data.ID,
-		Prefix:           data.Prefix,
-		Hash:             data.Hash,
-		HashVersion:      data.HashVersion,
-		Name:             data.Name,
-		Role:             data.Role,
-		RateLimitTier:    data.RateLimitTier,
-		IsActive:         data.IsActive,
-		ExpiresAt:        data.ExpiresAt,
-		FederationNodeID: "",
+		ID:            pgUUIDToUUID(data.ID).String(),
+		Prefix:        data.Prefix,
+		Hash:          data.KeyHash,
+		HashVersion:   int(data.HashVersion),
+		Name:          data.Name,
+		Role:          data.Role,
+		RateLimitTier: data.RateLimitTier,
+		IsActive:      data.IsActive,
 	}
-	if data.SourceID != nil {
-		key.SourceID = *data.SourceID
+	if data.ExpiresAt.Valid {
+		key.ExpiresAt = &data.ExpiresAt.Time
 	}
-	if data.FederationNodeID != nil {
-		key.FederationNodeID = *data.FederationNodeID
+	if data.SourceID.Valid {
+		key.SourceID = pgUUIDToUUID(data.SourceID).String()
 	}
-	if data.DeveloperID != nil {
-		key.DeveloperID = *data.DeveloperID
+	if data.FederationNodeID.Valid {
+		key.FederationNodeID = pgUUIDToUUID(data.FederationNodeID).String()
+	}
+	if data.DeveloperID.Valid {
+		key.DeveloperID = pgUUIDToUUID(data.DeveloperID).String()
+		key.DeveloperSessionVersion = data.DeveloperSessionVersion
 	}
 	return key, nil
 }
 
 func (r *APIKeyRepository) UpdateLastUsed(ctx context.Context, id string) error {
-	queryer := r.queryer()
-	_, err := queryer.Exec(ctx, `UPDATE api_keys SET last_used_at = now() WHERE id = $1`, id)
-	if err != nil {
-		return fmt.Errorf("update api key last used: %w", err)
+	var keyID pgtype.UUID
+	if err := keyID.Scan(id); err != nil {
+		return fmt.Errorf("parse API key ID: %w", err)
+	}
+	if err := New(r.queryer()).UpdateAPIKeyLastUsed(ctx, keyID); err != nil {
+		return fmt.Errorf("update API key last used: %w", err)
 	}
 	return nil
 }
 
-type apiKeyQueryer interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-}
-
-func (r *APIKeyRepository) queryer() apiKeyQueryer {
+func (r *APIKeyRepository) queryer() DBTX {
 	if r.tx != nil {
 		return r.tx
 	}

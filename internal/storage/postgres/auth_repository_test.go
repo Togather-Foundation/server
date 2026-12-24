@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/auth"
+	"github.com/Togather-Foundation/server/internal/domain/developers"
 	"github.com/stretchr/testify/require"
 )
 
@@ -74,4 +75,75 @@ func TestAPIKeyRepositoryLookupMissing(t *testing.T) {
 	key, err := repo.LookupByPrefix(ctx, "missing")
 	require.ErrorIs(t, err, auth.ErrInvalidAPIKey)
 	require.Nil(t, key)
+}
+
+func TestDeveloperKeyLifecycle(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewDeveloperRepositoryAdapter(pool)
+	keys := &APIKeyRepository{pool: pool}
+
+	developer, err := repo.CreateDeveloper(ctx, developers.CreateDeveloperDBParams{
+		Email: "lifecycle@example.com", Name: "Developer Lifecycle", MaxKeys: 5,
+	})
+	require.NoError(t, err)
+	require.Positive(t, developer.SessionVersion)
+	initialVersion := developer.SessionVersion
+
+	mint := func(key string, version int64) error {
+		t.Helper()
+		_, err := repo.CreateAPIKey(ctx, developers.CreateAPIKeyDBParams{
+			Prefix: key[:8], KeyHash: auth.HashAPIKeySHA256(key), HashVersion: auth.HashVersionSHA256,
+			Name: "Developer Key", DeveloperID: developer.ID, Role: "agent", RateLimitTier: "agent",
+			IsActive: true, SessionVersion: version,
+		})
+		return err
+	}
+	validate := func(key string) (*auth.APIKey, error) {
+		t.Helper()
+		return auth.ValidateAPIKey(ctx, keys, "Bearer "+key)
+	}
+
+	const oldKey = "old-key-123"
+	const newKey = "new-key-123"
+	require.NoError(t, mint(oldKey, initialVersion))
+	key, err := validate(oldKey)
+	require.NoError(t, err)
+	require.Equal(t, initialVersion, key.DeveloperSessionVersion)
+
+	// An old inactive developer could have a still-active key from before the
+	// revocation workflow. The auth lookup must independently reject its use.
+	_, err = pool.Exec(ctx, `UPDATE developers SET is_active = false WHERE id = $1`, developer.ID)
+	require.NoError(t, err)
+	_, err = validate(oldKey)
+	require.ErrorIs(t, err, auth.ErrInvalidAPIKey)
+	_, err = pool.Exec(ctx, `UPDATE developers SET is_active = true WHERE id = $1`, developer.ID)
+	require.NoError(t, err)
+
+	inactive := false
+	developer, err = repo.UpdateDeveloper(ctx, developer.ID, developers.UpdateDeveloperParams{IsActive: &inactive})
+	require.NoError(t, err)
+	require.False(t, developer.IsActive)
+	require.Equal(t, initialVersion+1, developer.SessionVersion)
+	_, err = validate(oldKey)
+	require.ErrorIs(t, err, auth.ErrInvalidAPIKey)
+	require.ErrorIs(t, mint(newKey, developer.SessionVersion), developers.ErrDeveloperInactive)
+
+	active := true
+	developer, err = repo.UpdateDeveloper(ctx, developer.ID, developers.UpdateDeveloperParams{IsActive: &active})
+	require.NoError(t, err)
+	require.True(t, developer.IsActive)
+	require.Equal(t, initialVersion+1, developer.SessionVersion)
+	_, err = validate(oldKey)
+	require.ErrorIs(t, err, auth.ErrInvalidAPIKey)
+	require.ErrorIs(t, mint(newKey, initialVersion), developers.ErrDeveloperInactive)
+	require.NoError(t, mint(newKey, developer.SessionVersion))
+	_, err = validate(newKey)
+	require.NoError(t, err)
+
+	count, err := repo.DeactivateDeveloper(ctx, developer.ID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, count)
+	_, err = validate(newKey)
+	require.ErrorIs(t, err, auth.ErrInvalidAPIKey)
 }

@@ -390,12 +390,13 @@ The OAuth state parameter is a 32-byte random value stored in a short-lived `oau
 
 - Passwords hashed with bcrypt (cost 12)
 - Developer JWTs distinguished from admin JWTs by `"type": "developer"` claim
-- `DevCookieAuth` middleware rejects `type != "developer"`
+- `DevCookieAuth` requires a developer token, an active account, and a matching session version
 - `AdminCookieAuth` middleware rejects `type == "developer"`
 
 ### API Key Ownership
 
 - Developers can only list/revoke keys where `developer_id` matches their own ID
+- Deactivation revokes existing keys and API-key authentication requires active developer owners
 - Key creation always sets `role = 'agent'` and `developer_id` to the authenticated developer's ID
 
 ### GitHub OAuth

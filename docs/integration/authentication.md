@@ -164,7 +164,7 @@ See [Deployment Docs: GitHub OAuth Setup](../deploy/github-oauth-setup.md) for s
 
 **Request:**
 ```bash
-curl -X POST https://toronto.togather.foundation/api/v1/dev/login \
+curl -c dev-cookies.txt -X POST https://toronto.togather.foundation/api/v1/dev/login \
      -H "Content-Type: application/json" \
      -d '{
        "email": "alice@example.com",
@@ -185,7 +185,7 @@ curl -X POST https://toronto.togather.foundation/api/v1/dev/login \
 }
 ```
 
-Sets `dev_auth_token` HttpOnly cookie for browser sessions.
+Sets the `dev_auth_token` HttpOnly cookie. The curl examples use the cookie jar saved at login.
 
 #### GitHub OAuth Login
 
@@ -248,6 +248,7 @@ Developer JWTs are separate from admin JWTs and include:
   "email": "alice@example.com",
   "name": "Alice",
   "type": "developer",
+  "session_version": 1,
   "iat": 1640000000,
   "exp": 1640086400,
   "iss": "https://toronto.togather.foundation"
@@ -255,6 +256,8 @@ Developer JWTs are separate from admin JWTs and include:
 ```
 
 **Note:** The `"type": "developer"` claim ensures developer JWTs cannot access admin endpoints and vice versa.
+
+The server checks that the developer is active and that the token's `session_version` matches the account. Sessions issued before versioning require a fresh sign-in.
 
 ### Self-Service API Key Management
 
@@ -273,7 +276,7 @@ Developers can manage their API keys without admin intervention:
 
 ```bash
 curl -X POST https://toronto.togather.foundation/api/v1/dev/api-keys \
-     -H "Authorization: Bearer $DEVELOPER_JWT" \
+     -b dev-cookies.txt \
      -H "Content-Type: application/json" \
      -d '{"name": "My Event Scraper"}'
 ```
@@ -296,7 +299,7 @@ curl -X POST https://toronto.togather.foundation/api/v1/dev/api-keys \
 
 ```bash
 curl https://toronto.togather.foundation/api/v1/dev/api-keys \
-     -H "Authorization: Bearer $DEVELOPER_JWT"
+     -b dev-cookies.txt
 ```
 
 **Response:**
@@ -324,7 +327,7 @@ curl https://toronto.togather.foundation/api/v1/dev/api-keys \
 
 ```bash
 curl -X DELETE https://toronto.togather.foundation/api/v1/dev/api-keys/$KEY_ID \
-     -H "Authorization: Bearer $DEVELOPER_JWT"
+     -b dev-cookies.txt
 ```
 
 **Response:** 204 No Content
@@ -350,7 +353,7 @@ Admins can manage developers through the CLI or admin UI:
 # List all developers
 ./server developer list
 
-# Deactivate a developer (revokes all their keys)
+# Deactivate a developer (revokes their sessions and keys)
 ./server developer deactivate <developer-id>
 ```
 
@@ -358,7 +361,12 @@ Admins can manage developers through the CLI or admin UI:
 - View all developers and their API usage
 - Invite new developers
 - Adjust key limits
-- Deactivate/activate accounts
+- Deactivate or reactivate accounts
+
+Deactivation through the admin UI, admin API, or CLI revokes the developer's
+sessions and API keys. The developer cannot create keys while the account is
+inactive. After reactivation the developer must sign in again and create new
+keys. Previously issued sessions and keys remain revoked.
 
 ### Developer Portal Routes
 

@@ -70,14 +70,14 @@ info:
     
     **Via API:**
     ```bash
-    # First, get your JWT token (if using email/password)
-    curl -X POST https://toronto.togather.foundation/api/v1/dev/login \
+    # First, sign in and save your session cookie
+    curl -c dev-cookies.txt -X POST https://toronto.togather.foundation/api/v1/dev/login \
          -H "Content-Type: application/json" \
          -d '{"email": "your-email@example.com", "password": "your-password"}'
     
     # Then create a key
     curl -X POST https://toronto.togather.foundation/api/v1/dev/api-keys \
-         -H "Authorization: Bearer $YOUR_JWT_TOKEN" \
+         -b dev-cookies.txt \
          -H "Content-Type: application/json" \
          -d '{"name": "My Event Scraper"}'
     ```
@@ -2672,7 +2672,10 @@ paths:
     put:
       operationId: updateDeveloper
       summary: Update developer settings
-      description: Update developer's max_keys or is_active status
+      description: |
+        Update the developer's max_keys or is_active status. Deactivation revokes
+        existing developer sessions and API keys. Reactivation allows a fresh
+        sign-in and new API keys.
       tags: [Admin]
       x-internal: true
       security:
@@ -2718,7 +2721,7 @@ paths:
     delete:
       operationId: deleteDeveloper
       summary: Deactivate developer
-      description: Deactivate developer and revoke all their API keys
+      description: Deactivate the developer and revoke all their sessions and API keys.
       tags: [Admin]
       x-internal: true
       security:
@@ -2906,7 +2909,7 @@ paths:
                 properties:
                   token:
                     type: string
-                    description: JWT token for API access
+                    description: Developer session JWT also set in the dev_auth_token cookie
                   expires_at:
                     type: string
                     format: date-time
@@ -2949,7 +2952,6 @@ paths:
       tags: [Developer]
       security:
         - devCookie: []
-        - devJWT: []
       responses:
         '200':
           description: List of API keys
@@ -2974,11 +2976,12 @@ paths:
     post:
       operationId: createDeveloperApiKey
       summary: Create a new API key
-      description: Create a new API key for the authenticated developer. Enforces max_keys limit.
+      description: |
+        Create a new API key for an active developer with a valid session.
+        Enforces the developer's max_keys limit.
       tags: [Developer]
       security:
         - devCookie: []
-        - devJWT: []
       requestBody:
         description: API key details
         required: true
@@ -3004,8 +3007,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '409':
-          description: Max keys exceeded
+        '403':
+          description: Developer is inactive or the maximum number of keys has been reached
           content:
             application/problem+json:
               schema:
@@ -3019,7 +3022,6 @@ paths:
       tags: [Developer]
       security:
         - devCookie: []
-        - devJWT: []
       parameters:
         - name: id
           in: path
@@ -3050,7 +3052,6 @@ paths:
       tags: [Developer]
       security:
         - devCookie: []
-        - devJWT: []
       parameters:
         - name: id
           in: path
@@ -5520,12 +5521,7 @@ components:
       type: apiKey
       in: cookie
       name: dev_auth_token
-      description: Developer JWT token in HttpOnly cookie
-    devJWT:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: Developer JWT token for API access
+      description: Versioned developer JWT in the HttpOnly cookie for an active account
 
   parameters:
     eventId:

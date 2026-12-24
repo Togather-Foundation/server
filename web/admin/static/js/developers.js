@@ -543,7 +543,7 @@
     function deactivateDeveloper(developerId, developerEmail) {
         confirmAction(
             'Deactivate Developer',
-            `Are you sure you want to deactivate "${developerEmail}"? This will revoke all their API keys.`,
+            `Are you sure you want to deactivate "${developerEmail}"? This will revoke their sessions and API keys.`,
             async () => {
                 try {
                     await API.developers.delete(developerId);

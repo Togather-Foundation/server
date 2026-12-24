@@ -79,7 +79,6 @@ type Querier interface {
 	// User Invitation Queries
 	CreateUserInvitation(ctx context.Context, arg CreateUserInvitationParams) (CreateUserInvitationRow, error)
 	DeactivateAPIKey(ctx context.Context, id pgtype.UUID) error
-	DeactivateDeveloper(ctx context.Context, id pgtype.UUID) error
 	// User Management Queries
 	DeactivateUser(ctx context.Context, id pgtype.UUID) error
 	DeleteArchivedSourceRepairAttribution(ctx context.Context, attributionID pgtype.UUID) (int64, error)

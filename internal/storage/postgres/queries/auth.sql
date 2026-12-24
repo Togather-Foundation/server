@@ -52,9 +52,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING id, prefix, name, role, rate_limit_tier, is_active, created_at, expires_at, federation_node_id;
 
 -- name: GetAPIKeyByPrefix :one
-SELECT id, prefix, key_hash, hash_version, name, source_id, role, rate_limit_tier, is_active, last_used_at, expires_at, federation_node_id
-FROM api_keys
-WHERE prefix = $1 AND is_active = true
+SELECT k.id, k.prefix, k.key_hash, k.hash_version, k.name, k.source_id, k.role,
+       k.rate_limit_tier, k.is_active, k.expires_at, k.federation_node_id, k.developer_id,
+       COALESCE(d.session_version, 0)::bigint AS developer_session_version
+FROM api_keys AS k
+LEFT JOIN developers AS d ON k.developer_id = d.id
+WHERE k.prefix = $1 AND (k.developer_id IS NULL OR d.is_active)
 LIMIT 1;
 
 -- name: UpdateAPIKeyLastUsed :exec

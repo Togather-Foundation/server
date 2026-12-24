@@ -263,7 +263,7 @@ func (h *DeveloperOAuthHandler) GitHubCallback(w http.ResponseWriter, r *http.Re
 
 	// Generate JWT token
 	expiryHours := int(h.jwtExpiry.Hours())
-	token, expiresAt, err := auth.GenerateDeveloperToken(developer.ID, developer.Email, developer.Name, h.jwtSecretKey, expiryHours, h.issuer)
+	token, expiresAt, err := auth.GenerateDeveloperToken(developer.ID, developer.Email, developer.Name, h.jwtSecretKey, expiryHours, h.issuer, developer.SessionVersion)
 	if err != nil {
 		h.logger.Error().Err(err).Str("developer_id", developer.ID.String()).Msg("failed to generate JWT")
 		http.Redirect(w, r, "/dev/login?error=oauth_failed", http.StatusFound)

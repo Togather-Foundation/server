@@ -115,7 +115,7 @@ func (h *DeveloperAuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	// Generate JWT
 	expiryHours := int(h.jwtExpiry.Hours())
-	token, expiresAt, err := auth.GenerateDeveloperToken(developer.ID, developer.Email, developer.Name, h.jwtSecretKey, expiryHours, h.issuer)
+	token, expiresAt, err := auth.GenerateDeveloperToken(developer.ID, developer.Email, developer.Name, h.jwtSecretKey, expiryHours, h.issuer, developer.SessionVersion)
 	if err != nil {
 		h.logger.Error().Err(err).Str("developer_id", developer.ID.String()).Msg("failed to generate JWT")
 		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.env)
@@ -263,7 +263,7 @@ func (h *DeveloperAuthHandler) AcceptInvitation(w http.ResponseWriter, r *http.R
 
 	// Generate JWT
 	expiryHours := int(h.jwtExpiry.Hours())
-	token, _, err := auth.GenerateDeveloperToken(developer.ID, developer.Email, developer.Name, h.jwtSecretKey, expiryHours, h.issuer)
+	token, _, err := auth.GenerateDeveloperToken(developer.ID, developer.Email, developer.Name, h.jwtSecretKey, expiryHours, h.issuer, developer.SessionVersion)
 	if err != nil {
 		h.logger.Error().Err(err).Str("developer_id", developer.ID.String()).Msg("failed to generate JWT")
 		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.env)

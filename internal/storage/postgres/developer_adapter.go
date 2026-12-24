@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/domain/developers"
@@ -130,7 +132,7 @@ func (a *DeveloperRepositoryAdapter) UpdateDeveloperLastLogin(ctx context.Contex
 }
 
 // DeactivateDeveloper marks a developer account as inactive
-func (a *DeveloperRepositoryAdapter) DeactivateDeveloper(ctx context.Context, id uuid.UUID) error {
+func (a *DeveloperRepositoryAdapter) DeactivateDeveloper(ctx context.Context, id uuid.UUID) (int64, error) {
 	pgUUID := uuidToPgUUID(id)
 	return a.repo.DeactivateDeveloper(ctx, pgUUID)
 }
@@ -233,12 +235,6 @@ func (a *DeveloperRepositoryAdapter) CountDeveloperAPIKeys(ctx context.Context, 
 	return a.repo.CountDeveloperAPIKeys(ctx, pgUUID)
 }
 
-// RevokeAllDeveloperAPIKeys revokes all active API keys for a developer
-func (a *DeveloperRepositoryAdapter) RevokeAllDeveloperAPIKeys(ctx context.Context, developerID uuid.UUID) (int64, error) {
-	pgUUID := uuidToPgUUID(developerID)
-	return a.repo.RevokeAllDeveloperAPIKeys(ctx, pgUUID)
-}
-
 // CheckAPIKeyOwnership verifies that a specific API key belongs to a developer
 func (a *DeveloperRepositoryAdapter) CheckAPIKeyOwnership(ctx context.Context, keyID uuid.UUID, developerID uuid.UUID) (bool, error) {
 	pgKeyID := uuidToPgUUID(keyID)
@@ -256,20 +252,24 @@ func (a *DeveloperRepositoryAdapter) CreateAPIKey(ctx context.Context, params de
 	}
 
 	pgParams := CreateDeveloperAPIKeyParams{
-		Prefix:        params.Prefix,
-		KeyHash:       params.KeyHash,
-		HashVersion:   int32(params.HashVersion),
-		Name:          params.Name,
-		DeveloperID:   uuidToPgUUID(params.DeveloperID),
-		Role:          params.Role,
-		RateLimitTier: params.RateLimitTier,
-		IsActive:      params.IsActive,
-		ExpiresAt:     pgExpiresAt,
+		Prefix:         params.Prefix,
+		KeyHash:        params.KeyHash,
+		HashVersion:    int32(params.HashVersion),
+		SessionVersion: params.SessionVersion,
+		Name:           params.Name,
+		DeveloperID:    uuidToPgUUID(params.DeveloperID),
+		Role:           params.Role,
+		RateLimitTier:  params.RateLimitTier,
+		IsActive:       params.IsActive,
+		ExpiresAt:      pgExpiresAt,
 	}
 
 	row, err := queries.CreateDeveloperAPIKey(ctx, pgParams)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, developers.ErrDeveloperInactive
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("insert developer API key: %w", err)
 	}
 
 	result := &developers.CreateAPIKeyResult{
@@ -417,12 +417,13 @@ func pgUUIDToUUID(pgUUID pgtype.UUID) uuid.UUID {
 // pgDeveloperToDomain converts postgres Developer to domain Developer
 func pgDeveloperToDomain(pgDev Developer) *developers.Developer {
 	dev := &developers.Developer{
-		ID:        pgUUIDToUUID(pgDev.ID),
-		Email:     pgDev.Email,
-		Name:      pgDev.Name,
-		MaxKeys:   int(pgDev.MaxKeys),
-		IsActive:  pgDev.IsActive,
-		CreatedAt: pgDev.CreatedAt.Time,
+		ID:             pgUUIDToUUID(pgDev.ID),
+		Email:          pgDev.Email,
+		Name:           pgDev.Name,
+		MaxKeys:        int(pgDev.MaxKeys),
+		IsActive:       pgDev.IsActive,
+		SessionVersion: pgDev.SessionVersion,
+		CreatedAt:      pgDev.CreatedAt.Time,
 	}
 
 	if pgDev.GithubID.Valid {

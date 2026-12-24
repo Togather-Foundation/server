@@ -17,7 +17,7 @@ func TestAdminAuthCookie_RejectsDeveloperToken(t *testing.T) {
 	issuer := "https://test.togather.foundation"
 
 	// Generate a developer token
-	devToken, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer)
+	devToken, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer, 1)
 	if err != nil {
 		t.Fatalf("Failed to generate developer token: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestIsDeveloperToken(t *testing.T) {
 
 func mustGenerateDeveloperToken(t *testing.T, devID uuid.UUID, email, name string, secret []byte, issuer string) string {
 	t.Helper()
-	token, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer)
+	token, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer, 1)
 	if err != nil {
 		t.Fatalf("Failed to generate developer token: %v", err)
 	}

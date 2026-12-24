@@ -8,8 +8,13 @@ import (
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/auth"
+	"github.com/Togather-Foundation/server/internal/domain/developers"
 	"github.com/google/uuid"
 )
+
+func activeDeveloperLookup(_ context.Context, id uuid.UUID) (*developers.Developer, error) {
+	return &developers.Developer{ID: id, IsActive: true, SessionVersion: 1}, nil
+}
 
 func TestDevCookieAuth_Success(t *testing.T) {
 	secret := []byte("test-secret-key")
@@ -19,13 +24,13 @@ func TestDevCookieAuth_Success(t *testing.T) {
 	issuer := "https://test.togather.foundation"
 
 	// Generate a valid developer token
-	token, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer)
+	token, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer, 1)
 	if err != nil {
 		t.Fatalf("Failed to generate token: %v", err)
 	}
 
 	// Create middleware
-	middleware := DevCookieAuth(secret)
+	middleware := DevCookieAuth(secret, activeDeveloperLookup)
 
 	// Create test handler
 	called := false
@@ -75,7 +80,7 @@ func TestDevCookieAuth_Success(t *testing.T) {
 
 func TestDevCookieAuth_MissingCookie(t *testing.T) {
 	secret := []byte("test-secret-key")
-	middleware := DevCookieAuth(secret)
+	middleware := DevCookieAuth(secret, activeDeveloperLookup)
 
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("Handler should not be called")
@@ -93,7 +98,7 @@ func TestDevCookieAuth_MissingCookie(t *testing.T) {
 
 func TestDevCookieAuth_InvalidToken(t *testing.T) {
 	secret := []byte("test-secret-key")
-	middleware := DevCookieAuth(secret)
+	middleware := DevCookieAuth(secret, activeDeveloperLookup)
 
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("Handler should not be called")
@@ -120,12 +125,12 @@ func TestDevCookieAuth_RejectsBearerToken(t *testing.T) {
 	name := "Test Developer"
 	issuer := "https://test.togather.foundation"
 
-	token, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer)
+	token, _, err := auth.GenerateDeveloperToken(devID, email, name, secret, 24, issuer, 1)
 	if err != nil {
 		t.Fatalf("Failed to generate token: %v", err)
 	}
 
-	middleware := DevCookieAuth(secret)
+	middleware := DevCookieAuth(secret, activeDeveloperLookup)
 
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("Handler should not be called")
@@ -149,7 +154,7 @@ func TestDevCookieAuth_RejectsBearerToken(t *testing.T) {
 }
 
 func TestDevCookieAuth_EmptySecret(t *testing.T) {
-	middleware := DevCookieAuth([]byte(""))
+	middleware := DevCookieAuth([]byte(""), activeDeveloperLookup)
 
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("Handler should not be called")
@@ -179,7 +184,7 @@ func TestDevCookieAuth_RejectsAdminToken(t *testing.T) {
 		t.Fatalf("Failed to generate admin token: %v", err)
 	}
 
-	middleware := DevCookieAuth(secret)
+	middleware := DevCookieAuth(secret, activeDeveloperLookup)
 
 	handler := middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("Handler should not be called for admin token")
@@ -213,4 +218,52 @@ func TestDeveloperClaims_NilRequest(t *testing.T) {
 	if claims != nil {
 		t.Error("Expected nil claims for nil request")
 	}
+}
+
+func TestDevCookieAuth_AccountLifecycle(t *testing.T) {
+	secret := []byte("test-secret-key")
+	devID := uuid.New()
+	developer := &developers.Developer{ID: devID, IsActive: true, SessionVersion: 1}
+	lookup := func(_ context.Context, id uuid.UUID) (*developers.Developer, error) {
+		if id != devID {
+			t.Errorf("expected lookup for %s, got %s", devID, id)
+		}
+		return developer, nil
+	}
+	handler := DevCookieAuth(secret, lookup)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mint := func(version int64) string {
+		t.Helper()
+		token, _, err := auth.GenerateDeveloperToken(devID, "dev@example.com", "Dev", secret, 24, "https://test.togather.foundation", version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	check := func(token string, wantStatus int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/test", nil)
+		req.AddCookie(&http.Cookie{Name: DevAuthCookieName, Value: token})
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != wantStatus {
+			t.Fatalf("expected status %d, got %d", wantStatus, rec.Code)
+		}
+	}
+
+	originalToken := mint(1)
+	check(originalToken, http.StatusNoContent)
+
+	developer.IsActive = false
+	developer.SessionVersion = 2
+	check(originalToken, http.StatusUnauthorized)
+	check(mint(2), http.StatusUnauthorized)
+
+	developer.IsActive = true
+	check(originalToken, http.StatusUnauthorized)
+	check(mint(2), http.StatusNoContent)
+
+	developer = nil
+	check(mint(2), http.StatusUnauthorized)
 }

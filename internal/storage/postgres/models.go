@@ -68,6 +68,7 @@ type Developer struct {
 	IsActive       bool               `json:"is_active"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	LastLoginAt    pgtype.Timestamptz `json:"last_login_at"`
+	SessionVersion int64              `json:"session_version"`
 }
 
 type DeveloperInvitation struct {

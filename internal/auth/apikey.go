@@ -49,6 +49,9 @@ type APIKey struct {
 	// a key may only manage the keys of its own developer. Tool/query arguments
 	// claiming a developer identity must be checked against this value.
 	DeveloperID string
+
+	// DeveloperSessionVersion is the owner version at authentication time.
+	DeveloperSessionVersion int64
 }
 
 type APIKeyStore interface {

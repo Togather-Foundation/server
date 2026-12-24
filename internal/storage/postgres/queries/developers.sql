@@ -17,25 +17,26 @@ SELECT * FROM developers WHERE email = $1;
 SELECT * FROM developers WHERE github_id = $1;
 
 -- name: ListDevelopers :many
-SELECT * FROM developers 
+SELECT * FROM developers
 ORDER BY created_at DESC 
 LIMIT $1 OFFSET $2;
 
 -- name: UpdateDeveloper :one
-UPDATE developers 
+UPDATE developers
 SET name = COALESCE(sqlc.narg('name'), name),
     github_id = COALESCE(sqlc.narg('github_id'), github_id),
     github_username = COALESCE(sqlc.narg('github_username'), github_username),
     max_keys = COALESCE(sqlc.narg('max_keys'), max_keys),
+    session_version = CASE
+        WHEN is_active AND sqlc.narg('is_active')::boolean = false THEN session_version + 1
+        ELSE session_version
+    END,
     is_active = COALESCE(sqlc.narg('is_active'), is_active)
 WHERE id = sqlc.arg('id')
 RETURNING *;
 
 -- name: UpdateDeveloperLastLogin :exec
 UPDATE developers SET last_login_at = now() WHERE id = $1;
-
--- name: DeactivateDeveloper :exec
-UPDATE developers SET is_active = false WHERE id = $1;
 
 -- name: CountDevelopers :one
 SELECT COUNT(*) FROM developers;
@@ -72,7 +73,13 @@ WHERE developer_id = $1 AND is_active = true;
 
 -- name: CreateDeveloperAPIKey :one
 INSERT INTO api_keys (prefix, key_hash, hash_version, name, developer_id, role, rate_limit_tier, is_active, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+SELECT sqlc.arg('prefix'), sqlc.arg('key_hash'), sqlc.arg('hash_version'), sqlc.arg('name'),
+       d.id, sqlc.arg('role'), sqlc.arg('rate_limit_tier'), sqlc.arg('is_active'), sqlc.narg('expires_at')
+FROM developers AS d
+WHERE d.id = sqlc.arg('developer_id')
+  AND d.is_active
+  AND d.session_version = sqlc.arg('session_version')
+FOR UPDATE OF d
 RETURNING id, prefix, name, role, rate_limit_tier, is_active, created_at, expires_at;
 
 -- name: RevokeAllDeveloperAPIKeys :execrows

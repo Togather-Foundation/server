@@ -12,10 +12,11 @@ import (
 // DeveloperClaims represents JWT claims for developer authentication.
 // These claims are separate from admin claims to prevent privilege escalation.
 type DeveloperClaims struct {
-	DeveloperID uuid.UUID `json:"developer_id"`
-	Email       string    `json:"email"`
-	Name        string    `json:"name"`
-	Type        string    `json:"type"` // Always "developer"
+	DeveloperID    uuid.UUID `json:"developer_id"`
+	Email          string    `json:"email"`
+	Name           string    `json:"name"`
+	SessionVersion int64     `json:"session_version"`
+	Type           string    `json:"type"` // Always "developer"
 	jwt.RegisteredClaims
 }
 
@@ -28,7 +29,7 @@ var (
 // The token includes developer-specific claims and is signed with the provided secret key.
 // developerID, email, and name should come from the developer domain object.
 // jwtSecretKey should be derived using DeriveDeveloperJWTKey for proper domain separation.
-func GenerateDeveloperToken(developerID uuid.UUID, email, name string, jwtSecretKey []byte, expiryHours int, issuer string) (string, time.Time, error) {
+func GenerateDeveloperToken(developerID uuid.UUID, email, name string, jwtSecretKey []byte, expiryHours int, issuer string, sessionVersion int64) (string, time.Time, error) {
 	if developerID == uuid.Nil {
 		return "", time.Time{}, errors.New("developer ID cannot be nil")
 	}
@@ -39,14 +40,19 @@ func GenerateDeveloperToken(developerID uuid.UUID, email, name string, jwtSecret
 		return "", time.Time{}, errors.New("jwt secret key cannot be empty")
 	}
 
+	if sessionVersion <= 0 {
+		return "", time.Time{}, errors.New("invalid developer session version")
+	}
+
 	now := time.Now()
 	expiresAt := now.Add(time.Duration(expiryHours) * time.Hour)
 
 	claims := &DeveloperClaims{
-		DeveloperID: developerID,
-		Email:       email,
-		Name:        name,
-		Type:        "developer",
+		DeveloperID:    developerID,
+		Email:          email,
+		Name:           name,
+		Type:           "developer",
+		SessionVersion: sessionVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   "developer",
 			Issuer:    issuer,
@@ -99,7 +105,7 @@ func ValidateDeveloperToken(tokenString string, jwtSecretKey []byte) (*Developer
 	}
 
 	// Verify subject matches expected value
-	if claims.Subject != "developer" {
+	if claims.Subject != "developer" || claims.DeveloperID == uuid.Nil || claims.SessionVersion <= 0 {
 		return nil, ErrInvalidToken
 	}
 

@@ -15,7 +15,8 @@ type Developer struct {
 	GitHubID       *int64  // nil if not using GitHub OAuth
 	GitHubUsername *string // nil if not using GitHub OAuth
 	MaxKeys        int     // Maximum number of API keys this developer can create
-	IsActive       bool    // Whether the developer account is active
+	SessionVersion int64
+	IsActive       bool // Whether the developer account is active
 	CreatedAt      time.Time
 	LastLoginAt    *time.Time // nil if never logged in
 }
@@ -63,9 +64,10 @@ type APIKeyWithUsage struct {
 
 // CreateAPIKeyParams contains parameters for creating a new developer API key.
 type CreateAPIKeyParams struct {
-	DeveloperID   uuid.UUID
-	Name          string
-	ExpiresInDays *int // nil for no expiration
+	DeveloperID    uuid.UUID
+	Name           string
+	ExpiresInDays  *int   // nil for no expiration
+	SessionVersion *int64 // set when minting from a developer session
 }
 
 // UsageStats contains aggregated usage statistics for a developer's keys.

@@ -189,15 +189,21 @@ func (h *DeveloperAPIKeyHandler) CreateAPIKey(w http.ResponseWriter, r *http.Req
 	// Create API key
 	developerID := claims.DeveloperID
 	params := developers.CreateAPIKeyParams{
-		DeveloperID:   developerID,
-		Name:          req.Name,
-		ExpiresInDays: req.ExpiresInDays,
+		DeveloperID:    developerID,
+		Name:           req.Name,
+		ExpiresInDays:  req.ExpiresInDays,
+		SessionVersion: &claims.SessionVersion,
 	}
 
 	plainKey, keyInfo, err := h.service.CreateAPIKey(r.Context(), params)
 	if err != nil {
 		// Map domain errors to HTTP status codes
 		switch {
+		case errors.Is(err, developers.ErrDeveloperInactive):
+			problem.Write(w, r, http.StatusForbidden, "https://sel.events/problems/account-inactive", "Developer account is inactive or session was revoked", nil, h.env,
+				problem.WithDetail("An active developer account and current session are required to create an API key."))
+			return
+
 		case errors.Is(err, developers.ErrMaxKeysReached):
 			problem.Write(w, r, http.StatusForbidden, "https://sel.events/problems/max-keys-reached", "Maximum number of API keys reached", nil, h.env,
 				problem.WithDetail("You have reached your maximum number of API keys. Please revoke an existing key before creating a new one."))

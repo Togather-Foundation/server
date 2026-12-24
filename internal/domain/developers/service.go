@@ -278,6 +278,10 @@ func (s *Service) CreateAPIKey(ctx context.Context, params CreateAPIKeyParams) (
 		return "", nil, ErrDeveloperNotFound
 	}
 
+	if !developer.IsActive || (params.SessionVersion != nil && developer.SessionVersion != *params.SessionVersion) {
+		return "", nil, ErrDeveloperInactive
+	}
+
 	// Check current key count
 	count, err := s.repo.CountDeveloperAPIKeys(ctx, params.DeveloperID)
 	if err != nil {
@@ -311,15 +315,16 @@ func (s *Service) CreateAPIKey(ctx context.Context, params CreateAPIKeyParams) (
 
 	// Create API key in database
 	dbParams := CreateAPIKeyDBParams{
-		Prefix:        prefix,
-		KeyHash:       keyHash,
-		HashVersion:   auth.HashVersionBcrypt,
-		Name:          params.Name,
-		DeveloperID:   params.DeveloperID,
-		Role:          DeveloperAPIKeyRole, // Always "agent" for developer keys
-		RateLimitTier: DeveloperRateLimitTier,
-		IsActive:      true,
-		ExpiresAt:     expiresAt,
+		Prefix:         prefix,
+		KeyHash:        keyHash,
+		HashVersion:    auth.HashVersionBcrypt,
+		SessionVersion: developer.SessionVersion,
+		Name:           params.Name,
+		DeveloperID:    params.DeveloperID,
+		Role:           DeveloperAPIKeyRole, // Always "agent" for developer keys
+		RateLimitTier:  DeveloperRateLimitTier,
+		IsActive:       true,
+		ExpiresAt:      expiresAt,
 	}
 
 	createdKey, err := s.repo.CreateAPIKey(ctx, dbParams)

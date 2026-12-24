@@ -23,7 +23,7 @@ type mockRepository struct {
 	listDevelopersFn            func(ctx context.Context, limit, offset int) ([]*Developer, error)
 	updateDeveloperFn           func(ctx context.Context, id uuid.UUID, params UpdateDeveloperParams) (*Developer, error)
 	updateDeveloperLastLoginFn  func(ctx context.Context, id uuid.UUID) error
-	deactivateDeveloperFn       func(ctx context.Context, id uuid.UUID) error
+	deactivateDeveloperFn       func(ctx context.Context, id uuid.UUID) (int64, error)
 	countDevelopersFn           func(ctx context.Context) (int64, error)
 	createInvitationFn          func(ctx context.Context, params CreateInvitationDBParams) (*DeveloperInvitation, error)
 	getInvitationByTokenHashFn  func(ctx context.Context, tokenHash string) (*DeveloperInvitation, error)
@@ -91,11 +91,11 @@ func (m *mockRepository) UpdateDeveloperLastLogin(ctx context.Context, id uuid.U
 	return nil
 }
 
-func (m *mockRepository) DeactivateDeveloper(ctx context.Context, id uuid.UUID) error {
+func (m *mockRepository) DeactivateDeveloper(ctx context.Context, id uuid.UUID) (int64, error) {
 	if m.deactivateDeveloperFn != nil {
 		return m.deactivateDeveloperFn(ctx, id)
 	}
-	return errors.New("not implemented")
+	return 0, errors.New("not implemented")
 }
 
 func (m *mockRepository) CountDevelopers(ctx context.Context) (int64, error) {
@@ -536,6 +536,24 @@ func TestCreateAPIKey(t *testing.T) {
 			},
 			wantErr:     true,
 			expectedErr: ErrMaxKeysReached,
+		},
+		{
+			name: "inactive developer cannot mint a key",
+			params: CreateAPIKeyParams{
+				DeveloperID: devID,
+				Name:        "Blocked Key",
+			},
+			setupMock: func(m *mockRepository) {
+				m.getDeveloperByIDFn = func(context.Context, uuid.UUID) (*Developer, error) {
+					return &Developer{ID: devID, MaxKeys: 5, IsActive: false}, nil
+				}
+				m.createAPIKeyFn = func(context.Context, CreateAPIKeyDBParams) (*CreateAPIKeyResult, error) {
+					t.Error("API key insert called for inactive developer")
+					return nil, nil
+				}
+			},
+			wantErr:     true,
+			expectedErr: ErrDeveloperInactive,
 		},
 		{
 			name: "developer not found",

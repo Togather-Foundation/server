@@ -86,9 +86,9 @@ var developerDeactivateCmd = &cobra.Command{
 	Short: "Deactivate a developer account",
 	Long: `Deactivate a developer account by its ID.
 
-This will mark the developer as inactive and revoke all their API keys.
-Deactivated developers cannot authenticate or use their API keys.
-This action cannot be undone from the CLI (requires database access).
+Deactivation revokes all developer sessions and API keys.
+Reactivate the account from the Developers page in the admin dashboard.
+After reactivation, the developer must sign in and create new API keys.
 
 Examples:
   # Deactivate a developer
@@ -299,22 +299,16 @@ func deactivateDeveloper(developerIDStr string) error {
 		return fmt.Errorf("developer not found: %s", developerIDStr)
 	}
 
-	// Deactivate developer
-	if err := repo.DeactivateDeveloper(ctx, developerID); err != nil {
-		return fmt.Errorf("deactivate developer: %w", err)
-	}
-
-	// Revoke all active API keys atomically using the new query
-	revokedCount, err := repo.RevokeAllDeveloperAPIKeys(ctx, developerID)
+	revokedCount, err := repo.DeactivateDeveloper(ctx, developerID)
 	if err != nil {
-		return fmt.Errorf("failed to revoke API keys: %w", err)
+		return fmt.Errorf("deactivate developer: %w", err)
 	}
 
 	fmt.Printf("✓ Developer deactivated successfully!\n\n")
 	fmt.Printf("Developer:    %s (%s)\n", dev.Email, dev.Name)
 	fmt.Printf("API keys:     %d revoked\n\n", revokedCount)
-	fmt.Printf("⚠️  This action cannot be undone from the CLI.\n")
-	fmt.Printf("    To reactivate, update is_active in the database.\n")
+	fmt.Println("Sessions:     revoked")
+	fmt.Println("Reactivate this account from the Developers page in the admin dashboard.")
 
 	return nil
 }

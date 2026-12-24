@@ -250,25 +250,29 @@ func (q *Queries) ExpirePendingInvitationsForUser(ctx context.Context, userID pg
 }
 
 const getAPIKeyByPrefix = `-- name: GetAPIKeyByPrefix :one
-SELECT id, prefix, key_hash, hash_version, name, source_id, role, rate_limit_tier, is_active, last_used_at, expires_at, federation_node_id
-FROM api_keys
-WHERE prefix = $1 AND is_active = true
+SELECT k.id, k.prefix, k.key_hash, k.hash_version, k.name, k.source_id, k.role,
+       k.rate_limit_tier, k.is_active, k.expires_at, k.federation_node_id, k.developer_id,
+       COALESCE(d.session_version, 0)::bigint AS developer_session_version
+FROM api_keys AS k
+LEFT JOIN developers AS d ON k.developer_id = d.id
+WHERE k.prefix = $1 AND (k.developer_id IS NULL OR d.is_active)
 LIMIT 1
 `
 
 type GetAPIKeyByPrefixRow struct {
-	ID               pgtype.UUID        `json:"id"`
-	Prefix           string             `json:"prefix"`
-	KeyHash          string             `json:"key_hash"`
-	HashVersion      int32              `json:"hash_version"`
-	Name             string             `json:"name"`
-	SourceID         pgtype.UUID        `json:"source_id"`
-	Role             string             `json:"role"`
-	RateLimitTier    string             `json:"rate_limit_tier"`
-	IsActive         bool               `json:"is_active"`
-	LastUsedAt       pgtype.Timestamptz `json:"last_used_at"`
-	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
-	FederationNodeID pgtype.UUID        `json:"federation_node_id"`
+	ID                      pgtype.UUID        `json:"id"`
+	Prefix                  string             `json:"prefix"`
+	KeyHash                 string             `json:"key_hash"`
+	HashVersion             int32              `json:"hash_version"`
+	Name                    string             `json:"name"`
+	SourceID                pgtype.UUID        `json:"source_id"`
+	Role                    string             `json:"role"`
+	RateLimitTier           string             `json:"rate_limit_tier"`
+	IsActive                bool               `json:"is_active"`
+	ExpiresAt               pgtype.Timestamptz `json:"expires_at"`
+	FederationNodeID        pgtype.UUID        `json:"federation_node_id"`
+	DeveloperID             pgtype.UUID        `json:"developer_id"`
+	DeveloperSessionVersion int64              `json:"developer_session_version"`
 }
 
 func (q *Queries) GetAPIKeyByPrefix(ctx context.Context, prefix string) (GetAPIKeyByPrefixRow, error) {
@@ -284,9 +288,10 @@ func (q *Queries) GetAPIKeyByPrefix(ctx context.Context, prefix string) (GetAPIK
 		&i.Role,
 		&i.RateLimitTier,
 		&i.IsActive,
-		&i.LastUsedAt,
 		&i.ExpiresAt,
 		&i.FederationNodeID,
+		&i.DeveloperID,
+		&i.DeveloperSessionVersion,
 	)
 	return i, err
 }

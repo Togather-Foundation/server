@@ -64,7 +64,7 @@ const createDeveloper = `-- name: CreateDeveloper :one
 
 INSERT INTO developers (email, name, github_id, github_username, password_hash, max_keys)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at
+RETURNING id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at, session_version
 `
 
 type CreateDeveloperParams struct {
@@ -99,26 +99,34 @@ func (q *Queries) CreateDeveloper(ctx context.Context, arg CreateDeveloperParams
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.SessionVersion,
 	)
 	return i, err
 }
 
 const createDeveloperAPIKey = `-- name: CreateDeveloperAPIKey :one
 INSERT INTO api_keys (prefix, key_hash, hash_version, name, developer_id, role, rate_limit_tier, is_active, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+SELECT $1, $2, $3, $4,
+       d.id, $5, $6, $7, $8
+FROM developers AS d
+WHERE d.id = $9
+  AND d.is_active
+  AND d.session_version = $10
+FOR UPDATE OF d
 RETURNING id, prefix, name, role, rate_limit_tier, is_active, created_at, expires_at
 `
 
 type CreateDeveloperAPIKeyParams struct {
-	Prefix        string             `json:"prefix"`
-	KeyHash       string             `json:"key_hash"`
-	HashVersion   int32              `json:"hash_version"`
-	Name          string             `json:"name"`
-	DeveloperID   pgtype.UUID        `json:"developer_id"`
-	Role          string             `json:"role"`
-	RateLimitTier string             `json:"rate_limit_tier"`
-	IsActive      bool               `json:"is_active"`
-	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	Prefix         string             `json:"prefix"`
+	KeyHash        string             `json:"key_hash"`
+	HashVersion    int32              `json:"hash_version"`
+	Name           string             `json:"name"`
+	Role           string             `json:"role"`
+	RateLimitTier  string             `json:"rate_limit_tier"`
+	IsActive       bool               `json:"is_active"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	DeveloperID    pgtype.UUID        `json:"developer_id"`
+	SessionVersion int64              `json:"session_version"`
 }
 
 type CreateDeveloperAPIKeyRow struct {
@@ -138,11 +146,12 @@ func (q *Queries) CreateDeveloperAPIKey(ctx context.Context, arg CreateDeveloper
 		arg.KeyHash,
 		arg.HashVersion,
 		arg.Name,
-		arg.DeveloperID,
 		arg.Role,
 		arg.RateLimitTier,
 		arg.IsActive,
 		arg.ExpiresAt,
+		arg.DeveloperID,
+		arg.SessionVersion,
 	)
 	var i CreateDeveloperAPIKeyRow
 	err := row.Scan(
@@ -193,15 +202,6 @@ func (q *Queries) CreateDeveloperInvitation(ctx context.Context, arg CreateDevel
 	return i, err
 }
 
-const deactivateDeveloper = `-- name: DeactivateDeveloper :exec
-UPDATE developers SET is_active = false WHERE id = $1
-`
-
-func (q *Queries) DeactivateDeveloper(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deactivateDeveloper, id)
-	return err
-}
-
 const getAPIKeyByID = `-- name: GetAPIKeyByID :one
 SELECT id, prefix, key_hash, hash_version, name, source_id, role, rate_limit_tier, is_active, created_at, last_used_at, expires_at, developer_id, federation_node_id FROM api_keys WHERE id = $1
 `
@@ -229,7 +229,7 @@ func (q *Queries) GetAPIKeyByID(ctx context.Context, id pgtype.UUID) (ApiKey, er
 }
 
 const getDeveloperByEmail = `-- name: GetDeveloperByEmail :one
-SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at FROM developers WHERE email = $1
+SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at, session_version FROM developers WHERE email = $1
 `
 
 func (q *Queries) GetDeveloperByEmail(ctx context.Context, email string) (Developer, error) {
@@ -246,12 +246,13 @@ func (q *Queries) GetDeveloperByEmail(ctx context.Context, email string) (Develo
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.SessionVersion,
 	)
 	return i, err
 }
 
 const getDeveloperByGitHubID = `-- name: GetDeveloperByGitHubID :one
-SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at FROM developers WHERE github_id = $1
+SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at, session_version FROM developers WHERE github_id = $1
 `
 
 func (q *Queries) GetDeveloperByGitHubID(ctx context.Context, githubID pgtype.Int8) (Developer, error) {
@@ -268,12 +269,13 @@ func (q *Queries) GetDeveloperByGitHubID(ctx context.Context, githubID pgtype.In
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.SessionVersion,
 	)
 	return i, err
 }
 
 const getDeveloperByID = `-- name: GetDeveloperByID :one
-SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at FROM developers WHERE id = $1
+SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at, session_version FROM developers WHERE id = $1
 `
 
 func (q *Queries) GetDeveloperByID(ctx context.Context, id pgtype.UUID) (Developer, error) {
@@ -290,6 +292,7 @@ func (q *Queries) GetDeveloperByID(ctx context.Context, id pgtype.UUID) (Develop
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.SessionVersion,
 	)
 	return i, err
 }
@@ -392,7 +395,7 @@ func (q *Queries) ListDeveloperAPIKeys(ctx context.Context, developerID pgtype.U
 }
 
 const listDevelopers = `-- name: ListDevelopers :many
-SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at FROM developers 
+SELECT id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at, session_version FROM developers
 ORDER BY created_at DESC 
 LIMIT $1 OFFSET $2
 `
@@ -422,6 +425,7 @@ func (q *Queries) ListDevelopers(ctx context.Context, arg ListDevelopersParams) 
 			&i.IsActive,
 			&i.CreatedAt,
 			&i.LastLoginAt,
+			&i.SessionVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -446,14 +450,18 @@ func (q *Queries) RevokeAllDeveloperAPIKeys(ctx context.Context, developerID pgt
 }
 
 const updateDeveloper = `-- name: UpdateDeveloper :one
-UPDATE developers 
+UPDATE developers
 SET name = COALESCE($1, name),
     github_id = COALESCE($2, github_id),
     github_username = COALESCE($3, github_username),
     max_keys = COALESCE($4, max_keys),
+    session_version = CASE
+        WHEN is_active AND $5::boolean = false THEN session_version + 1
+        ELSE session_version
+    END,
     is_active = COALESCE($5, is_active)
 WHERE id = $6
-RETURNING id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at
+RETURNING id, email, name, github_id, github_username, password_hash, max_keys, is_active, created_at, last_login_at, session_version
 `
 
 type UpdateDeveloperParams struct {
@@ -486,6 +494,7 @@ func (q *Queries) UpdateDeveloper(ctx context.Context, arg UpdateDeveloperParams
 		&i.IsActive,
 		&i.CreatedAt,
 		&i.LastLoginAt,
+		&i.SessionVersion,
 	)
 	return i, err
 }

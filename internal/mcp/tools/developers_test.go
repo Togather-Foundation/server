@@ -19,10 +19,11 @@ type fakeDeveloperService struct {
 	// developerIDs and keyIDs are parallel to calls. keyIDs holds uuid.Nil for
 	// methods whose signature has no key argument; it is asserted only on the
 	// key_id/usage path.
-	developerIDs    []uuid.UUID
-	keyIDs          []uuid.UUID
-	keys            []*developers.APIKeyWithUsage
-	createKeyResult *developers.APIKeyWithUsage
+	developerIDs     []uuid.UUID
+	keyIDs           []uuid.UUID
+	keys             []*developers.APIKeyWithUsage
+	createKeyResult  *developers.APIKeyWithUsage
+	createKeyVersion *int64
 }
 
 func (f *fakeDeveloperService) record(name string, developerID, keyID uuid.UUID) {
@@ -55,6 +56,7 @@ func (f *fakeDeveloperService) GetAPIKeyUsageStats(_ context.Context, keyID uuid
 
 func (f *fakeDeveloperService) CreateAPIKey(_ context.Context, params developers.CreateAPIKeyParams) (string, *developers.APIKeyWithUsage, error) {
 	f.record("CreateAPIKey", params.DeveloperID, uuid.Nil)
+	f.createKeyVersion = params.SessionVersion
 	keyInfo := f.createKeyResult
 	if keyInfo == nil {
 		keyInfo = &developers.APIKeyWithUsage{ID: uuid.New(), Name: params.Name, Role: "agent"}
@@ -69,8 +71,9 @@ func (f *fakeDeveloperService) RevokeOwnKey(_ context.Context, developerID uuid.
 
 func contextWithDeveloper(developerID string) context.Context {
 	return auth.ContextWithAgentKey(context.Background(), &auth.APIKey{
-		ID:          "key-id",
-		DeveloperID: developerID,
+		ID:                      "key-id",
+		DeveloperID:             developerID,
+		DeveloperSessionVersion: 7,
 	})
 }
 
@@ -267,7 +270,7 @@ func TestManageAPIKeyHandler_BindsToAuthenticatedDeveloper(t *testing.T) {
 		require.Empty(t, service.calls)
 	})
 
-	t.Run("create uses the key's developer when developer_id is omitted", func(t *testing.T) {
+	t.Run("create uses the key's developer and session version", func(t *testing.T) {
 		service := &fakeDeveloperService{}
 		tools := NewDeveloperTools(service, "")
 
@@ -279,6 +282,8 @@ func TestManageAPIKeyHandler_BindsToAuthenticatedDeveloper(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, result.IsError)
 		require.Equal(t, []string{"CreateAPIKey"}, service.calls)
+		require.NotNil(t, service.createKeyVersion)
+		require.EqualValues(t, 7, *service.createKeyVersion)
 		require.Equal(t, []uuid.UUID{developerA}, service.developerIDs)
 	})
 
