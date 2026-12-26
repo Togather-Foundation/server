@@ -23,6 +23,34 @@ seminar, storytime, workshop). Data may be imperfect.
 event (closure notice, job posting, catalog entry), garbage data (destroyed
 name, wrong language).
 
+## Cron pass (daily) — brief first, decide on the short list
+
+Start with the briefs and decide on the short list. Run from the checkout with
+`TOGATHER_ADMIN_API_KEY` and `TOGATHER_BASE_URL` already exported for the node.
+The helper saves its plan in local state. To select a different directory,
+pass `--state PATH` before the subcommand or set `TOGATHER_REVIEW_STATE`.
+Use the same state directory throughout the pass.
+
+1. Run `python3 skills/togather-review/scripts/review_brief.py queue` once.
+   Use the printed batch commands and duplicate evidence to decide approvals
+   and consolidations. Dry-run each batch to check its scope before applying it.
+2. Run `python3 skills/togather-review/scripts/review_brief.py series` once.
+   Inspect the clusters listed under NEEDS A DECISION and decide whether each cluster is one series or
+   should be kept separate. Use `series --cluster N` for full descriptions and
+   members when needed. Record the reason for keeping a cluster separate.
+3. Preview the mechanical plan with
+   `python3 skills/togather-review/scripts/review_brief.py apply --dry-run`.
+   Run `apply` to execute the selected actions within the default budget of
+   60 events to retire. Filter mechanical actions with `--only` or `--skip`.
+   Use a separate `apply --cluster N,M` for clusters you decided to consolidate
+   and carry forward the remaining budget.
+4. Verify with the queue brief and `series --counts-only`. Report decisions,
+   failures, and work left for the next pass.
+
+Use at most 30 tool calls. Do not explore during the cron pass: skip command
+help, repo docs and Go source, per-item `review check`, and scratch scripts.
+Defer items whose evidence or processing would exceed the remaining budget.
+
 ## Workflow
 
 The steps below are the routine path, not a checklist. You have the same
@@ -91,20 +119,15 @@ occurrences.** The public API renders the occurrences as `subEvent`s. Whether a
 cluster should become one event is a judgement call, and you have the evidence
 to make it. Sources that set `suppress_review_warnings: [cross_week_series_companion]`
 publish these events directly, so they never enter the queue and Steps 2–3 will
-not see them. Enumerate provenance sources, including feeds that only auto-publish,
-and scan each source by UUID:
+not see them. Run the unscoped series scan to include all published candidates:
 
 ```bash
-source .env && ./server review sources --days 90 --limit 50 --key "$TOGATHER_ADMIN_API_KEY" --server "$TOGATHER_BASE_URL"
-source .env && ./server review series --source "<source-uuid>" --days 90 --limit 20 \
+source .env && ./server review series --days 90 --limit 20 \
   --key "$TOGATHER_ADMIN_API_KEY" --server "$TOGATHER_BASE_URL"
 ```
 
-Page the source listing with `--offset 50`, `--offset 100`, and so on until a
-page contains fewer than 50 rows. The listing is ordered by name then UUID.
-Use the UUID and feed URL to distinguish rows with the same name. Historical
-events may still be attributed to a separate source row, so scan each relevant
-UUID. `review sources --json` provides the same fields for scripting.
+Use `--source` when investigating a single feed. Obtain its UUID with
+`review sources` and distinguish similarly named rows by UUID and feed URL.
 
 A scoped scan only returns members attributed to the requested source. An event
 attributed to two sources appears in both scopes, so a scoped consolidation can
@@ -237,8 +260,9 @@ their source. A non-zero queue is not by itself a reason to hand work to a human
 
 - **NEVER run individual approve/reject commands.** No `./server review approve <id>`.
   No `./server review reject <id>`. Always use `batch` with `--source` or `--name`.
-- **NEVER dump queue data to a file and read it back.** The CLI `--json` flag
-  returns structured output inline. Parse decisions from terminal output directly.
+- **Never read raw JSON into context.** Use the compact queue and series briefs.
+- **Always pass `--transfer-occurrences` to `merge` and `consolidate`.** Retiring
+  an event deletes its occurrence rows. The flag copies them to the canonical event.
 - **NEVER use `read_file` on `.env` files.** It is blocked by the security
   scanner. Use `source .env &&` as a prefix to your terminal commands instead.
 - **Batch approve unknown sources too.** When in doubt about a source, batch-approve
