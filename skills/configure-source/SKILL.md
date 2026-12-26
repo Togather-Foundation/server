@@ -108,6 +108,11 @@ keep the listing dates when the detail page supplies only the venue. For inline
 and linked venues, verify the address fields and geographic boundary against
 the publisher. Check listing coverage, including off-site events. See [venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
 
+For detail pages that group public performances into month and day cells, use
+[`selectors.detail_pages.calendar`](../../docs/integration/scraper.md#performance-calendars-on-event-detail-pages)
+when the page gives enough date and year evidence. Compare occurrence counts
+with the publisher, including days with multiple performances.
+
 For direct Tier 0 JSON-LD listings with missing offers, use
 `selectors.jsonld_details` when a same-origin detail page contains exactly one
 matching JSON-LD event and a stable public registration link. Choose a

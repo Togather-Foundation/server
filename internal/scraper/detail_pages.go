@@ -108,7 +108,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 	}
 	var result []RawEvent
 	var failures, attempted int
-	cache := make(map[string]*RawEvent)
+	cache := make(map[string][]RawEvent)
 	venueCache := make(map[string]*events.PlaceInput)
 	delay := time.Second
 	if opts.RateLimitMs > 0 {
@@ -119,8 +119,11 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			return nil, nil, ctx.Err()
 		}
 		if previous, ok := cache[listing.URL]; ok {
-			if previous != nil {
-				result = append(result, mergeDetailDate(listing, *previous, cfg.Selectors != nil))
+			if cfg.Calendar != nil {
+				continue
+			}
+			for _, detail := range previous {
+				result = append(result, mergeDetailDate(listing, detail, cfg.Selectors != nil))
 			}
 			continue
 		}
@@ -165,7 +168,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			u.Host = canonical.Host
 			target, origin = u.String(), canonical
 		}
-		detail, err := fetchEventDetail(requestCtx, source, target, origin, base, timeout, delay, addressPattern, logger)
+		details, err := fetchEventDetails(requestCtx, source, target, origin, base, timeout, delay, addressPattern, logger)
 		cancel()
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
@@ -176,7 +179,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			cache[listing.URL] = nil
 			continue
 		}
-		detail.SourceEventID = sourceEventID
+		detail := details[0]
 		if cfg.Venue != nil && !cfg.Venue.inline() && detail.URL != "" {
 			place, exists := venueCache[detail.URL]
 			if !exists {
@@ -202,13 +205,42 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			}
 			detail.Place = place
 		}
-		cache[listing.URL] = &detail
-		result = append(result, mergeDetailDate(listing, detail, cfg.Selectors != nil))
+		for i := range details {
+			details[i].SourceEventID = sourceEventID
+			details[i].Place = detail.Place
+			result = append(result, mergeDetailDate(listing, details[i], cfg.Selectors != nil || cfg.Calendar != nil))
+		}
+		cache[listing.URL] = details
 	}
 	if failures > 0 {
 		return result, []string{fmt.Sprintf("detail_pages_incomplete: %d listing(s) could not be fetched or exceeded the detail cap", failures)}, nil
 	}
 	return result, nil, nil
+}
+
+// fetchEventDetails adapts the single-row detail contract and calendar rows to the
+// same origin, caching, fetch budget, and listing merge pipeline.
+func fetchEventDetails(ctx context.Context, source SourceConfig, target string, origin *url.URL, base http.RoundTripper, timeout, delay time.Duration, addressPattern *regexp.Regexp, logger zerolog.Logger) ([]RawEvent, error) {
+	cfg := source.Selectors.DetailPages
+	if cfg.Calendar != nil {
+		doc, err := fetchLinkedDetailPage(ctx, &http.Client{Transport: base, Timeout: timeout}, origin, target, logger)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := extractDetailCalendar(doc, *cfg.Calendar, source.GetTimezone())
+		if err != nil {
+			return nil, err
+		}
+		if cfg.Venue.inline() {
+			rows[0].Place, err = extractLinkedVenue(doc, *cfg.Venue, addressPattern)
+		} else if cfg.Venue != nil {
+			href := registrationLink(doc.Selection, cfg.Venue.Link, doc.Url.String())
+			rows[0].URL = href
+		}
+		return rows, err
+	}
+	row, err := fetchEventDetail(ctx, source, target, origin, base, timeout, delay, addressPattern, logger)
+	return []RawEvent{row}, err
 }
 
 // fetchEventDetail either reads a venue from the event page alone or applies the

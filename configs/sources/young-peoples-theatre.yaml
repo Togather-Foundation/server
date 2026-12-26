@@ -1,8 +1,5 @@
 name: "young-peoples-theatre"
-# Tier 1 static HTML. Show boxes on listing page contain dates in embedded
-# <span><strong> element (e.g. "Nov. 13 – Dec. 30, 2025"). Smart date parser
-# extracts startDate/endDate from the range text.
-# Organization match: Young People's Theatre (no match found in database)
+# Tier 1 listing links to production pages with separate public and school calendars.
 url: "https://www.youngpeoplestheatre.org/shows-tickets/"
 tier: 1
 schedule: "weekly"
@@ -20,9 +17,15 @@ default_location:
   postal_code: "M5A 3Z4"
   address_country: "CA"
 selectors:
-  event_list: "a.item.show-box"
+  # Room for Play is a program index with no performances of its own.
+  event_list: 'a.item.show-box:not([href$="/room-for-play/"])'
   name: "h3"
   url: "a.item.show-box"
-  start_date: "span strong"
-
-
+  detail_pages:
+    max_pages: 12
+    calendar:
+      date_range: ".on-the > p:first-child"
+      month: "#calendar table[id]"
+      month_attr: id
+      day: "td.public"
+      time: "p.link-item"

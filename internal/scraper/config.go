@@ -173,6 +173,7 @@ type SourceConfig struct {
 }
 
 type DetailPagesConfig struct {
+	Calendar       *DetailCalendarConfig  `yaml:"calendar,omitempty" json:"calendar,omitempty"`
 	MaxPages       int                    `yaml:"max_pages" json:"max_pages"`
 	FetchOrigin    string                 `yaml:"fetch_origin,omitempty" json:"fetch_origin,omitempty"`
 	Selectors      *SelectorConfig        `yaml:"selectors,omitempty" json:"selectors,omitempty"`
@@ -648,7 +649,7 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 			errs = append(errs, "detail_pages: selectors.url is required")
 		}
 		if d.Selectors == nil {
-			if !d.Venue.inline() {
+			if d.Calendar == nil && !d.Venue.inline() {
 				errs = append(errs, "detail_pages.selectors: event_list and name are required")
 			}
 		} else {
@@ -665,6 +666,9 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 			if d.Selectors.LocationPattern != "" {
 				errs = append(errs, "detail_pages.selectors.location_pattern: use detail_pages.venue for detail-page venues")
 			}
+		}
+		if d.Calendar != nil {
+			errs = append(errs, validateDetailCalendar(cfg)...)
 		}
 		errs = append(errs, validateLinkedDetails(cfg.Selectors)...)
 		if _, err := detailFetchOrigin(cfg); err != nil {

@@ -4,7 +4,7 @@ lines:47
 files[30]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 configs/sources/
-README.md,489,events;enabled;event;page;tier;url;disabled;selectors
+README.md,497,events;enabled;event;page;tier;url;disabled;selectors
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
@@ -36,7 +36,7 @@ api-guide.md,1364,event;api;events;url;https;json;name;source
 ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 mcp-server.md,741,mcp;key;api;tools;json;server;event;http
-scraper.md,2722,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2795,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,204,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/

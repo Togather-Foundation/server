@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~events;enabled;event;page;tier;url;disabled;selectors
-lines:489
+lines:497
 nav[20]{s,n,name,about}:
-27,463,#GTA Event Source Configs,~events;enabled;event;page;tier
+27,471,#GTA Event Source Configs,~events;enabled;event;page;tier
 34,40,##Tiers,~source;extraction;ics;scrape;selectors
 74,27,##Headless Config Fields,~wait;headless;selector;button;card
 101,7,##Top-Level Fields,~review;arts;companion;cross;source
@@ -11,17 +11,17 @@ nav[20]{s,n,name,about}:
 121,42,###Tier 1,~enabled;page;disabled;events;tpl
 163,32,###Tier 2,~enabled;disabled;url;events;containers
 195,69,###Tier 3,~org;eventbrite;events;date;start
-264,82,##Selector Syntax,~selectors;event;attribute;description;data>Standard CSS selectors
+264,90,##Selector Syntax,~selectors;event;attribute;description;data>Standard CSS selectors
 266,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
-285,11,###Explicit calendar and clock fields,~detail;pages;date;dates;explicit
-301,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
-322,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
-346,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;roy-thomson-massey-hall.yaml;coc.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;four-oh-one-richmond.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;toronto-reference-library.yaml;crows-theatre.yaml;harbourfront-centre.yaml;rcmusic;imagine-native.yaml;tarragon-theatre.yaml;moca.yaml;lula-lounge.yaml;dance-immersion.yaml;hot-docs.yaml
-386,5,###rom.yaml,~events;whats;rom;url;120
-391,5,###toronto-symphony-orchestra.yaml,~card;event;date;events;189
-462,8,###xtsc.yaml,~event;events;zuluru;data;dates
-470,10,###york-university.yaml,~mec;ics;feed;tier;events
-480,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
+285,19,###Explicit calendar and clock fields,~detail;pages;date;docs;integration
+309,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
+330,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
+354,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;roy-thomson-massey-hall.yaml;coc.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;four-oh-one-richmond.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;toronto-reference-library.yaml;crows-theatre.yaml;harbourfront-centre.yaml;rcmusic;imagine-native.yaml;tarragon-theatre.yaml;moca.yaml;lula-lounge.yaml;dance-immersion.yaml;hot-docs.yaml
+394,5,###rom.yaml,~events;whats;rom;url;120
+399,5,###toronto-symphony-orchestra.yaml,~card;event;date;events;189
+470,8,###xtsc.yaml,~event;events;zuluru;data;dates
+478,10,###york-university.yaml,~mec;ics;feed;tier;events
+488,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
 -->
 
 # GTA Event Source Configs
@@ -291,7 +291,7 @@ are preserved separately and become the start only with `use_doors_as_start`.
 See [Explicit date and time fields](../../docs/integration/scraper.md#explicit-date-and-time-fields)
 for an example and precedence rules.
 
-For listing pages with stale dates, see [Dates from listing detail pages](../../docs/integration/scraper.md#dates-from-listing-detail-pages) for the bounded `selectors.detail_pages` option. When the detail HTML publishes the venue and the listing dates are correct, see [Venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
+For listing pages with stale dates, see [Dates from listing detail pages](../../docs/integration/scraper.md#dates-from-listing-detail-pages) for the bounded `selectors.detail_pages` option. For detail pages with multiple showtimes, see [Performance calendars on event detail pages](../../docs/integration/scraper.md#performance-calendars-on-event-detail-pages). When the detail HTML publishes the venue and the listing dates are correct, see [Venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
 
 When a Tier 1 card shares one date label across several showtimes, see
 [Multi-occurrence consolidation](../../docs/integration/scraper.md#multi-occurrence-consolidation)

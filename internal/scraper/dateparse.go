@@ -315,7 +315,7 @@ var rangeSeparator = regexp.MustCompile(
 // where a month name is followed by day-dash-day.
 var shortRangePattern = regexp.MustCompile(
 	`(?i)((?:January|February|March|April|May|June|July|August|September|October|November|December|` +
-		`Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\s+\d{1,2})(?:st|nd|rd|th)?\s*[-–]\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?`,
+		`Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2})(?:st|nd|rd|th)?\s*[-–]\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?`,
 )
 
 // splitDateRange splits a text containing a date range into two parts.

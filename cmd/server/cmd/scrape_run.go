@@ -311,6 +311,9 @@ func printSingleResult(r scraper.ScrapeResult) {
 				if evt.EndDate != "" {
 					fmt.Printf("      end:   %s\n", evt.EndDate)
 				}
+				for _, occurrence := range evt.Occurrences {
+					fmt.Printf("      occurrence: %s\n", occurrence.StartDate)
+				}
 				if evt.URL != "" {
 					fmt.Printf("      url:   %s\n", evt.URL)
 				}
