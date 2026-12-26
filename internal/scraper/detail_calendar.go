@@ -136,19 +136,25 @@ func calendarMonth(text string) time.Month {
 var calendarDate = regexp.MustCompile(`\b` + monthNamePattern.String() + `\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s+\d{4})?\b`)
 
 func calendarMonthYears(value string, loc *time.Location) (map[time.Month]int, error) {
-	parts := splitDateRange(value)
-	if len(parts) == 0 {
-		parts = []string{value, value}
+	parts := calendarDate.FindAllString(value, -1)
+	if len(parts) < 2 {
+		if compact := splitDateRange(value); len(compact) == 2 {
+			parts = compact
+		}
 	}
-	var dates [2]parsedDate
-	for i, part := range parts {
-		date, _, _ := parseFuzzy(calendarDate.FindString(part), loc, time.Now())
+	if len(parts) == 0 {
+		return nil, fmt.Errorf("calendar requires a published date or date range")
+	}
+	dates := make([]parsedDate, 0, len(parts))
+	now := time.Now()
+	for _, part := range parts {
+		date, _, _ := parseFuzzy(calendarDate.FindString(part), loc, now)
 		if date == nil {
 			return nil, fmt.Errorf("calendar requires a published date or date range")
 		}
-		dates[i] = *date
+		dates = append(dates, *date)
 	}
-	first, last := dates[0], dates[1]
+	first, last := dates[0], dates[len(dates)-1]
 	if first.year == 0 && last.year == 0 {
 		return nil, fmt.Errorf("calendar date range requires an explicit year")
 	}
@@ -173,6 +179,11 @@ func calendarMonthYears(value string, loc *time.Location) (map[time.Month]int, e
 	for i := 0; i < monthCount; i++ {
 		years[month.Month()] = month.Year()
 		month = month.AddDate(0, 1, 0)
+	}
+	for _, date := range dates {
+		if date.year != 0 && years[date.month] != date.year {
+			return nil, fmt.Errorf("calendar dates disagree on the year of %s", date.month)
+		}
 	}
 	return years, nil
 }

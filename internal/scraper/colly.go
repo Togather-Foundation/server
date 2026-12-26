@@ -182,8 +182,8 @@ func (e *CollyExtractor) scrapeWithSelectors(ctx context.Context, config SourceC
 			registrationURL = registrationLink(h.DOM, config.Selectors.RegistrationURL, h.Request.URL.String())
 		}
 
-		// Skip events with no name.
-		if staticName == "" {
+		// Retain URL-only cards when the detail page can supply their name.
+		if staticName == "" && !config.Selectors.DetailPages.canFillListingName(staticURL) {
 			return
 		}
 

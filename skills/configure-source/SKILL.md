@@ -112,6 +112,9 @@ For detail pages that group public performances into month and day cells, use
 [`selectors.detail_pages.calendar`](../../docs/integration/scraper.md#performance-calendars-on-event-detail-pages)
 when the page gives enough date and year evidence. Compare occurrence counts
 with the publisher, including days with multiple performances.
+A linked program index can use existing Tier 1 pagination. See
+[Discovering programs from a linked index](../../docs/integration/scraper.md#discovering-programs-from-a-linked-index)
+for selecting program links and filling missing titles from their detail pages.
 
 For direct Tier 0 JSON-LD listings with missing offers, use
 `selectors.jsonld_details` when a same-origin detail page contains exactly one

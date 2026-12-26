@@ -118,7 +118,12 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		if previous, ok := cache[listing.URL]; ok {
+		u, err := url.Parse(listing.URL)
+		cacheKey := listing.URL
+		if err == nil && cfg.canFillListingName(listing.URL) {
+			cacheKey = programDetailKey(*u)
+		}
+		if previous, ok := cache[cacheKey]; ok {
 			if cfg.Calendar != nil {
 				continue
 			}
@@ -127,7 +132,6 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			}
 			continue
 		}
-		u, err := url.Parse(listing.URL)
 		var origin *url.URL
 		if err == nil {
 			for _, candidate := range origins {
@@ -139,7 +143,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 		}
 		if origin == nil || attempted >= cfg.MaxPages {
 			failures++
-			cache[listing.URL] = nil
+			cache[cacheKey] = nil
 			continue
 		}
 		var sourceEventID string
@@ -147,7 +151,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			match := idPattern.FindStringSubmatch(listing.URL)
 			if len(match) != 2 || strings.TrimSpace(match[1]) == "" {
 				failures++
-				cache[listing.URL] = nil
+				cache[cacheKey] = nil
 				continue
 			}
 			sourceEventID = match[1]
@@ -173,10 +177,16 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
+		if err == nil && cfg.canFillListingName(listing.URL) && listing.Name == "" {
+			listing.Name = details[0].Name
+			if listing.Name == "" {
+				err = fmt.Errorf("detail page has no name matching %q", cfg.Name)
+			}
+		}
 		if err != nil {
 			logger.Warn().Err(err).Str("url", listing.URL).Msg("scraper: could not extract event detail")
 			failures++
-			cache[listing.URL] = nil
+			cache[cacheKey] = nil
 			continue
 		}
 		detail := details[0]
@@ -198,7 +208,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 				if venueErr != nil {
 					logger.Warn().Err(venueErr).Str("url", listing.URL).Msg("scraper: could not extract linked venue")
 					failures++
-					cache[listing.URL] = nil
+					cache[cacheKey] = nil
 					continue
 				}
 				venueCache[detail.URL] = place
@@ -210,12 +220,24 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			details[i].Place = detail.Place
 			result = append(result, mergeDetailDate(listing, details[i], cfg.Selectors != nil || cfg.Calendar != nil))
 		}
-		cache[listing.URL] = details
+		cache[cacheKey] = details
 	}
 	if failures > 0 {
 		return result, []string{fmt.Sprintf("detail_pages_incomplete: %d listing(s) could not be fetched or exceeded the detail cap", failures)}, nil
 	}
 	return result, nil, nil
+}
+
+// programDetailKey compares discovery links without changing their public URL or ID.
+func programDetailKey(u url.URL) string {
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = strings.ToLower(u.Host)
+	if strings.HasSuffix(u.EscapedPath(), "/") {
+		u.Path = strings.TrimSuffix(u.Path, "/")
+		u.RawPath = strings.TrimSuffix(u.RawPath, "/")
+	}
+	u.Fragment = ""
+	return u.String()
 }
 
 // fetchEventDetails adapts the single-row detail contract and calendar rows to the
@@ -230,6 +252,9 @@ func fetchEventDetails(ctx context.Context, source SourceConfig, target string, 
 		rows, err := extractDetailCalendar(doc, *cfg.Calendar, source.GetTimezone())
 		if err != nil {
 			return nil, err
+		}
+		if cfg.Name != "" {
+			rows[0].Name = normalizeWhitespace(doc.Find(cfg.Name).First().Text())
 		}
 		if cfg.Venue.inline() {
 			rows[0].Place, err = extractLinkedVenue(doc, *cfg.Venue, addressPattern)

@@ -7,7 +7,7 @@ trust_level: 7
 license: "CC0-1.0"
 domain: arts
 enabled: true
-max_pages: 1
+max_pages: 2
 # The Ada Slaight Stage and Studio share the theatre's Front Street address.
 default_location:
   name: "Young People's Theatre"
@@ -17,12 +17,16 @@ default_location:
   postal_code: "M5A 3Z4"
   address_country: "CA"
 selectors:
-  # Room for Play is a program index with no performances of its own.
-  event_list: 'a.item.show-box:not([href$="/room-for-play/"])'
+  # Follow the program index once and extract its child links alongside the show cards.
+  pagination: 'a.item.show-box[href$="/room-for-play/"]'
+  event_list: >-
+    a.item.show-box:not([href$="/room-for-play/"]),
+    .st-description table td:first-child > a[href*="/shows-tickets/"]
   name: "h3"
-  url: "a.item.show-box"
+  url: "a"
   detail_pages:
     max_pages: 12
+    name: ".show-info > h3"
     calendar:
       date_range: ".on-the > p:first-child"
       month: "#calendar table[id]"

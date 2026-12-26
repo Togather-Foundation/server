@@ -1085,7 +1085,8 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 		}
 
 		// Track per-field misses.
-		if raw.Name == "" {
+		missingName := raw.Name == "" && !config.Selectors.DetailPages.canFillListingName(raw.URL)
+		if missingName {
 			missName++
 		}
 		// DateParts with always-indexed entries: a non-empty DateParts slice
@@ -1106,8 +1107,8 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 			missURL++
 		}
 
-		// Only collect events with a non-empty name.
-		if raw.Name == "" {
+		// Retain URL-only cards when the detail page can supply their name.
+		if missingName {
 			return
 		}
 

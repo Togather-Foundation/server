@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/domain/events"
+	"github.com/andybalholm/cascadia"
 	"github.com/rs/zerolog"
 	"gopkg.in/yaml.v3"
 )
@@ -174,12 +175,18 @@ type SourceConfig struct {
 
 type DetailPagesConfig struct {
 	Calendar       *DetailCalendarConfig  `yaml:"calendar,omitempty" json:"calendar,omitempty"`
+	Name           string                 `yaml:"name,omitempty" json:"name,omitempty"`
 	MaxPages       int                    `yaml:"max_pages" json:"max_pages"`
 	FetchOrigin    string                 `yaml:"fetch_origin,omitempty" json:"fetch_origin,omitempty"`
 	Selectors      *SelectorConfig        `yaml:"selectors,omitempty" json:"selectors,omitempty"`
 	EventIDPattern string                 `yaml:"event_id_pattern,omitempty" json:"event_id_pattern,omitempty"`
 	Venue          *LinkedVenueConfig     `yaml:"venue,omitempty" json:"venue,omitempty"`
 	Organizer      *DetailOrganizerConfig `yaml:"organizer,omitempty" json:"organizer,omitempty"`
+}
+
+// canFillListingName identifies calendar candidates whose title can be read from the detail page.
+func (c *DetailPagesConfig) canFillListingName(eventURL string) bool {
+	return c != nil && c.Calendar != nil && c.Name != "" && eventURL != ""
 }
 
 // SitemapConfig holds sitemap-based URL discovery options. When set on a
@@ -665,6 +672,14 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 			}
 			if d.Selectors.LocationPattern != "" {
 				errs = append(errs, "detail_pages.selectors.location_pattern: use detail_pages.venue for detail-page venues")
+			}
+		}
+		if d.Name != "" {
+			if d.Calendar == nil {
+				errs = append(errs, "detail_pages.name: requires a detail calendar")
+			}
+			if _, err := cascadia.Compile(d.Name); err != nil {
+				errs = append(errs, "detail_pages.name: valid CSS selector required")
 			}
 		}
 		if d.Calendar != nil {
