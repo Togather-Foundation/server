@@ -16,6 +16,13 @@ license: "CC0-1.0"
 domain: arts
 enabled: true
 max_pages: 3
+default_location:
+  name: "Paradise Theatre"
+  street_address: "1006 Bloor St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M6H 1M2"
+  address_country: "CA"
 selectors:
   event_list: "div.show-details"
   name: "h2.show-title a.title"
@@ -24,3 +31,4 @@ selectors:
   date_selectors:
     - ".selected-date span"   # "Wed,  Aug 19" (date only, no <time> element)
     - "a.showtime"            # "7:00 pm" (time only)
+  date_selectors_repeat_singletons: true # one selected date shared by every listed showtime

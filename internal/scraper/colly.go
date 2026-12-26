@@ -72,6 +72,10 @@ func (e *CollyExtractor) scrapeWithSelectors(ctx context.Context, config SourceC
 		return nil, nil, err
 	}
 	allowedDomains := wwwVariants(allowedDomain)
+	locationPattern, err := compileLocationPattern(config.Selectors)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	var (
 		mu          sync.Mutex
@@ -135,7 +139,9 @@ func (e *CollyExtractor) scrapeWithSelectors(ctx context.Context, config SourceC
 		}
 
 		staticLocation := ""
-		if config.Selectors.Location != "" {
+		if locationPattern != nil {
+			staticLocation = extractLocationCapture(h.DOM, config.Selectors.Location, locationPattern)
+		} else if config.Selectors.Location != "" {
 			staticLocation = extractTextOrAttr(h, config.Selectors.Location)
 		}
 
@@ -197,7 +203,7 @@ func (e *CollyExtractor) scrapeWithSelectors(ctx context.Context, config SourceC
 			mu.Unlock()
 		} else if len(config.Selectors.DateSelectors) > 0 {
 			// Try multi-row extraction first.
-			dateRows := extractDateSelectorPartsPerRow(h, config.Selectors.DateSelectors)
+			dateRows := extractDateSelectorPartsPerRow(h, config.Selectors.DateSelectors, config.Selectors.DateSelectorsRepeatSingletons)
 
 			// Capture probes from the first event for diagnostics.
 			var probes []DateSelectorProbe
@@ -403,7 +409,7 @@ func wwwVariants(domain string) []string {
 // selector ".dmTable td:nth-child(2)" matches ["7:30 PM", "7:30 PM"], the result is:
 //
 //	[[June 1, 7:30 PM], [June 2, 7:30 PM]]
-func extractDateSelectorPartsPerRow(h *colly.HTMLElement, dateSelectors []string) [][]string {
+func extractDateSelectorPartsPerRow(h *colly.HTMLElement, dateSelectors []string, repeatSingletons bool) [][]string {
 	if len(dateSelectors) == 0 {
 		return nil
 	}
@@ -431,13 +437,15 @@ func extractDateSelectorPartsPerRow(h *colly.HTMLElement, dateSelectors []string
 	}
 
 	// Build rows: rows[rowIndex][selectorIndex].
-	// For selectors with fewer matches than maxRows, pad with empty strings.
+	// Reuse singleton fragments when configured. Otherwise pad missing rows with empty strings.
 	rows := make([][]string, maxRows)
 	for rowIdx := 0; rowIdx < maxRows; rowIdx++ {
 		rows[rowIdx] = make([]string, len(dateSelectors))
 		for selIdx, matches := range selectorMatches {
 			if rowIdx < len(matches) {
 				rows[rowIdx][selIdx] = matches[rowIdx]
+			} else if repeatSingletons && len(matches) == 1 {
+				rows[rowIdx][selIdx] = matches[0]
 			}
 			// else: zero value "" is already set
 		}
@@ -554,6 +562,10 @@ func childTextBR(h *colly.HTMLElement, selector string) string {
 // selectionTextBR extracts text from a goquery Selection, replacing <br>
 // elements with spaces so adjacent text nodes don't merge without a separator.
 func selectionTextBR(s *goquery.Selection) string {
+	return strings.Join(strings.Fields(selectionTextWithBreaks(s, ' ')), " ")
+}
+
+func selectionTextWithBreaks(s *goquery.Selection, lineBreak byte) string {
 	if s.Length() == 0 {
 		return ""
 	}
@@ -562,7 +574,7 @@ func selectionTextBR(s *goquery.Selection) string {
 	walk = func(sel *goquery.Selection) {
 		sel.Contents().Each(func(_ int, child *goquery.Selection) {
 			if goquery.NodeName(child) == "br" {
-				b.WriteByte(' ')
+				b.WriteByte(lineBreak)
 			} else if child.Children().Length() == 0 {
 				b.WriteString(child.Text())
 			} else {
@@ -571,8 +583,7 @@ func selectionTextBR(s *goquery.Selection) string {
 		})
 	}
 	walk(s)
-	// Collapse runs of whitespace.
-	return strings.Join(strings.Fields(b.String()), " ")
+	return b.String()
 }
 
 // extractDescriptionFromSelectors extracts text from multiple CSS selectors and

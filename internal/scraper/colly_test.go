@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -745,6 +746,71 @@ func TestScrapeWithSelectors_MultiRowDateTable(t *testing.T) {
 	assert.Equal(t, "table.dmTable tr td.cell:nth-child(2)", probes[1].Selector)
 	assert.True(t, probes[1].Matched)
 	assert.Equal(t, "7:30 PM", probes[1].Text, "probe should show first row's time")
+}
+
+func TestScrapeWithSelectors_SharedDateLabel(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `<div class="event-card">
+  <h2><a href="/comedy">Comedy Show</a></h2>
+  <span class="date">Sat, Jan 16</span>
+  <span class="showtime">7:00 PM</span>
+  <span class="showtime">9:30 PM</span>
+</div>
+<div class="event-card">
+  <h2><a href="/concert">Concert</a></h2>
+  <span class="date">Sun, Jan 17</span>
+  <span class="showtime">7:30 PM</span>
+</div>`)
+	}))
+	defer ts.Close()
+
+	for _, tc := range []struct {
+		name       string
+		repeat     bool
+		secondDate string
+	}{
+		{name: "default", secondDate: ""},
+		{name: "shared date", repeat: true, secondDate: "Sat, Jan 16"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := SourceConfig{
+				Name:     "test-shared-date",
+				URL:      ts.URL,
+				Tier:     1,
+				MaxPages: 1,
+				Selectors: SelectorConfig{
+					EventList:                     ".event-card",
+					Name:                          "h2",
+					URL:                           "h2 a",
+					DateSelectors:                 []string{".date", ".showtime"},
+					DateSelectorsRepeatSingletons: tc.repeat,
+				},
+			}
+			events, _, err := newTestExtractor().ScrapeWithSelectors(context.Background(), cfg)
+			require.NoError(t, err)
+			require.Len(t, events, 3)
+			assert.ElementsMatch(t, [][]string{
+				{"Sat, Jan 16", "7:00 PM"},
+				{tc.secondDate, "9:30 PM"},
+				{"Sun, Jan 17", "7:30 PM"},
+			}, [][]string{events[0].DateParts, events[1].DateParts, events[2].DateParts})
+
+			if tc.repeat {
+				cfg.Timezone = "America/Toronto"
+				now := time.Date(2026, time.December, 26, 10, 0, 0, 0, time.UTC)
+				inputs, skipped := normalizeRawEvents(events, cfg, 0, zerolog.Nop(), now)
+				require.Zero(t, skipped)
+				require.Len(t, inputs, 2)
+				occurrences := map[string][]string{}
+				for _, input := range inputs {
+					for _, occurrence := range input.Occurrences {
+						occurrences[input.Name] = append(occurrences[input.Name], occurrence.StartDate)
+					}
+				}
+				assert.Equal(t, []string{"2027-01-16T19:00:00-05:00", "2027-01-16T21:30:00-05:00"}, occurrences["Comedy Show"])
+			}
+		})
+	}
 }
 
 // TestScrapeWithSelectors_SingleRowDateTable verifies backward compatibility:

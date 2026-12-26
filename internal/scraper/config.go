@@ -267,6 +267,9 @@ type SelectorConfig struct {
 	RegistrationURL string              `yaml:"registration_url,omitempty" json:"registration_url,omitempty"`
 	Image           string              `yaml:"image" json:"image"`
 	Pagination      string              `yaml:"pagination" json:"pagination"`
+	// LocationPattern extracts one capture from the primary CSS location selector.
+	LocationPattern string `yaml:"location_pattern,omitempty" json:"location_pattern,omitempty"`
+
 	// DateSelectors is a list of CSS selectors that each extract a text
 	// fragment containing part of the event date/time information (e.g.
 	// one selector for the date, another for the time). The scraper
@@ -282,6 +285,9 @@ type SelectorConfig struct {
 	//     - ".first [class^='time-container-']"     # "Thu 5th March"
 	//     - "[style*='display: flex'] [class^='time-container-']"  # "9:30 PM"
 	DateSelectors []string `yaml:"date_selectors,omitempty" json:"date_selectors,omitempty"`
+	// DateSelectorsRepeatSingletons reuses a fragment matched once on the
+	// card for every row in Tier 1 composite date extraction.
+	DateSelectorsRepeatSingletons bool `yaml:"date_selectors_repeat_singletons,omitempty" json:"date_selectors_repeat_singletons,omitempty"`
 	// DescriptionSelectors is a list of CSS selectors that each extract a
 	// fragment of the event description. The scraper concatenates all matched
 	// text fragments in order, separated by a space, to produce the full
@@ -615,6 +621,18 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 	}
 	errs = append(errs, validateJSONLDDetails(cfg, directExtraction)...)
 	errs = append(errs, validateExplicitDate(cfg.Selectors.ExplicitDate)...)
+	if cfg.Selectors.DateSelectorsRepeatSingletons &&
+		(cfg.Tier != 1 || directExtraction || len(cfg.Selectors.DateSelectors) < 2 || cfg.Selectors.ExplicitDate != nil) {
+		errs = append(errs, "selectors.date_selectors_repeat_singletons: requires tier 1 composite date extraction with at least two date_selectors")
+	}
+	if cfg.Selectors.LocationPattern != "" {
+		if directExtraction || (cfg.Tier != 1 && cfg.Tier != 2) {
+			errs = append(errs, "selectors.location_pattern: only supported for tier 1 or 2 CSS extraction")
+		}
+		if _, err := compileLocationPattern(cfg.Selectors); err != nil {
+			errs = append(errs, err.Error())
+		}
+	}
 	if cfg.Selectors.DetailPages != nil {
 		d := cfg.Selectors.DetailPages
 		if cfg.Tier != 1 && cfg.Tier != 2 {
@@ -641,6 +659,12 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 				errs = append(errs, "detail_pages.selectors.pagination: not supported")
 			}
 			errs = append(errs, validateExplicitDate(d.Selectors.ExplicitDate)...)
+			if d.Selectors.DateSelectorsRepeatSingletons {
+				errs = append(errs, "detail_pages.selectors.date_selectors_repeat_singletons: detail pages must yield a single occurrence")
+			}
+			if d.Selectors.LocationPattern != "" {
+				errs = append(errs, "detail_pages.selectors.location_pattern: use detail_pages.venue for detail-page venues")
+			}
 		}
 		errs = append(errs, validateLinkedDetails(cfg.Selectors)...)
 		if _, err := detailFetchOrigin(cfg); err != nil {

@@ -982,6 +982,11 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 		return nil, nil, fmt.Errorf("rod: extractEventsFromHTML: selectors.event_list is required but empty (source %q)", config.Name)
 	}
 
+	locationPattern, err := compileLocationPattern(config.Selectors)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil, nil, fmt.Errorf("rod: parsing HTML: %w", err)
@@ -1040,7 +1045,9 @@ func extractEventsFromHTML(html string, config SourceConfig, pageURL string) ([]
 			}
 		}
 
-		if config.Selectors.Location != "" {
+		if locationPattern != nil {
+			raw.Location = extractLocationCapture(s, config.Selectors.Location, locationPattern)
+		} else if config.Selectors.Location != "" {
 			raw.Location = extractTextOrAttrFromSelection(s, config.Selectors.Location)
 		}
 

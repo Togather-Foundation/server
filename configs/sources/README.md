@@ -293,6 +293,14 @@ for an example and precedence rules.
 
 For listing pages with stale dates, see [Dates from listing detail pages](../../docs/integration/scraper.md#dates-from-listing-detail-pages) for the bounded `selectors.detail_pages` option. When the detail HTML publishes the venue and the listing dates are correct, see [Venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
 
+When a Tier 1 card shares one date label across several showtimes, see
+[Multi-occurrence consolidation](../../docs/integration/scraper.md#multi-occurrence-consolidation)
+for `selectors.date_selectors_repeat_singletons`.
+
+When a Tier 1 or Tier 2 listing embeds a venue name inside other text, see
+[Venue names embedded in other text](../../docs/integration/scraper.md#venue-names-embedded-in-other-text)
+for `selectors.location_pattern`.
+
 ### Standard CSS selectors
 
 All selectors use standard CSS syntax (e.g. `.class-name`, `#id`, `tag`, `tag.class`).

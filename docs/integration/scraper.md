@@ -1203,6 +1203,13 @@ This happens automatically across all code paths (Tier 1, Tier 2, sitemap-based
 discovery). No special configuration is needed beyond a correctly-scoped
 `date_selectors` config that matches per-row elements.
 
+For Tier 1 cards that publish one date label followed by several showtimes on
+that date, set `date_selectors_repeat_singletons: true` alongside at least two
+`date_selectors` under the listing's `selectors`. A date selector that matches
+exactly one element contributes that value to every row in the card. Selectors
+with multiple matches still contribute their values in row order. Verify that
+the singleton values apply to all rows in the dry run.
+
 **Grouping rules:**
 
 - Events with the same URL and name are grouped and consolidated into one event
@@ -1403,6 +1410,25 @@ Both warnings are part of the run's quality warnings and are persisted in
 caps that were hit.
 
 ### Reusable linked details and supplemental feeds
+
+#### Venue names embedded in other text
+
+Tier 1 and Tier 2 listing selectors can use `location_pattern` when the published
+venue occupies part of the text or attribute matched by the CSS `location`
+selector. Supply a Go regular expression with exactly one capture group. The
+scraper uses the trimmed capture from the first match. In text extraction,
+`<br>` becomes a newline. A
+missing match leaves the extracted location empty, so any configured default
+venue can still apply.
+
+```yaml
+selectors:
+  location: "h4.program-date"
+  location_pattern: '^[^\r\n]*?\|[ \t]*([^\r\n]+)'
+```
+
+This example extracts the venue after `|` on the first line. Check that the
+venue and the extracted start time describe the same performance.
 
 #### Linked event and venue details
 

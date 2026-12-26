@@ -10,6 +10,14 @@ license: "CC0-1.0"
 domain: music
 enabled: true
 max_pages: 1
+# The season concert detail pages list this venue. The homepage cards omit it.
+default_location:
+  name: "Trinity-St. Paul's United Church"
+  street_address: "427 Bloor St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5S 1X7"
+  address_country: "CA"
 headless:
   wait_selector: "#concerts h2.heading-title"
   wait_timeout_ms: 15000
