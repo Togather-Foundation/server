@@ -37,7 +37,7 @@ ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 mcp-server.md,741,mcp;key;api;tools;json;server;event;http
 scraper.md,2718,source;url;event;events;scrape;sources;server;scraper
-source-discovery.md,188,node;discovery;maintenance;repair;inventory;ledger;platform;draft
+source-discovery.md,204,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/
 api-contract-v1.md,706,event;json;type;events;api;string;https;name

@@ -16,9 +16,11 @@ and drives the repo's ./server binary.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -27,10 +29,12 @@ import time
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 REPO: Path
 STATE: Path
-AUTO_WARNINGS = {"missing_description", "place_possible_duplicate", "cross_week_series_companion"}
+AUTO_WARNINGS = {"missing_description", "cross_week_series_companion"}
+EVENT_DUPLICATE_WARNINGS = {"potential_duplicate", "near_duplicate_of_new_event"}
 
 
 def server_run(args: list[str], timeout: int = 180) -> subprocess.CompletedProcess:
@@ -46,7 +50,9 @@ def server_run(args: list[str], timeout: int = 180) -> subprocess.CompletedProce
 def server_json(args: list[str]):
     proc = server_run([*args, "--json"])
     if proc.returncode:
-        raise RuntimeError(f"server review {args[1]} failed (exit {proc.returncode})")
+        detail = safe_server_detail(proc.stderr)
+        suffix = f": {detail}" if detail else ""
+        raise RuntimeError(f"server review {args[1]} failed (exit {proc.returncode}){suffix}")
     return json.loads(proc.stdout)
 
 
@@ -54,6 +60,19 @@ def _short(value, limit: int) -> str:
     printable = "".join(char if char.isprintable() else " " for char in str(value or ""))
     text = " ".join(printable.split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def safe_server_detail(value: str | None) -> str:
+    """Bound server diagnostics after removing common credential-bearing forms."""
+    text = str(value or "")
+    key = os.environ.get("TOGATHER_ADMIN_API_KEY")
+    if key:
+        for form in (key, quote(key, safe=""), quote_plus(key)):
+            text = text.replace(form, "[redacted]")
+    # URLs in errors can contain user credentials or signed paths and queries.
+    text = re.sub(r"https?://[^\s<>]+", "[redacted URL]", text, flags=re.I)
+    text = re.sub(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+", r"\1 [redacted]", text, flags=re.I)
+    return _short(text, 300)
 
 
 def _plural(count: int, word: str = "items") -> str:
@@ -97,6 +116,19 @@ def warning_codes(item: dict) -> set[str]:
     return {warning["code"] for warning in item.get("warnings") or []}
 
 
+def print_place_evidence(warning: dict) -> None:
+    details = warning.get("details") or {}
+    incoming = ", ".join(details[key] for key in ("new_place_street", "new_place_locality") if details.get(key))
+    print(f"      venue to check: {_short(details.get('new_place_name'), 60) or '-'} @ {_short(incoming, 85) or '-'}")
+    matches = details.get("matches") or []
+    for match in matches[:4]:
+        address = ", ".join(match[key] for key in ("address_street", "address_locality") if match.get(key))
+        print(f"      similar venue: {_short(match.get('name'), 60) or '-'} @ {_short(address, 85) or '-'}")
+    if len(matches) > 4:
+        print(f"      ({len(matches) - 4} more venue matches in the review item)")
+    print("      review venue identity before approving the event")
+
+
 def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items: list[dict]) -> None:
     for item in items:
         codes = warning_codes(item)
@@ -110,9 +142,14 @@ def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items
         if detail.get("description"):
             print(f"      desc: {_short(detail['description'], 150)}")
 
-        matches = {match["ulid"]: match for match in detail.get("matches", []) if match.get("ulid")}
+        # Venue candidate ULIDs belong to places and cannot be used in an event consolidation.
+        matches = {}
+        if codes & EVENT_DUPLICATE_WARNINGS:
+            matches = {match["ulid"]: match for match in detail.get("matches", []) if match.get("ulid")}
         for warning in item.get("warnings") or []:
-            if warning["code"] not in {"potential_duplicate", "near_duplicate_of_new_event"}:
+            if warning["code"] == "place_possible_duplicate":
+                print_place_evidence(warning)
+            if warning["code"] not in EVENT_DUPLICATE_WARNINGS:
                 continue
             for match in (warning.get("details") or {}).get("matches") or []:
                 if match.get("ulid"):
@@ -131,7 +168,10 @@ def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items
         same_name = [entry for entry in all_items if name.lower() in (entry.get("eventName") or "").lower()]
         if name.strip() and name.isprintable() and len(same_name) == 1:
             command = ["./server", "review", "batch", "--name", name, "--action", "approve", "--dry-run"]
-            print(f"         if distinct: {shlex.join(command)}")
+            condition = "if distinct"
+            if "place_possible_duplicate" in codes:
+                condition = "if distinct and venue verified" if codes & EVENT_DUPLICATE_WARNINGS else "if venue verified"
+            print(f"         {condition}: {shlex.join(command)}")
         else:
             print("         if distinct: no unique name batch; inspect the matching queue items")
 
@@ -143,7 +183,7 @@ def cmd_queue(args: argparse.Namespace) -> None:
         return
     try:
         names = source_names()
-    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
         print("  source names unavailable; showing IDs")
         names = {}
     by_warning = Counter()
@@ -347,6 +387,15 @@ def atomic_write_json(path: Path, data: dict) -> None:
             staging.unlink(missing_ok=True)
 
 
+def plan_lock(plan_path: Path):
+    """Exclusive lock shared by apply and plan regeneration for this state."""
+    lock_path = plan_path.with_name(plan_path.name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    handle = lock_path.open("a", encoding="utf-8")
+    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+    return handle
+
+
 def read_clusters(path: Path) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["items"] or []
 
@@ -365,7 +414,7 @@ def node_fingerprint() -> str:
     return fingerprint(os.environ.get("TOGATHER_BASE_URL") or "http://localhost:8080")
 
 
-def cmd_series(args: argparse.Namespace) -> None:
+def _cmd_series_locked(args: argparse.Namespace) -> None:
     if args.cluster is not None:
         clusters = read_clusters(args.json_file or STATE / "series.json")
         cluster_at(args.cluster, clusters)
@@ -373,7 +422,17 @@ def cmd_series(args: argparse.Namespace) -> None:
         print(review_block(args.cluster, clusters, full=True, note=decision["note"] if decision else None))
         return
 
-    clusters = read_clusters(args.json_file) if args.json_file else fetch_series(args.days, args.min_events)
+    if args.json_file:
+        clusters = read_clusters(args.json_file)
+    else:
+        try:
+            clusters = fetch_series(args.days, args.min_events)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError("series scan timed out; rerun with a smaller --days window or try again") from error
+        except RuntimeError as error:
+            if re.search(r"\b504\b|gateway timeout|deadline exceeded|request timeout", str(error), re.I):
+                raise RuntimeError("series scan timed out at the server; rerun with a smaller --days window or try again") from error
+            raise
     result = classify(clusters)
     actions, reviews = result["actions"], result["review"]
     plan = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -382,8 +441,9 @@ def cmd_series(args: argparse.Namespace) -> None:
             "clusters": len(clusters), "actions": actions,
             "review": [{"cluster": idx, "name": clusters[idx - 1]["name"]} for idx in reviews]}
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
+    plan_path = STATE / "plan.json"
     atomic_write_json(STATE / "series.json", {"items": clusters})
-    atomic_write_json(STATE / "plan.json", plan)
+    atomic_write_json(plan_path, plan)
 
     total_retire = sum(action["merged"] for action in actions)
     print(f"SERIES {len(clusters)} clusters -> {len(actions)} mechanical actions "
@@ -402,6 +462,16 @@ def cmd_series(args: argparse.Namespace) -> None:
         print("\nNEEDS A DECISION")
         for idx in reviews:
             print(review_block(idx, clusters, note=result["flagged"][idx]["note"]))
+
+
+def cmd_series(args: argparse.Namespace) -> None:
+    # Keep scans and publication serialized with apply. Otherwise an older
+    # scan started before an apply could replace its plan after the apply ends.
+    if args.cluster is not None:
+        _cmd_series_locked(args)
+        return
+    with plan_lock(STATE / "plan.json"):
+        _cmd_series_locked(args)
 
 
 # --------------------------------------------------------------------------- apply
@@ -455,8 +525,12 @@ def validate_action_members(actions: list[dict]) -> None:
         seen.update(ids)
 
 
-def cmd_apply(args: argparse.Namespace) -> None:
-    plan_path = args.plan or STATE / "plan.json"
+def action_identity(action: dict) -> str:
+    """Stable identity shared by mechanical and manually chosen apply actions."""
+    return fingerprint({"canonical": action["canonical"], "retire": sorted(action["retire"])})
+
+
+def _cmd_apply_locked(args: argparse.Namespace, plan_path: Path) -> None:
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
     if plan.get("node") is None and not args.dry_run:
         raise ValueError("run series against the target node to create an executable plan")
@@ -468,36 +542,72 @@ def cmd_apply(args: argparse.Namespace) -> None:
     actions = selected_actions(args, plan, clusters)
     validate_action_members(actions)
 
+    # Persist plan-local action identities in the plan itself. An action is
+    # claimed before the network call: after a crash/timeout its result may be
+    # unknown, so it must not be replayed by a later apply invocation. A new
+    # series scan creates a new plan and therefore a fresh checkpoint.
+    checkpoint = plan.setdefault("apply_state", {})
+    if not isinstance(checkpoint, dict):
+        raise ValueError("invalid apply checkpoint in plan; rerun series")
+
     attempted = succeeded = done = failures = 0
+    skipped_checkpoint = 0
     for action in actions:
         count = len(action["retire"])
         label = _short(action["label"], 90)
+        identity = action_identity(action)
+        if identity in checkpoint:
+            skipped_checkpoint += 1
+            print(f"SKIP rank {action['rank']} {label}: already {checkpoint[identity]} in this plan")
+            continue
         if attempted + count > args.budget:
-            print(f"BUDGET stop before rank {action['rank']} ({label}); used {attempted}/{args.budget}")
-            break
+            print(f"BUDGET skip rank {action['rank']} ({label}); needs {count}, remaining {args.budget - attempted}")
+            continue
         attempted += count
         command = ["review", "consolidate", action["canonical"], *action["retire"], "--transfer-occurrences"]
         if args.dry_run:
             command.append("--dry-run")
+        if not args.dry_run:
+            checkpoint[identity] = "in_flight (outcome may be unknown)"
+            atomic_write_json(plan_path, plan)
         try:
             result = server_run(command, timeout=300)
         except subprocess.TimeoutExpired:
             failures += 1
+            if not args.dry_run:
+                checkpoint[identity] = "uncertain after timeout"
+                atomic_write_json(plan_path, plan)
             print(f"FAIL rank {action['rank']} {label}: server timed out")
             continue
         if result.returncode:
             failures += 1
-            print(f"FAIL rank {action['rank']} {label}: server exited {result.returncode}")
+            if not args.dry_run:
+                # The CLI can fail while decoding a response after the server
+                # committed, so any nonzero exit leaves the outcome uncertain.
+                checkpoint[identity] = f"uncertain after exit {result.returncode}"
+                atomic_write_json(plan_path, plan)
+            detail = safe_server_detail(result.stderr)
+            suffix = f": {detail}" if detail else ""
+            print(f"FAIL rank {action['rank']} {label}: server exited {result.returncode}{suffix}")
             continue
+        if not args.dry_run:
+            checkpoint[identity] = "completed"
+            atomic_write_json(plan_path, plan)
         done += 1
         succeeded += count
         tag = "DRY" if args.dry_run else "ok"
         print(f"{tag} {str(action['rank']):>4} {action['kind']:<13} merged={count:>3} {label}")
     outcome = "would_retire" if args.dry_run else "retired"
     print(f"\nSUMMARY actions={done} {outcome}={succeeded} "
-          f"budget_left={args.budget - attempted} failed={failures}")
+          f"budget_left={args.budget - attempted} failed={failures} skipped_checkpoint={skipped_checkpoint}")
     if failures:
         raise SystemExit(1)
+
+
+def cmd_apply(args: argparse.Namespace) -> None:
+    plan_path = args.plan or STATE / "plan.json"
+    with plan_lock(plan_path):
+        _cmd_apply_locked(args, plan_path)
 
 
 def resolve_repo(explicit: Path | None) -> Path:

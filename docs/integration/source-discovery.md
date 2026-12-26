@@ -1,13 +1,13 @@
 <!-- AGENT:NAV
 purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:188
+lines:204
 nav[6]{s,n,name,about}:
-13,176,#Discover and maintain source feeds,~source;url;node;sources;run
-26,60,##Inventory,admin;api;sources;latest;failures
-86,48,##Save and resume a batch,ledger;record;feed;priority;revisit
-134,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
-165,19,##Validate draft quality,dry-run;headless;times;venues;coverage;caps
-184,5,##Test the helper,unittest;python;validation
+13,192,#Discover and maintain source feeds,~node;sources;state;dir;source
+26,74,##Inventory,admin;api;sources;latest;failures
+100,48,##Save and resume a batch,ledger;record;feed;priority;revisit
+148,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
+179,19,##Validate draft quality,dry-run;headless;times;venues;coverage;caps
+198,7,##Test the helper,unittest;python;validation
 -->
 
 # Discover and maintain source feeds
@@ -35,12 +35,17 @@ whose latest run failed or had ingest failures. Investigate repeated empty
 successful runs using recent history and knowledge of the publisher's schedule. [Scraper diagnostics](scraper.md#server-scrape-failures)
 
 For Toronto staging, use the ignored credentials file from the staging deployment.
+Set `deployed_ref` to the revision running on that node. When it is unknown,
+use the local revision as the baseline and state that the config snapshot may
+drift from the deployed node.
 
 ```bash
 umask 077
 source .agent-keys/staging
 state_dir=tmp/source-discovery/toronto-staging
 mkdir -p "$state_dir"
+mkdir -p "$state_dir/snapshot"
+git archive "$deployed_ref" configs/sources | tar -x -C "$state_dir/snapshot"
 admin_token=$(curl --fail --silent --show-error -X POST \
   -H "Authorization: Bearer $TOGATHER_ADMIN_API_KEY" \
   "$TOGATHER_BASE_URL/api/v1/auth/token" | jq -er '.token')
@@ -63,20 +68,29 @@ empty node.
 ```bash
 helper=skills/discover-sources/scripts/discovery.py
 python3 "$helper" report "$state_dir/ledger.json" \
-  --inventory configs/sources --node-inventory "$state_dir/sources.json" \
+  --inventory "$state_dir/snapshot/configs/sources" \
+  --node-inventory "$state_dir/sources.json" \
   > "$state_dir/report.json"
 ```
 
-Fetch diagnostics for a queued config with the JWT from the inventory step.
-The scraper admin API requires the exchanged JWT.
+Generate a compact repair brief with the report, config snapshot, and diagnostics
+directory. The helper exchanges the admin key for a node JWT, fetches diagnostics
+for selected sources, and saves each response as
+`<source-name>.diagnostics.json` in the state directory. Keep these files private;
+they can contain source URLs and failure details. A later brief can reuse saved
+evidence without another fetch by omitting `--fetch`.
 
 ```bash
-if source_name=$(jq -er '.repairs[0].name // empty' "$state_dir/report.json"); then
-  env -u TOGATHER_BASE_URL SEL_SERVER_URL="$TOGATHER_BASE_URL" \
-    TOGATHER_ADMIN_TOKEN="$admin_token" ./server scrape failures --source "$source_name" --json > "$state_dir/$source_name.json"
-fi
-unset admin_token
+python3 "$helper" brief "$state_dir/report.json" \
+  --configs "$state_dir/snapshot/configs/sources" \
+  --diagnostics-dir "$state_dir" --fetch --count 5 --no-tickets
 ```
+
+The brief shows latest run counts, grouped failures with example URLs, quality
+warnings, recent history, config digest, prior ledger notes, and ticket matches.
+Use it to decide what is covered, deferred, or needs a repair ticket. See the
+[repair pass instructions](../../skills/discover-sources/SKILL.md#cron-repair-pass)
+for the full handoff workflow.
 
 If a source fix is underway in another branch or session, skip it
 and report who owns it. Validate changes against a temporary copy of its config.
@@ -184,5 +198,7 @@ sample leaves coverage uncertain. [Coverage caps](scraper.md#coverage-caps-and-t
 ## Test the helper
 
 ```bash
-python3 -B -m unittest discover -s skills/discover-sources/scripts -v
+make test-skill-briefs
 ```
+
+The target runs both helper suites with Python 3 and PyYAML installed.

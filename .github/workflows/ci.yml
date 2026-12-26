@@ -20,11 +20,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Install shell test dependencies
-        run: sudo apt-get update && sudo apt-get install -y jq ripgrep
+      - name: Install tooling test dependencies
+        run: sudo apt-get update && sudo apt-get install -y jq ripgrep python3-yaml
 
       - name: Test operational safeguards without a live database
         run: make test-tooling
+
+      - name: Test operator briefs
+        run: make test-skill-briefs SKILL_PYTHON=/usr/bin/python3
 
   lint-docs:
     name: Documentation Checks

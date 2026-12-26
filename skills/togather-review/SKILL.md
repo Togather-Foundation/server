@@ -33,17 +33,28 @@ Use the same state directory throughout the pass.
 
 1. Run `python3 skills/togather-review/scripts/review_brief.py queue` once.
    Use the printed batch commands and duplicate evidence to decide approvals
-   and consolidations. Dry-run each batch to check its scope before applying it.
+   and consolidations. A `place_possible_duplicate` warning alone is not a
+   reason to approve or consolidate: it only identifies a possibly duplicate
+   venue, so inspect the event evidence and reach a judgement for each affected
+   item. Dry-run each batch to check its scope before applying it.
 2. Run `python3 skills/togather-review/scripts/review_brief.py series` once.
    Inspect the clusters listed under NEEDS A DECISION and decide whether each cluster is one series or
    should be kept separate. Use `series --cluster N` for full descriptions and
-   members when needed. Record the reason for keeping a cluster separate.
+   members when needed. If the scan times out, rerun with a smaller `--days`
+   window or try again later. Record the reason for keeping a cluster separate.
 3. Preview the mechanical plan with
    `python3 skills/togather-review/scripts/review_brief.py apply --dry-run`.
    Run `apply` to execute the selected actions within the default budget of
-   60 events to retire. Filter mechanical actions with `--only` or `--skip`.
+   60 events to retire. Actions that do not fit are skipped so smaller later
+   actions can still use the remaining budget. Filter mechanical actions with
+   `--only` or `--skip`.
    Use a separate `apply --cluster N,M` for clusters you decided to consolidate
-   and carry forward the remaining budget.
+   and pass `--budget` with the number of retirements left from the pass budget;
+   each invocation has its own budget. The helper records each action in the
+   plan state before sending it. Both live and dry-run apply skip checkpointed
+   actions. A nonzero exit or timeout has an uncertain outcome because the server
+   may have committed before the CLI failed. Verify those events on the node,
+   then run `series` again to create a fresh plan before retrying.
 4. Verify with the queue brief and `series --counts-only`. Report decisions,
    failures, and work left for the next pass.
 
@@ -71,7 +82,10 @@ source .env && ./server review queue --group-by source --key "$TOGATHER_ADMIN_AP
 ### Step 2: Batch approve by source (primary strategy)
 
 For every source that produces real events, batch-approve the entire source
-in one command. The `--source` filter works standalone (no `--name` required):
+in one command only after individually assessing any judgment warnings in that
+source. For example, do not let an unresolved `place_possible_duplicate` item
+ride in a blanket approval; decide whether the event itself is valid first.
+The `--source` filter works standalone (no `--name` required):
 
 ```bash
 source .env && ./server review batch --source "<source-uuid>" --action approve \
@@ -102,8 +116,9 @@ and a suppressed code that was present is audit-INFO-logged. See
 
 ### Step 3: Batch approve remaining patterns by name
 
-For any pending items not caught by Step 2, group by name and batch-approve
-recurring series by name substring. Try the most prominent words first
+For any pending items not caught by Step 2, first assess judgment warnings in
+the matching group. Then group by name and batch-approve recurring series by
+name substring. Try the most prominent words first
 (splitting on spaces). Handle unicode apostrophes with U+2019 character:
 
 ```bash
@@ -266,7 +281,8 @@ their source. A non-zero queue is not by itself a reason to hand work to a human
 - **NEVER use `read_file` on `.env` files.** It is blocked by the security
   scanner. Use `source .env &&` as a prefix to your terminal commands instead.
 - **Batch approve unknown sources too.** When in doubt about a source, batch-approve
-  it. Wrong-geography events will be caught by the scraper config, not the review queue.
+  it after individually assessing any judgment warnings in the group. Wrong-geography
+  events will be caught by the scraper config, not the review queue.
 - **Missing description is NOT a reason to reject.** Real events with no
   description are better than no events at all.
 - **409 "already approved" errors are harmless.** Overlapping batches may hit

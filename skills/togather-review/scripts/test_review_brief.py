@@ -1,10 +1,16 @@
 """Fixtures and safety checks for the review briefing workflow."""
 
 from argparse import Namespace
+from contextlib import redirect_stdout
 from datetime import date, timedelta
-from subprocess import CompletedProcess
-
-import pytest
+from io import StringIO
+from json import JSONDecodeError
+import os
+from pathlib import Path
+from subprocess import CompletedProcess, TimeoutExpired
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
 
 import review_brief as brief
 
@@ -30,8 +36,7 @@ def series_cluster(prefix, start, *, name=None, venue="venue1", **overrides):
     }
 
 
-@pytest.fixture
-def clusters():
+def sample_clusters():
     start = date(2027, 1, 5)
     items = [
         series_cluster("Single", start),
@@ -50,120 +55,239 @@ def clusters():
     return items
 
 
-def test_classify(clusters):
-    result = brief.classify(clusters)
-    actions = result["actions"]
+class ReviewBriefTests(TestCase):
+    def test_classify(self):
+        clusters = sample_clusters()
+        result = brief.classify(clusters)
+        actions = result["actions"]
 
-    assert [(item["rank"], item["kind"], item["clusters"]) for item in actions] == [
-        (1, "clean-family", [2, 3]), (2, "clean-single", [1]), (3, "topup", [4]),
-    ]
-    assert actions[0]["canonical"] == "FamilyA0"
-    assert actions[0]["retire"] == ["FamilyA1", "FamilyB0", "FamilyB1"]
-    assert actions[2]["canonical"] == "Topup1"
-    assert result["review"] == [5, 6, 7]
-    assert [result["flagged"][index]["kind"] for index in result["review"]] == [
-        "topup-dup-dates", "content-varies", "name-drifting",
-    ]
+        assert [(item["rank"], item["kind"], item["clusters"]) for item in actions] == [
+            (1, "clean-family", [2, 3]), (2, "clean-single", [1]), (3, "topup", [4]),
+        ]
+        assert actions[0]["canonical"] == "FamilyA0"
+        assert actions[0]["retire"] == ["FamilyA1", "FamilyB0", "FamilyB1"]
+        assert actions[2]["canonical"] == "Topup1"
+        assert result["review"] == [5, 6, 7]
+        assert [result["flagged"][index]["kind"] for index in result["review"]] == [
+            "topup-dup-dates", "content-varies", "name-drifting",
+        ]
 
+    def test_family_requires_same_venue_and_nonoverlapping_dates(self):
+        start = date(2027, 1, 5)
+        first = series_cluster("First", start, name="Family")
+        other_venue = series_cluster("Other", start, name="Family", venue="venue2")
+        same_venue = series_cluster("Same", start, name="Family")
 
-def test_family_requires_same_venue_and_nonoverlapping_dates():
-    start = date(2027, 1, 5)
-    first = series_cluster("First", start, name="Family")
-    other_venue = series_cluster("Other", start, name="Family", venue="venue2")
-    same_venue = series_cluster("Same", start, name="Family")
+        result = brief.classify([first, other_venue, same_venue])
 
-    result = brief.classify([first, other_venue, same_venue])
+        assert [item["clusters"] for item in result["actions"]] == [[2]]
+        assert result["review"] == [1, 3]
+        assert result["flagged"][1]["kind"] == "family-dup-dates"
 
-    assert [item["clusters"] for item in result["actions"]] == [[2]]
-    assert result["review"] == [1, 3]
-    assert result["flagged"][1]["kind"] == "family-dup-dates"
+    def test_queue_summarizes_and_keeps_mixed_batches_out(self):
+        items = [
+            {"id": 1, "sourceId": "source1", "warnings": [{"code": "missing_description"}]},
+            {"id": 2, "sourceId": "source2", "warnings": [{"code": "cross_week_series_companion"}]},
+            {"id": 3, "eventId": "Event3", "eventName": "Artist's concert", "sourceId": "source1",
+             "eventStartTime": "2027-01-06T18:00:00-05:00", "warnings": [
+                 {"code": "missing_description"},
+                 {"code": "potential_duplicate", "details": {"matches": [
+                     {"ulid": "Match1", "name": "Artist's concert", "location": {"name": "Library"},
+                      "startDate": "2027-01-06T18:00:00-05:00", "similarity": 0.98},
+                 ]}},
+             ]},
+        ]
+        looked_up = []
 
+        def detail(item_id):
+            looked_up.append(item_id)
+            return {"venue": "Library", "description": "A concert"}
 
-def test_queue_summarizes_and_keeps_mixed_batches_out(monkeypatch, capsys):
-    items = [
-        {"id": 1, "sourceId": "source1", "warnings": [{"code": "missing_description"}]},
-        {"id": 2, "sourceId": "source2", "warnings": [{"code": "cross_week_series_companion"}]},
-        {"id": 3, "eventId": "Event3", "eventName": "Artist's concert", "sourceId": "source1",
-         "eventStartTime": "2027-01-06T18:00:00-05:00", "warnings": [
-             {"code": "missing_description"},
-             {"code": "potential_duplicate", "details": {"matches": [
-                 {"ulid": "Match1", "name": "Artist's concert", "location": {"name": "Library"},
-                  "startDate": "2027-01-06T18:00:00-05:00", "similarity": 0.98},
-             ]}},
-         ]},
-    ]
-    looked_up = []
+        captured = StringIO()
+        with (
+            patch.object(brief, "queue_items", return_value=items),
+            patch.object(brief, "source_names", return_value={"source1": "Listings", "source2": "Library"}),
+            patch.object(brief, "_item_detail", side_effect=detail),
+            redirect_stdout(captured),
+        ):
+            brief.cmd_queue(Namespace())
 
-    def detail(item_id):
-        looked_up.append(item_id)
-        return {"venue": "Library", "description": "A concert"}
+        output = captured.getvalue()
+        self.assertIn("QUEUE 3 pending", output)
+        self.assertIn("missing_description 2", output)
+        self.assertIn("Listings 2 [auto 1, decide 1]", output)
+        self.assertNotIn("--warning missing_description --action approve", output)
+        self.assertNotIn("--source source1 --action approve", output)
+        self.assertIn("--source source2 --action approve --dry-run", output)
+        self.assertIn("desc: A concert", output)
+        assert "Match1" in output and "sim=0.98" in output
+        self.assertIn("consolidate Match1 Event3 --transfer-occurrences --dry-run", output)
+        self.assertIn("--name 'Artist'\"'\"'s concert' --action approve --dry-run", output)
+        assert looked_up == [3]
 
-    monkeypatch.setattr(brief, "queue_items", lambda: items)
-    monkeypatch.setattr(brief, "source_names", lambda: {"source1": "Listings", "source2": "Library"})
-    monkeypatch.setattr(brief, "_item_detail", detail)
+    def test_series_pages_all_clusters(self):
+        clusters = sample_clusters()
+        offsets = []
 
-    brief.cmd_queue(Namespace())
+        def response(args):
+            offset = int(args[args.index("--offset") + 1])
+            offsets.append(offset)
+            return ({"items": clusters[:2], "total_clusters": len(clusters), "truncated": True}
+                    if offset == 0 else
+                    {"items": clusters[2:], "total_clusters": len(clusters), "truncated": False})
 
-    output = capsys.readouterr().out
-    assert "QUEUE 3 pending" in output
-    assert "missing_description 2" in output
-    assert "Listings 2 [auto 1, decide 1]" in output
-    assert "--warning missing_description --action approve" not in output
-    assert "--source source1 --action approve" not in output
-    assert "--source source2 --action approve --dry-run" in output
-    assert "desc: A concert" in output
-    assert "Match1" in output and "sim=0.98" in output
-    assert "consolidate Match1 Event3 --transfer-occurrences --dry-run" in output
-    assert "--name 'Artist'\"'\"'s concert' --action approve --dry-run" in output
-    assert looked_up == [3]
+        with patch.object(brief, "server_json", side_effect=response):
+            self.assertEqual(brief.fetch_series(90), clusters)
+        assert offsets == [0, 2]
 
+    def test_place_duplicate_needs_judgment_and_has_venue_evidence(self):
+        item = {
+            "id": 5, "eventId": "Event5", "eventName": "Matinee", "sourceId": "source5",
+            "warnings": [{"code": "place_possible_duplicate", "details": {
+                "new_place_name": "New Library", "new_place_street": "99 Main St",
+                "matches": [{"ulid": "Venue5", "name": "Library", "address_street": "100 Main St"}],
+            }}],
+        }
+        captured = StringIO()
+        with (
+            patch.object(brief, "queue_items", return_value=[item]),
+            patch.object(brief, "source_names", return_value={"source5": "Listings"}),
+            patch.object(brief, "_item_detail", return_value={"matches": [{"ulid": "RelatedEvent"}]}),
+            redirect_stdout(captured),
+        ):
+            brief.cmd_queue(Namespace())
 
-def test_series_pages_all_clusters(monkeypatch, clusters):
-    offsets = []
+        output = captured.getvalue()
+        self.assertIn("Listings 1 [auto 0, decide 1]", output)
+        self.assertIn("venue to check: New Library @ 99 Main St", output)
+        self.assertIn("similar venue: Library @ 100 Main St", output)
+        self.assertNotIn("--warning place_possible_duplicate", output)
+        self.assertNotIn("--source source5", output)
+        self.assertNotIn("review consolidate", output)
+        self.assertIn("if venue verified: ./server review batch --name Matinee", output)
 
-    def response(args):
-        offset = int(args[args.index("--offset") + 1])
-        offsets.append(offset)
-        return ({"items": clusters[:2], "total_clusters": len(clusters), "truncated": True}
-                if offset == 0 else
-                {"items": clusters[2:], "total_clusters": len(clusters), "truncated": False})
+    def test_queue_keeps_counts_when_source_names_are_invalid_json(self):
+        item = {"id": 1, "sourceId": "source1", "warnings": [{"code": "missing_description"}]}
+        captured = StringIO()
+        with (
+            patch.object(brief, "queue_items", return_value=[item]),
+            patch.object(brief, "source_names", side_effect=JSONDecodeError("invalid JSON", "", 0)),
+            redirect_stdout(captured),
+        ):
+            brief.cmd_queue(Namespace())
 
-    monkeypatch.setattr(brief, "server_json", response)
-    assert brief.fetch_series(90) == clusters
-    assert offsets == [0, 2]
+        output = captured.getvalue()
+        self.assertIn("source names unavailable", output)
+        self.assertIn("source1 1 [auto 1, decide 0]", output)
+        self.assertIn("--warning missing_description --action approve --dry-run", output)
 
+    def write_plan(self, clusters):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name)
+        state = {
+            "node": brief.node_fingerprint(), "snapshot": brief.fingerprint(clusters),
+            **brief.classify(clusters),
+        }
+        brief.atomic_write_json(path / "plan.json", state)
+        brief.atomic_write_json(path / "series.json", {"items": clusters})
+        return path, state
 
-def test_apply_bounds_retire_attempts_and_always_transfers(monkeypatch, tmp_path, capsys, clusters):
-    monkeypatch.setattr(brief, "STATE", tmp_path, raising=False)
-    state = {"node": brief.node_fingerprint(), "snapshot": brief.fingerprint(clusters),
-             "actions": brief.classify(clusters)["actions"]}
-    state["actions"][0].update(merged=0, transfer=False)
-    brief.atomic_write_json(tmp_path / "plan.json", state)
-    brief.atomic_write_json(tmp_path / "series.json", {"items": clusters})
-    invocations = []
+    def test_apply_bounds_retire_attempts_and_always_transfers(self):
+        path, state = self.write_plan(sample_clusters())
+        state["actions"][0].update(merged=0, transfer=False)
+        brief.atomic_write_json(path / "plan.json", state)
+        captured = StringIO()
+        args = Namespace(plan=path / "plan.json", dry_run=True, budget=3, only=None, skip=None, cluster=None)
+        with (
+            patch.object(brief, "server_run", return_value=CompletedProcess([], 1, stderr="admin response")) as run,
+            redirect_stdout(captured),
+            self.assertRaises(SystemExit) as error,
+        ):
+            brief.cmd_apply(args)
 
-    def run(command, timeout):
-        invocations.append(command)
-        return CompletedProcess(command, returncode=1, stderr="admin response")
+        self.assertEqual(error.exception.code, 1)
+        run.assert_called_once_with(
+            ["review", "consolidate", "FamilyA0", "FamilyA1", "FamilyB0", "FamilyB1",
+             "--transfer-occurrences", "--dry-run"], timeout=300,
+        )
+        output = captured.getvalue()
+        self.assertIn("FAIL rank 1", output)
+        self.assertIn("admin response", output)
+        self.assertIn("budget_left=0", output)
 
-    monkeypatch.setattr(brief, "server_run", run)
-    args = Namespace(plan=None, dry_run=True, budget=3, only=None, skip=None, cluster=None)
+    def test_apply_rejects_wrong_node_before_any_server_command(self):
+        path, state = self.write_plan(sample_clusters())
+        state["node"] = "other-node"
+        brief.atomic_write_json(path / "plan.json", state)
+        with patch.object(brief, "server_run") as run:
+            with self.assertRaisesRegex(ValueError, "different TOGATHER_BASE_URL"):
+                brief.cmd_apply(Namespace(plan=path / "plan.json", dry_run=False))
+        run.assert_not_called()
 
-    with pytest.raises(SystemExit) as error:
-        brief.cmd_apply(args)
+    def test_apply_skips_oversized_action_and_does_not_repeat_successes(self):
+        start = date(2027, 1, 5)
+        clusters = [series_cluster(f"Big{i}", start + timedelta(weeks=i * 2), name="Big") for i in range(3)]
+        clusters += [series_cluster("SmallA", start), series_cluster("SmallB", start)]
+        path, state = self.write_plan(clusters)
+        self.assertEqual([len(item["retire"]) for item in state["actions"]], [5, 1, 1])
+        args = Namespace(plan=path / "plan.json", dry_run=False, budget=4, only=None, skip=None, cluster=None)
+        captured = StringIO()
+        with (
+            patch.object(brief, "server_run", return_value=CompletedProcess([], 0)) as run,
+            redirect_stdout(captured),
+        ):
+            brief.cmd_apply(args)
+            brief.cmd_apply(args)
 
-    assert error.value.code == 1
-    assert invocations == [["review", "consolidate", "FamilyA0", "FamilyA1", "FamilyB0", "FamilyB1",
-                            "--transfer-occurrences", "--dry-run"]]
-    output = capsys.readouterr().out
-    assert "FAIL rank 1" in output and "BUDGET stop before rank 2" in output
-    assert "budget_left=0" in output
-    assert "admin response" not in output
+        self.assertEqual([call.args[0][2] for call in run.call_args_list], ["SmallA0", "SmallB0"])
+        self.assertIn("budget_left=2", captured.getvalue())
 
+    def test_apply_dry_run_preserves_plan_and_uncertain_action_is_not_reissued(self):
+        path, _ = self.write_plan(sample_clusters())
+        plan = path / "plan.json"
+        original = plan.read_bytes()
+        args = Namespace(plan=plan, dry_run=True, budget=3, only=[1], skip=None, cluster=None)
+        with (
+            patch.object(brief, "server_run", return_value=CompletedProcess([], 0)) as run,
+            redirect_stdout(StringIO()),
+        ):
+            brief.cmd_apply(args)
+        run.assert_called_once()
+        self.assertEqual(plan.read_bytes(), original)
 
-def test_apply_rejects_wrong_node_before_any_server_command(monkeypatch, tmp_path, clusters):
-    monkeypatch.setattr(brief, "STATE", tmp_path, raising=False)
-    brief.atomic_write_json(tmp_path / "plan.json", {"node": "other-node"})
+        args.dry_run = False
+        with (
+            patch.object(brief, "server_run", side_effect=TimeoutExpired("server", 300)) as run,
+            redirect_stdout(StringIO()),
+        ):
+            with self.assertRaises(SystemExit):
+                brief.cmd_apply(args)
+            brief.cmd_apply(args)
+        run.assert_called_once()
 
-    with pytest.raises(ValueError, match="different TOGATHER_BASE_URL"):
-        brief.cmd_apply(Namespace(plan=None, dry_run=False))
+    def test_server_error_detail_is_bounded_and_redacted(self):
+        text = (
+            "node error\nAuthorization: Bearer bearer-fixture "
+            "https://user:password@node.invalid/path?token=query-fixture "
+            "key-fixture " + "x" * 400
+        )
+        with patch.dict(os.environ, {"TOGATHER_ADMIN_API_KEY": "key-fixture"}):
+            detail = brief.safe_server_detail(text)
+        self.assertIn("node error", detail)
+        for secret in ("bearer-fixture", "password", "query-fixture", "key-fixture"):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, detail)
+        self.assertNotIn("\n", detail)
+        self.assertLessEqual(len(detail), 300)
+
+    def test_series_gateway_timeout_advises_narrower_window_without_replacing_plan(self):
+        path, _ = self.write_plan(sample_clusters())
+        original = (path / "plan.json").read_bytes()
+        with (
+            patch.object(brief, "STATE", path, create=True),
+            patch.object(brief, "fetch_series", side_effect=RuntimeError("server returned 504")),
+            self.assertRaisesRegex(RuntimeError, "smaller --days window"),
+        ):
+            brief.cmd_series(Namespace(cluster=None, json_file=None, days=90, min_events=3))
+        self.assertEqual((path / "plan.json").read_bytes(), original)

@@ -14,8 +14,9 @@ write scraper source configuration.
 
 ### [discover-sources](discover-sources/)
 
-Find local event feeds, reuse platform recipes, and draft fixes for broken scrapers.
-Resume with the same node-local checkpoint.
+Find local event feeds, reuse platform recipes, and triage broken scrapers. The
+repair workflow summarizes evidence and hands confirmed fixes off for separate
+implementation and validation. Resume with the same node-local checkpoint.
 
 ### [release](release/)
 
