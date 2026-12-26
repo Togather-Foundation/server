@@ -1,38 +1,84 @@
-# CLI Reference
+# CLI reference
 
-Complete command table for the `server review` subcommand.
+Run from the checkout with `TOGATHER_ADMIN_API_KEY` and `TOGATHER_BASE_URL`
+exported for the node.
 
 | Task | Command |
 |------|---------|
 | Overview | `./server review stats` |
-| List pending | `./server review queue` |
-| Paginate | `./server review queue --limit 200 --offset 200` |
-| Output to file | `./server review queue --json --output /tmp/queue.json` |
-| Group by name | `./server review queue --group-by name` |
-| Group by source | `./server review queue --group-by source` |
-| Group by warning | `./server review queue --group-by warning` |
-| Inspect one | `./server review check <id>` |
-| Approve one | `./server review approve <id> --notes "..."` |
-| Reject one | `./server review reject <id> --reason "..."` |
-| Batch by source | `./server review batch --source <uuid> --action approve` |
-| Batch by name | `./server review batch --name "substring" --action approve` |
-| Batch by warning | `./server review batch --warning missing_description --action approve` |
-| Merge into primary | `./server review merge <primary-ulid> <new-ulid> --transfer-occurrences` |
-| Find suppressed weekly series | `./server review series --days 90` |
+| List pending items | `./server review queue` |
+| Summarize the queue | `./server review queue --group-by warning` (also accepts `name` or `source`) |
+| Inspect one queue entry | `./server review check <review-id>` |
+| Approve by source | `./server review batch --source <uuid> --action approve` |
+| Approve by name | `./server review batch --name "<substring>" --action approve` |
+| Approve by warning | `./server review batch --warning missing_description --action approve` |
+| Preview a batch | Append `--dry-run` to the batch command |
+| Find weekly series across the node | `./server review series --days 90 --limit 20` |
+| Page series candidates | `./server review series --limit 20 --offset 20` |
+| Investigate one source | `./server review series --source <source-uuid> --days 90` |
 | List provenance sources and UUIDs | `./server review sources --days 90 --limit 50` |
-| Page sources in name and UUID order | `./server review sources --offset 50 --limit 50 --json` |
-| Include sources with zero events in the window | `./server review sources --include-empty` |
-| Scope series to one source | `./server review series --source <source-uuid> --limit 20` |
-| Page series candidates | `./server review series --offset 20 --limit 20` |
-| Include recent past | `./server review series --days 90 --lookback-days 30` |
-| Find season breaks up to 35 days | `./server review series --gap-days 35 --min-events 2` |
-| Series JSON output | `./server review series --days 90 --json` |
+| Page sources including empty ones | `./server review sources --offset 50 --limit 50 --include-empty --json` |
+| Include recent past occurrences | `./server review series --days 90 --lookback-days 30` |
+| Find series across season breaks | `./server review series --gap-days 35 --min-events 2` |
+| Merge a single duplicate into a primary | `./server review merge <primary-ulid> <duplicate-ulid> --transfer-occurrences` |
 | Consolidate a series | `./server review consolidate <canonical-ulid> <member-ulids...> --transfer-occurrences` |
-| Consolidate (3+ events) | `./server review consolidate <canonical-ulid> <dup1> <dup2>` |
-| Fix dates | `./server review fix <id> --start-date 2026-06-15T19:00:00-04:00` |
-| Dry-run any batch | append `--dry-run` to batch commands |
+| Fix a start date | `./server review fix <review-id> --start-date 2026-06-15T19:00:00-04:00` |
+
+`merge` accepts exactly two event ULIDs. Use `consolidate` for series. It
+accepts the canonical event ULID followed by one or more retiring member
+ULIDs. Both commands retire the duplicate events and use the same
+consolidation API. Always pass `--transfer-occurrences` to copy occurrences
+before the retired rows are deleted. Both commands accept `--dry-run`.
 
 `--gap-days` accepts 7–35 (default 7) and caps the number of days between
 linked weekly occurrences. Clusters joined across a longer gap have
 `gap_bridged: true` in JSON. Inspect each flagged candidate before deciding
 whether to consolidate.
+
+## JSON shapes
+
+Use the brief helper to consume the CLI output during scheduled passes. The
+fields below describe the data for scripting.
+
+- `review queue --json` emits the filtered items as a top-level array or
+  `null` when empty. Items
+  include numeric `id`, event ULID `eventId`, `status`, `warnings` with
+  `code` and `message`, and when available `eventName`, `eventStartTime`,
+  `sourceId`, `occurrenceCount`, and `duplicateOfEventUlid`. Match details,
+  when present, are nested under `warnings[].details.matches`.
+- `review check <review-id> --json` emits one object with the queue fields,
+  `original`, `normalized`, `changes`, and optional `occurrences` and
+  `relatedEvents`. Related events include `ulid`, `name`, `venueName`,
+  `occurrences`, and optional `similarity`.
+- `review series --json` emits an object with `items`, `total_clusters`, and
+  `truncated`. Each cluster provides `suggested_canonical_ulid`, `name`,
+  `venue`, `members`, `distinct_descriptions`, `content_varies`,
+  `descriptions_truncated`, and `gap_bridged`. Members include `ulid`,
+  `name`, `start_date`, and `occurrence_count`. Page with `--offset` until
+  you have accumulated `total_clusters` items.
+
+## Review briefs
+
+Use `python3 skills/togather-review/scripts/review_brief.py [--repo PATH] [--state PATH]`
+followed by a command from the table. Without `--repo`, the helper uses the
+current Git checkout. State defaults to `TOGATHER_REVIEW_STATE` when set.
+Otherwise the helper uses a checkout-specific directory under
+`${XDG_STATE_HOME:-$HOME/.local/state}/togather-review`. Run `series` and
+`apply` with the same state path so `apply` reads the matching plan and
+series snapshot. For example, run
+`python3 skills/togather-review/scripts/review_brief.py --state "$state_dir" apply --dry-run`.
+
+| Command | Result |
+|---------|--------|
+| `queue` | Pending counts, batch commands, and evidence for duplicate judgments |
+| `series [--days 90] [--min-events 3]` | Mechanical plan and clusters requiring judgment |
+| `series --counts-only` | Summary counts |
+| `series --cluster N` | Full description and member evidence for a cluster |
+| `apply [--budget 60] [--dry-run]` | Execute or preview selected consolidations in rank order |
+| `apply --only R`, `apply --skip R` | Select or exclude mechanical actions by rank |
+| `apply --cluster N,M` | Consolidate clusters selected after review. Use separately from rank filters. |
+
+The budget counts events selected for retirement, including attempted actions
+that fail. Each live apply requires a plan generated against the same node.
+
+Every consolidation generated by the helper passes `--transfer-occurrences`.
