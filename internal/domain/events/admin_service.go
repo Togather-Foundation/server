@@ -1370,6 +1370,10 @@ func (s *AdminService) RejectEventWithReview(ctx context.Context, eventULID stri
 		return nil, fmt.Errorf("review entry %d has already been %s: %w", reviewID, review.Status, ErrConflict)
 	}
 
+	if err := review.CheckRejectAllowed(); err != nil {
+		return nil, err
+	}
+
 	// Lock the event and get its data for tombstone generation.
 	event, err := lockLiveReviewedEvent(ctx, txRepo, review, eventULID)
 	if err != nil {

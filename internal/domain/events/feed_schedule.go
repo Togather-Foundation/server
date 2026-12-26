@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +14,9 @@ import (
 )
 
 const feedScheduleChanged = "feed_schedule_changed"
+const feedScheduleDeclinedBy = "declinedBy"
+
+var ErrDeclineFeedScheduleRequired = errors.New("decline the feed schedule change before rejecting the review")
 
 // feedScheduleWarning compares the slots reported by the feed with the stored
 // event. A rolling feed can omit old slots without proposing their removal.
@@ -200,15 +204,16 @@ func (s *IngestService) recordFeedScheduleReview(ctx context.Context, event *Eve
 			return nil
 		}
 		reopen := entry != nil && entry.Status != "pending"
-		if reopen && len(entry.Warnings) > 0 {
-			var previous []ValidationWarning
-			if err := json.Unmarshal(entry.Warnings, &previous); err != nil {
-				return fmt.Errorf("read prior review warnings: %w", err)
+		if entry != nil {
+			previous, err := feedReviewWarnings(entry.Warnings)
+			if err != nil {
+				return err
 			}
 			for _, candidate := range previous {
-				if candidate.Code != warning.Code {
+				if candidate.Code != warning.Code || (!reopen && !feedWarningDeclined(candidate)) {
 					continue
 				}
+				delete(candidate.Details, feedScheduleDeclinedBy)
 				priorJSON, err := toJSON([]ValidationWarning{candidate})
 				if err != nil {
 					return fmt.Errorf("marshal prior feed schedule warning: %w", err)
@@ -246,4 +251,91 @@ func (s *IngestService) recordFeedScheduleReview(ctx context.Context, event *Eve
 		return false, fmt.Errorf("record feed schedule review: %w", err)
 	}
 	return pending, nil
+}
+
+func feedReviewWarnings(payload []byte) ([]ValidationWarning, error) {
+	var warnings []ValidationWarning
+	if len(payload) != 0 {
+		if err := json.Unmarshal(payload, &warnings); err != nil {
+			return nil, fmt.Errorf("read review warnings: %w", err)
+		}
+	}
+	return warnings, nil
+}
+
+func feedWarningDeclined(warning ValidationWarning) bool {
+	_, declined := warning.Details[feedScheduleDeclinedBy]
+	return declined
+}
+
+// CheckRejectAllowed protects an event from rejection while its feed proposal is pending.
+func (review *ReviewQueueEntry) CheckRejectAllowed() error {
+	warnings, err := feedReviewWarnings(review.Warnings)
+	if err != nil {
+		return err
+	}
+	for _, warning := range warnings {
+		if warning.Code == feedScheduleChanged && !feedWarningDeclined(warning) {
+			return ErrDeclineFeedScheduleRequired
+		}
+	}
+	return nil
+}
+
+func (s *AdminService) DeclineFeedScheduleChange(ctx context.Context, reviewID int, reviewedBy string, proposal ValidationWarning) error {
+	repo, tx, err := s.repo.BeginTx(ctx)
+	if err != nil {
+		return fmt.Errorf("begin decline feed schedule change: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	review, err := repo.LockReviewQueueEntryForUpdate(ctx, reviewID)
+	if err != nil {
+		return fmt.Errorf("lock feed schedule review: %w", err)
+	}
+	if review.Status != "pending" {
+		return fmt.Errorf("review entry %d is %s: %w", reviewID, review.Status, ErrConflict)
+	}
+	warnings, err := feedReviewWarnings(review.Warnings)
+	if err != nil {
+		return err
+	}
+	found, hasOtherWarnings := false, false
+	for i := range warnings {
+		warning := &warnings[i]
+		if warning.Code != feedScheduleChanged {
+			hasOtherWarnings = true
+			continue
+		}
+		if feedWarningDeclined(*warning) || !reflect.DeepEqual(*warning, proposal) {
+			continue
+		}
+		found = true
+		if warning.Details == nil {
+			warning.Details = make(map[string]any)
+		}
+		warning.Details[feedScheduleDeclinedBy] = reviewedBy
+	}
+	if !found {
+		return fmt.Errorf("review entry %d has no matching pending feed schedule change: %w", reviewID, ErrConflict)
+	}
+	if _, err := lockLiveReviewedEvent(ctx, repo, review, review.EventULID); err != nil {
+		return err
+	}
+	updated, err := toJSON(warnings)
+	if err != nil {
+		return fmt.Errorf("marshal declined feed schedule warning: %w", err)
+	}
+	if _, err := repo.UpdateReviewQueueEntry(ctx, reviewID, ReviewQueueUpdateParams{Warnings: &updated}); err != nil {
+		return fmt.Errorf("record declined feed schedule warning: %w", err)
+	}
+	if !hasOtherWarnings {
+		if _, err := repo.DismissPendingReviewsByEventULIDs(ctx, []string{review.EventULID}, reviewedBy); err != nil {
+			return fmt.Errorf("dismiss feed schedule review: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit declined feed schedule change: %w", err)
+	}
+	return nil
 }

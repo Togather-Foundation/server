@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -1077,4 +1078,32 @@ func (m *MockRepository) FindPlaceByNameAndLocality(_ context.Context, name, loc
 }
 func (m *MockRepository) EventSuppressesCrossWeekWarning(_ context.Context, _ string) (bool, error) {
 	return false, nil
+}
+
+func TestDeclineFeedScheduleChange_RecordsDecision(t *testing.T) {
+	const proposal = `{"code":"feed_schedule_changed","message":"Proposed new slot","details":{"proposedSlots":["2027-01-12"]}}`
+	entry := testReviewQueueEntry(1, "01HTEST0000000000000000001")
+	entry.Warnings = []byte("[" + proposal + "]")
+	repo := new(MockRepository)
+	setupTxMock(repo)
+	repo.On("LockReviewQueueEntryForUpdate", mock.Anything, 1).Return(entry, nil).Once()
+	repo.On("LockEventForUpdate", mock.Anything, entry.EventID).Return(nil).Once()
+	repo.On("GetByULID", mock.Anything, entry.EventULID).Return(&events.Event{LifecycleState: "published"}, nil).Once()
+	repo.On("UpdateReviewQueueEntry", mock.Anything, 1, mock.MatchedBy(func(params events.ReviewQueueUpdateParams) bool {
+		return params.Warnings != nil && bytes.Contains(*params.Warnings, []byte(`"declinedBy":"admin"`))
+	})).Return(entry, nil).Once()
+	repo.On("DismissPendingReviewsByEventULIDs", mock.Anything, []string{entry.EventULID}, "admin").Return([]int{1}, nil).Once()
+	handler := &AdminReviewQueueHandler{
+		Repository:   repo,
+		AdminService: events.NewAdminService(repo, true, "America/Toronto", config.ValidationConfig{}, "https://example.org", zerolog.Nop()),
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/review-queue/1/decline-feed-change", strings.NewReader(proposal))
+	req.SetPathValue("id", "1")
+	req = withAdminUser(req, "admin")
+	rec := httptest.NewRecorder()
+	handler.DeclineFeedScheduleChange(rec, req)
+
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	repo.AssertExpectations(t)
 }

@@ -783,6 +783,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	adminGetReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminReviewQueueHandler.GetReviewQueueEntry))))
 	adminApproveReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminReviewQueueHandler.ApproveReview))))
 	adminRejectReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminReviewQueueHandler.RejectReview))))
+	adminDeclineFeedChange := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminReviewQueueHandler.DeclineFeedScheduleChange))))
 	adminFixReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(http.HandlerFunc(adminReviewQueueHandler.FixReview))))
 
 	adminBulkReview := jwtAuth(adminRateLimit(middleware.AdminRequestSize()(adminReviewQueueHandler.BulkReview(cfg.ReviewQueue.WithDefaults().BulkMaxItems))))
@@ -792,6 +793,7 @@ func NewRouter(cfg config.Config, logger zerolog.Logger, pool *pgxpool.Pool, ver
 	mux.Handle("GET /api/v1/admin/review-queue/{id}", adminGetReview)
 	mux.Handle("POST /api/v1/admin/review-queue/{id}/approve", adminApproveReview)
 	mux.Handle("POST /api/v1/admin/review-queue/{id}/reject", adminRejectReview)
+	mux.Handle("POST /api/v1/admin/review-queue/{id}/decline-feed-change", adminDeclineFeedChange)
 	mux.Handle("POST /api/v1/admin/review-queue/{id}/fix", adminFixReview)
 
 	// Admin identity read + link/reject endpoints (srv-007 P1 T5)

@@ -3,9 +3,14 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/Togather-Foundation/server/internal/config"
+	"github.com/rs/zerolog"
 )
 
 // Feed-scoped event identity: (feed URL, sourceEventID).
@@ -541,6 +546,92 @@ func TestFindByFeedEventID_EmptyArguments(t *testing.T) {
 			}
 			if got != nil {
 				t.Errorf("FindByFeedEventID() = %v, want nil", got)
+			}
+		})
+	}
+}
+
+func TestIngest_FeedIdentity_DecliningProposalPreservesEvent(t *testing.T) {
+	for _, keepPending := range []bool{false, true} {
+		name := "schedule warning only"
+		if keepPending {
+			name = "with unrelated warning"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := NewMockRepository()
+			service := newTestService(repo)
+			admin := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, "https://example.com", zerolog.Nop())
+			start := time.Now().UTC().AddDate(0, 0, 3).Truncate(24 * time.Hour).Add(18 * time.Hour)
+			first := completeEventInputWithSource("Astronomy Group", "https://example.com/eventslist", "event-1", "Example Source")
+			first.StartDate = start.Format(time.RFC3339)
+			initial, err := service.Ingest(ctx, first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hydrateFeedIdentityEvent(t, repo, initial.Event, first.Location.Name)
+			before := *initial.Event
+
+			proposal := first
+			proposal.StartDate = start.Add(time.Hour).Format(time.RFC3339)
+			if _, err := service.Ingest(ctx, proposal); err != nil {
+				t.Fatal(err)
+			}
+			reviews := repo.GetReviewQueueByEventID(before.ID)
+			if len(reviews) != 1 {
+				t.Fatalf("want one review, got %d", len(reviews))
+			}
+			review := reviews[0]
+			wantStatus := "dismissed"
+			if keepPending {
+				wantStatus = "pending"
+				warnings, err := feedReviewWarnings(review.Warnings)
+				if err != nil {
+					t.Fatal(err)
+				}
+				warnings = append(warnings, ValidationWarning{Code: "missing_description"})
+				review.Warnings, err = toJSON(warnings)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			currentWarnings, err := feedReviewWarnings(review.Warnings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			staleWarning := currentWarnings[0]
+			staleWarning.Message = "Earlier proposal"
+			if err := admin.DeclineFeedScheduleChange(ctx, review.ID, "curator", staleWarning); !errors.Is(err, ErrConflict) {
+				t.Fatalf("stale proposal should return conflict, got %v", err)
+			}
+			if err := admin.DeclineFeedScheduleChange(ctx, review.ID, "curator", currentWarnings[0]); err != nil {
+				t.Fatal(err)
+			}
+			warnings, err := feedReviewWarnings(review.Warnings)
+			if err != nil || review.Status != wantStatus || !feedWarningDeclined(warnings[0]) {
+				t.Fatalf("decline not recorded: status %s, warnings %s, err %v", review.Status, review.Warnings, err)
+			}
+			if keepPending && (len(warnings) != 2 || warnings[1].Code != "missing_description") {
+				t.Fatalf("unrelated warning was modified: %s", review.Warnings)
+			}
+			stored, err := repo.GetByULID(ctx, before.ULID)
+			if err != nil || !reflect.DeepEqual(&before, stored) {
+				t.Fatalf("decline modified the event: %+v, err %v", stored, err)
+			}
+			repeat, err := service.Ingest(ctx, proposal)
+			if err != nil || repeat.NeedsReview || review.Status != wantStatus {
+				t.Fatalf("repeat should respect the decline: %+v, status %q, err %v", repeat, review.Status, err)
+			}
+			proposal.StartDate = start.Add(2 * time.Hour).Format(time.RFC3339)
+			changed, err := service.Ingest(ctx, proposal)
+			if err != nil || !changed.NeedsReview || review.Status != "pending" {
+				t.Fatalf("changed proposal should go to review: %+v, status %q, err %v", changed, review.Status, err)
+			}
+			warnings, err = feedReviewWarnings(review.Warnings)
+			if err != nil || !slices.ContainsFunc(warnings, func(w ValidationWarning) bool {
+				return w.Code == feedScheduleChanged && !feedWarningDeclined(w)
+			}) {
+				t.Fatalf("missing active schedule warning: %s, err %v", review.Warnings, err)
 			}
 		})
 	}

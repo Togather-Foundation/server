@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:830
+lines:835
 nav[21]{s,n,name,about}:
-28,804,#Event Review Workflow,~review;event;pending;admin;events
+28,808,#Event Review Workflow,~review;event;pending;admin;events
 30,4,##Overview,~review;admin;queue;approval;auditable
 34,14,##Problem Statement,~local;event;events;venue;calendar
 48,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
@@ -13,16 +13,16 @@ nav[21]{s,n,name,about}:
 373,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
 407,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
 477,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
-540,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
-576,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
-634,17,##Warning Codes,~event;review;duplicate;venue;year
-651,13,##Feed Schedule Changes,~feed;venue;occurrence;curator;warning
-664,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
-677,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-701,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-791,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-807,7,##Implementation Tasks,~implementation;work;change;completed;configured
-814,18,##Related Documentation,~review;internal;events;queue;api
+540,39,##7. Lifecycle State Transitions,~pending;review;admin;deleted;cleanup
+579,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
+637,17,##Warning Codes,~event;review;duplicate;venue;year
+654,14,##Feed Schedule Changes,~feed;proposal;event;pending;review
+668,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
+681,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
+705,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+795,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+811,7,##Implementation Tasks,~implementation;work;change;completed;configured
+818,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -555,6 +555,7 @@ component to be pairwise connected.
 | `pending_review` | `pending_review` | consolidate with needsReview=true | `admin_service.go:1970` |
 | `published` | `pending_review` | new review created (near-dup companion back-link, insert only) | `UpsertReviewRow` (`promotion='inserted'`) |
 | `published` | `pending_review` | consolidate companion re-sync (cross-week series, insert only) | `UpsertReviewRow` (`promotion='inserted'`) |
+| `any live state` | (unchanged) | decline feed schedule change | `feed_schedule.go` |
 | `published` | `deleted` | delete (admin) | `admin_service.go:2411-2456` |
 | `any` | `deleted` | consolidate retire list | `admin_service.go:1833` |
 
@@ -565,6 +566,8 @@ component to be pairwise connected.
 | `pending` | `approved` | ApproveReview | `events_repository.go:2838` |
 | `pending` | `rejected` | RejectReview | `events_repository.go:2862` |
 | `pending` | `merged` | MergeReview | `events_repository.go:2900` |
+| `pending` | `pending` | Decline feed schedule change when other warnings remain | `feed_schedule.go` |
+| `pending` | `dismissed` | Decline feed schedule change when it is the only warning | `feed_schedule.go` |
 | `pending` | `dismissed` | DismissPendingReviewsByEventULIDs | `events_repository.go:1562` |
 | `pending` | (deleted) | cleanup job — pending past event start | `cleanup_review_queue.go:162-164` |
 | `rejected` | (deleted) | cleanup job — event end + 7 days | `cleanup_review_queue.go:121-127` |
@@ -651,11 +654,12 @@ ALTER TABLE events ADD CONSTRAINT events_lifecycle_state_check
 ## Feed Schedule Changes
 
 A schedule warning can be pending while the event remains published. Compare the
-feed's proposal with the stored venue and occurrences, then edit the event manually
-if the feed is correct. Approval records the review decision. Rejecting a review
-entry deletes the event, so use approval to close a review when the stored
-schedule is correct. Another scrape of the same proposal respects the review
-decision. A different proposal can reopen the review.
+feed's proposal with the stored venue and occurrences. If the feed is correct,
+edit the event manually and approve. If the stored schedule is correct, select
+**Decline Feed Change**. The event stays as it is and unrelated warnings stay
+pending. Another scrape of the same proposal respects the decision. A different
+proposal can reopen the review. Single and batch rejection return a conflict
+while a feed proposal is pending.
 
 The [curator-protection plan](../../specs/006-curator-protection/plan.md) extends
 review routing to other feed updates on curated events. Its shared ingest guard

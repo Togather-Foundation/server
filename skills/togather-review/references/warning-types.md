@@ -83,10 +83,13 @@ Event might be a duplicate of an existing event on the same venue-local date.
 **Never suppressible** (feed schedule changes require manual review).
 
 The feed proposed a new venue or occurrence for an existing event. The listed
-venue and occurrences are still the stored values. Check the feed proposal
-against the organizer's listing and make any confirmed changes in the event
-editor. Approve to close the review once the stored schedule is correct.
-Rejecting the review removes the entire event.
+venue and occurrences are still the stored values. Check the proposal against
+the organizer's listing. Make confirmed changes in the event editor and approve
+the review. If the current schedule is correct, select **Decline Feed Change** in
+the admin UI or call `POST /api/v1/admin/review-queue/{id}/decline-feed-change`.
+Send the warning object from the review detail as the request body. Other
+warnings remain pending. Single and batch rejection return a conflict
+while the feed proposal is pending.
 
 ## `multi_session_likely`
 

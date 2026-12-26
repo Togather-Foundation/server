@@ -272,8 +272,10 @@ Validation generates two machine-readable warning codes to classify correction c
 
 A feed proposed a different venue or occurrence for the existing event. Compare
 the warning details with the event's current schedule. Use the event editor to
-apply any confirmed correction, then approve the review. Approve without editing
-if the current schedule is correct. Rejecting the review removes the event.
+apply any confirmed correction, then approve the review. Select **Decline Feed
+Change** if the stored schedule is correct. This records your decision while
+keeping the event and any other pending warnings. The review queue blocks
+deletion while the feed proposal is pending.
 
 ### `potential_duplicate` (Event Near-Duplicate)
 

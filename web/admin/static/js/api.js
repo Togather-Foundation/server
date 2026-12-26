@@ -379,6 +379,11 @@ const API = {
             body: JSON.stringify(data)
         }),
         
+        declineFeedChange: (id, proposal) => API.request(`/api/v1/admin/review-queue/${id}/decline-feed-change`, {
+            method: 'POST',
+            body: JSON.stringify(proposal)
+        }),
+
         fix: (id, data) => API.request(`/api/v1/admin/review-queue/${id}/fix`, {
             method: 'POST',
             body: JSON.stringify(data)

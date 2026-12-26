@@ -2082,6 +2082,60 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/admin/review-queue/{id}/decline-feed-change:
+    post:
+      operationId: declineFeedScheduleChange
+      summary: Decline a feed schedule proposal
+      description: |
+        Record a curator's decision to keep the stored event. The review is dismissed
+        when the feed proposal is its only warning. Other warnings stay pending.
+        A later observation of the same proposal respects the decision, while a
+        different proposal can return to review.
+      tags: [Admin]
+      x-internal: true
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Review queue entry ID
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        description: The feed schedule warning returned by the review detail endpoint.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidationWarning'
+      responses:
+        '204':
+          description: The feed schedule proposal was declined
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The proposal changed or is no longer pending
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '410':
+          description: The event has been deleted
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
   /api/v1/admin/review-queue/{id}/reject:
     post:
       operationId: rejectReviewQueueEntry
@@ -2091,6 +2145,8 @@ paths:
         not appear in public listings. A rejected submission was never publicly
         visible, so anonymous reads return `404 Not Found` (no tombstone is served);
         `410 Gone` is reserved for events that were public before deletion.
+        A pending feed schedule proposal must be declined with the dedicated
+        action before rejecting this review. This rule also applies to batch rejection.
       tags: [Admin]
       x-internal: true
       security:
@@ -2134,7 +2190,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
-          description: Review entry has already been processed
+          description: Review entry has already been processed or has a pending feed schedule proposal
           content:
             application/problem+json:
               schema:
@@ -7661,6 +7717,10 @@ components:
             includes full event data (name, description, URL, venue, occurrences, similarity)
             so the UI can render the side-by-side comparison panel without additional API calls.
             Used to determine which case applies (Case 1: empty list, Case 2/3: non-empty list).
+        details:
+          type: object
+          additionalProperties: true
+          description: Warning-specific evidence, including the feed schedule proposal.
         code:
           type: string
           description: >-

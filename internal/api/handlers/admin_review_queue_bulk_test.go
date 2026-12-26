@@ -238,3 +238,33 @@ func TestBulkReviewSkipsDeletedEvent(t *testing.T) {
 	}
 	repo.AssertExpectations(t)
 }
+
+func TestBulkRejectProtectsPendingFeedScheduleProposal(t *testing.T) {
+	for _, dryRun := range []bool{true, false} {
+		entry := testReviewQueueEntry(1, "01HTEST0000000000000000001")
+		entry.Warnings = []byte(`[{"code":"feed_schedule_changed"}]`)
+		repo := new(MockRepository)
+		repo.On("GetReviewQueueEntry", mock.Anything, 1).Return(entry, nil).Once()
+		body := `{"ids":[1],"action":"reject","reason":"Bad proposal"}`
+		if dryRun {
+			body = `{"ids":[1],"action":"reject","reason":"Bad proposal","dry_run":true}`
+			repo.On("GetByULID", mock.Anything, entry.EventULID).Return(&events.Event{LifecycleState: "published"}, nil).Once()
+		} else {
+			setupTxMock(repo)
+			repo.On("LockReviewQueueEntryForUpdate", mock.Anything, 1).Return(entry, nil).Once()
+		}
+		handler := &AdminReviewQueueHandler{
+			Repository:   repo,
+			AdminService: events.NewAdminService(repo, true, "America/Toronto", config.ValidationConfig{}, "https://example.org", zerolog.Nop()),
+		}
+		rec := runBulkReview(t, handler, 2, body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var got bulkReviewResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		require.Equal(t, dryRun, got.DryRun)
+		require.Len(t, got.Results, 1)
+		require.Equal(t, "conflict", got.Results[0].Status)
+		require.Contains(t, got.Results[0].Detail, "Decline the feed schedule change")
+		repo.AssertExpectations(t)
+	}
+}

@@ -130,6 +130,10 @@
                     e.preventDefault();
                     approve(id);
                     break;
+                case 'decline-feed-change':
+                    e.preventDefault();
+                    declineFeedChange(id);
+                    break;
                 case 'reject':
                     e.preventDefault();
                     showRejectModal(id);
@@ -667,7 +671,9 @@
         const warningsHtml = warnings.length > 0 ? `
             <div class="mb-3">
                 ${warnings.map(w => {
-                    const badge = WarningBadges.getDetailBadge(w.code);
+                    const badge = w.code === 'feed_schedule_changed' && w.details?.declinedBy
+                        ? '<span class="badge bg-secondary">Feed Change Declined</span>'
+                        : WarningBadges.getDetailBadge(w.code);
                     const message = w.message || '(no message)';
                     let warningHtml = `<div class="mb-2">${badge} ${escapeHtml(message)}`;
                     
@@ -977,6 +983,13 @@
             `;
         }
 
+        const hasFeedProposal = warnings.some(w => w.code === 'feed_schedule_changed' && !w.details?.declinedBy);
+        const declineFeedButton = `
+            <button class="btn btn-outline-secondary" data-action="decline-feed-change" data-id="${safeId}">
+                Decline Feed Change
+            </button>
+        `;
+
         // Build action buttons (only for pending status)
         const actionButtons = detail.status === 'pending' ? (() => {
             if (isCase2or3) {
@@ -1004,9 +1017,9 @@
                         <button class="btn btn-outline-secondary" data-action="not-a-duplicate" data-id="${id}">
                             &#8800; Not a Duplicate
                         </button>
-                        <button class="btn btn-outline-danger" data-action="reject" data-id="${id}">
+                        ${hasFeedProposal ? declineFeedButton : `<button class="btn btn-outline-danger" data-action="reject" data-id="${id}">
                             &#10005; Reject
-                        </button>
+                        </button>`}
                     </div>
                     <div id="consolidate-error-${id}" class="alert alert-danger mt-2" style="display:none;"></div>
                     <div id="fix-form-${id}" style="display: none;">
@@ -1044,14 +1057,14 @@
                                 Fix Dates
                             </button>
                         ` : ''}
-                        <button class="btn btn-outline-danger" data-action="reject" data-id="${id}">
+                        ${hasFeedProposal ? declineFeedButton : `<button class="btn btn-outline-danger" data-action="reject" data-id="${id}">
                             <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none">
                                 <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
                                 <line x1="18" y1="6" x2="6" y2="18"/>
                                 <line x1="6" y1="6" x2="18" y2="18"/>
                             </svg>
                             Delete Event
-                        </button>
+                        </button>`}
                     </div>
                     <div id="edit-form-${id}" style="display: none;">
                         <!-- Edit & Approve form will be inserted here -->
@@ -2080,6 +2093,26 @@
         }
     }
     
+    async function declineFeedChange(id) {
+        const button = document.querySelector(`[data-action="decline-feed-change"][data-id="${id}"]`);
+        if (!button) return;
+        setLoading(button, true);
+        try {
+            const proposal = currentEntryDetail?.warnings?.find(
+                w => w.code === 'feed_schedule_changed' && !w.details?.declinedBy
+            );
+            if (!proposal) return;
+            await API.reviewQueue.declineFeedChange(id, proposal);
+            showToast('Feed change declined', 'success');
+            collapseDetail();
+            await loadEntries();
+        } catch (err) {
+            showToast(err.message || 'Failed to decline feed change', 'error');
+        } finally {
+            setLoading(button, false);
+        }
+    }
+
     /**
      * Approve a review queue entry
      * Sends approval to API and removes entry from list if filtering by pending

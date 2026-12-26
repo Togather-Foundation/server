@@ -3523,3 +3523,18 @@ func (m *mockTransactionalRepo) FindPlaceByNameAndLocality(_ context.Context, na
 func (m *mockTransactionalRepo) EventSuppressesCrossWeekWarning(_ context.Context, _ string) (bool, error) {
 	return false, nil
 }
+
+func TestRejectEventWithReview_ProtectsFeedScheduleProposal(t *testing.T) {
+	const eventULID = "01HEVENT000000000000000001"
+	repo := makeReviewLockRepo(eventULID)
+	repo.lockReviewQueueEntryForUpdateFunc = func(_ context.Context, id int) (*ReviewQueueEntry, error) {
+		return &ReviewQueueEntry{ID: id, EventULID: eventULID, Status: "pending", Warnings: []byte(`[{"code":"feed_schedule_changed"}]`)}, nil
+	}
+	service := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
+	if _, err := service.RejectEventWithReview(context.Background(), eventULID, 1, "admin", "bad proposal"); !errors.Is(err, ErrDeclineFeedScheduleRequired) {
+		t.Fatalf("expected feed proposal protection, got %v", err)
+	}
+	if repo.commitCalled {
+		t.Fatal("reject must not commit")
+	}
+}

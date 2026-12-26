@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/rs/zerolog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1218,8 +1219,20 @@ func (m *MockRepository) CheckOccurrenceOverlapExcluding(_ context.Context, _ st
 	return false, nil
 }
 
-func (m *MockRepository) DismissPendingReviewsByEventULIDs(_ context.Context, _ []string, _ string) ([]int, error) {
-	return nil, nil
+func (m *MockRepository) DismissPendingReviewsByEventULIDs(_ context.Context, eventULIDs []string, reviewedBy string) ([]int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []int
+	for _, entry := range m.reviewQueue {
+		if entry.Status == "pending" && slices.Contains(eventULIDs, entry.EventULID) {
+			entry.Status = "dismissed"
+			entry.ReviewedBy = &reviewedBy
+			now := time.Now()
+			entry.ReviewedAt = &now
+			ids = append(ids, entry.ID)
+		}
+	}
+	return ids, nil
 }
 
 func (m *MockRepository) AnchorAllDayOccurrence(ctx context.Context, start time.Time, end *time.Time, timezone string) (time.Time, *time.Time, error) {

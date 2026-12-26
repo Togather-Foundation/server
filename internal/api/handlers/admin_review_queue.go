@@ -341,6 +341,40 @@ func (h *AdminReviewQueueHandler) ApproveReview(w http.ResponseWriter, r *http.R
 	writeJSON(w, http.StatusOK, detail, "application/json")
 }
 
+// DeclineFeedScheduleChange dismisses a feed proposal without modifying the event.
+func (h *AdminReviewQueueHandler) DeclineFeedScheduleChange(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || id <= 0 {
+		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Invalid review ID", nil, h.Env)
+		return
+	}
+	var proposal events.ValidationWarning
+	if err := json.NewDecoder(r.Body).Decode(&proposal); err != nil || proposal.Code == "" {
+		problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Expected the feed schedule warning from the review", err, h.Env)
+		return
+	}
+	reviewedBy := getUserFromContext(r)
+	err = h.AdminService.DeclineFeedScheduleChange(r.Context(), id, reviewedBy, proposal)
+	switch {
+	case err == nil:
+		if h.AuditLogger != nil {
+			h.AuditLogger.LogFromRequest(r, "admin.review.decline_feed_change", "review", strconv.Itoa(id), "success", map[string]string{"reviewed_by": reviewedBy})
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, events.ErrNotFound):
+		problem.Write(w, r, http.StatusNotFound, "https://sel.events/problems/not-found", "Review entry or event not found", err, h.Env)
+	case errors.Is(err, events.ErrConflict):
+		problem.Write(w, r, http.StatusConflict, "https://sel.events/problems/conflict", "No matching feed schedule change. Refresh the review before declining.", err, h.Env)
+	case errors.Is(err, events.ErrEventDeleted):
+		problem.Write(w, r, http.StatusGone, "https://sel.events/problems/event-deleted", "Event has been deleted", err, h.Env)
+	case errors.Is(err, events.ErrRetryable):
+		w.Header().Set("Retry-After", "1")
+		problem.Write(w, r, http.StatusServiceUnavailable, "https://sel.events/problems/server-error", "Transient contention — retry the request", err, h.Env)
+	default:
+		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Failed to decline feed schedule change", err, h.Env)
+	}
+}
+
 // RejectReview marks a review entry as rejected and deletes the associated event.
 // It handles POST /api/v1/admin/review-queue/:id/reject and transitions the event lifecycle
 // state to deleted. Requires a rejection reason in the request body.
@@ -406,6 +440,10 @@ func (h *AdminReviewQueueHandler) RejectReview(w http.ResponseWriter, r *http.Re
 		if errors.Is(err, events.ErrRetryable) {
 			w.Header().Set("Retry-After", "1")
 			problem.Write(w, r, http.StatusServiceUnavailable, "https://sel.events/problems/server-error", "Transient contention — retry the request", err, h.Env)
+			return
+		}
+		if errors.Is(err, events.ErrDeclineFeedScheduleRequired) {
+			problem.Write(w, r, http.StatusConflict, "https://sel.events/problems/conflict", "Decline the feed schedule change before rejecting the review", err, h.Env)
 			return
 		}
 		if errors.Is(err, events.ErrConflict) {

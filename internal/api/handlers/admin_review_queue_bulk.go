@@ -134,6 +134,11 @@ func (h *AdminReviewQueueHandler) processBulkReviewItem(r *http.Request, id int,
 		if event.LifecycleState == "deleted" {
 			return h.bulkReviewItemError(id, "Event not found", events.ErrEventDeleted)
 		}
+		if req.Action == "reject" {
+			if err := review.CheckRejectAllowed(); err != nil {
+				return h.bulkReviewItemError(id, "Event not found", err)
+			}
+		}
 		return bulkReviewResult{ID: id, Status: "eligible"}
 	}
 
@@ -153,6 +158,8 @@ func (h *AdminReviewQueueHandler) bulkReviewItemError(id int, notFoundDetail str
 	switch {
 	case errors.Is(err, events.ErrNotFound):
 		return bulkReviewResult{ID: id, Status: "not_found", Detail: notFoundDetail}
+	case errors.Is(err, events.ErrDeclineFeedScheduleRequired):
+		return bulkReviewResult{ID: id, Status: "conflict", Detail: "Decline the feed schedule change before rejecting the review"}
 	case errors.Is(err, events.ErrConflict):
 		return bulkReviewResult{ID: id, Status: "conflict", Detail: "Review entry has already been processed"}
 	case errors.Is(err, events.ErrEventDeleted):
