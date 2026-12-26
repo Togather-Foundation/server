@@ -760,6 +760,91 @@ class TestReviewItemInteractions:
 # ============================================================================
 
 
+class TestFeedProposalEvidence:
+    def test_latest_feed_proposal_and_original_submission(self, admin_login: Page):
+        page = admin_login
+        console_errors = []
+
+        original = {
+            "name": "Initial feed name",
+            "location": {"name": "First hall"},
+            "occurrences": [{"startDate": "2026-08-06T19:00:00-04:00"}],
+            "source": {"name": "Original <b>feed</b>"},
+        }
+        detail = {
+            "eventId": "01HXX12345678901234567890",
+            "status": "pending",
+            "original": original,
+            "normalized": {**original, "name": "Normalized first feed name"},
+            "warnings": [
+                {"code": "place_possible_duplicate", "message": "Other evidence to review"},
+                {
+                    "code": "feed_schedule_changed",
+                    "message": "The feed reported a venue or schedule change for this event.",
+                    "details": {
+                        "proposedVenue": "First hall",
+                        "proposedSlots": ["2026-08-06T19:00:00-04:00 (America/Toronto)"],
+                        "sourceUrl": "https://calendar.invalid/events.ics",
+                        "sourceEventId": "calendar-item",
+                    },
+                },
+            ],
+        }
+        page.route("**/api/v1/admin/review-queue?*", lambda route: route.fulfill(json={
+            "items": [{"id": 42, "eventName": "Published event", **detail}],
+        }))
+        page.route("**/api/v1/admin/review-queue/42", lambda route: route.fulfill(json=detail))
+
+        try:
+            page.goto(f"{BASE_URL}/admin/review-queue")
+            row = page.locator("#detail-42")
+            toggle = page.locator('[data-action="expand-detail"][data-id="42"]')
+            expect(toggle).to_be_visible()
+
+            def record_console_errors(message):
+                if message.type == "error":
+                    console_errors.append(message.text)
+
+            page.on("console", record_console_errors)
+            toggle.click()
+
+            latest = row.get_by_role("region", name="Latest feed proposal")
+            original_submission = row.get_by_role("region", name="Original submission")
+            expect(latest).to_contain_text("First hall")
+            expect(latest).to_contain_text("2026-08-06T19:00:00-04:00")
+            expect(original_submission).to_contain_text("Initial feed name")
+            expect(original_submission).to_contain_text("Original <b>feed</b>")
+            expect(original_submission).to_contain_text("2026-08-06T19:00:00-04:00")
+
+            toggle.click()
+            updated_slots = [f"2026-08-{day}T19:00:00-04:00 (America/Toronto)" for day in range(7, 11)]
+            detail["warnings"][1]["details"].update({
+                "proposedName": "Updated feed name",
+                "proposedVenue": "New hall <b>west</b>",
+                "proposedVirtualLocation": "https://stream.invalid/watch",
+                "proposedSlots": updated_slots,
+            })
+            toggle.click()
+
+            expect(latest).to_contain_text("Updated feed name")
+            expect(latest).to_contain_text("New hall <b>west</b>")
+            expect(latest).to_contain_text("https://stream.invalid/watch")
+            expect(latest).to_contain_text("https://calendar.invalid/events.ics")
+            expect(latest).to_contain_text("calendar-item")
+            expect(latest).to_contain_text("Unmatched proposed occurrences")
+            expect(latest.get_by_role("listitem")).to_have_text(updated_slots)
+            expect(latest).not_to_contain_text("First hall")
+            expect(original_submission).to_contain_text("First hall")
+            expect(original_submission).to_contain_text("2026-08-06T19:00:00-04:00")
+            expect(row).to_contain_text("Normalized first feed name")
+            expect(row).to_contain_text("Other evidence to review")
+            expect(row.get_by_role("button", name="Decline Feed Change")).to_be_visible()
+            assert not console_errors, console_errors
+        except Exception:
+            page.screenshot(path="/tmp/latest_feed_proposal_failure.png")
+            raise
+
+
 class TestAuthentication:
     """Tests for authentication and redirect"""
 

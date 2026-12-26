@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:835
+lines:838
 nav[21]{s,n,name,about}:
-28,808,#Event Review Workflow,~review;event;pending;admin;events
+28,811,#Event Review Workflow,~review;event;pending;admin;events
 30,4,##Overview,~review;admin;queue;approval;auditable
 34,14,##Problem Statement,~local;event;events;venue;calendar
 48,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
@@ -16,13 +16,13 @@ nav[21]{s,n,name,about}:
 540,39,##7. Lifecycle State Transitions,~pending;review;admin;deleted;cleanup
 579,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
 637,17,##Warning Codes,~event;review;duplicate;venue;year
-654,14,##Feed Schedule Changes,~feed;proposal;event;pending;review
-668,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
-681,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-705,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-795,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-811,7,##Implementation Tasks,~implementation;work;change;completed;configured
-818,18,##Related Documentation,~review;internal;events;queue;api
+654,17,##Feed Schedule Changes,~feed;proposal;pending;review;event
+671,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
+684,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
+708,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+798,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+814,7,##Implementation Tasks,~implementation;work;change;completed;configured
+821,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -653,8 +653,11 @@ ALTER TABLE events ADD CONSTRAINT events_lifecycle_state_check
 
 ## Feed Schedule Changes
 
-A schedule warning can be pending while the event remains published. Compare the
-feed's proposal with the stored venue and occurrences. If the feed is correct,
+A schedule warning can be pending while the event remains published. **Latest feed
+proposal** shows the current warning details, including all unmatched slots in
+the warning. The snapshots capture the submission that opened or reopened the
+review and stay in place as the pending proposal changes. Compare the latest
+proposal with the stored venue and occurrences. If the feed is correct,
 edit the event manually and approve. If the stored schedule is correct, select
 **Decline Feed Change**. The event stays as it is and unrelated warnings stay
 pending. Another scrape of the same proposal respects the decision. A different

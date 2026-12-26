@@ -657,6 +657,8 @@
         const changes = detail.changes || [];
         const original = detail.original || {};
         const normalized = detail.normalized || {};
+        const feedWarning = warnings.find(w => w.code === 'feed_schedule_changed');
+        const feedEvidenceHtml = feedWarning ? renderFeedProposalEvidence(id, feedWarning, original) : '';
 
         const isCase1 = (!detail.relatedEvents || detail.relatedEvents.length === 0) &&
                         !detail.duplicateOfEventUlid;
@@ -810,8 +812,10 @@
         const eventDataHtml = `
             <div class="card mb-3">
                 <div class="card-header">
-                    <h4 class="card-title mb-0">Event Information</h4>
-                    <small class="text-secondary">This is the data that will be published</small>
+                    <h4 class="card-title mb-0">${feedWarning ? 'Normalized submission' : 'Event Information'}</h4>
+                    <small class="text-secondary">${feedWarning
+                        ? 'Normalized data recorded when the review opened'
+                        : 'This is the data that will be published'}</small>
                 </div>
                 <div class="card-body">
                     ${renderFullEventData(normalized)}
@@ -1092,6 +1096,7 @@
                     <div class="card-body">
                         ${crossLinkHtml}
                         ${warningsHtml}
+                        ${feedEvidenceHtml}
                         ${changesHtml}
                         ${isCase2or3 ? relatedEventPanelHtml + fieldPickerSectionHtml : eventDataHtml + occurrencesHtml}
                         ${comparisonHtml}
@@ -1373,13 +1378,68 @@
         }
     }
 
+    function renderFeedProposalEvidence(id, warning, original) {
+        const proposal = warning.details || {};
+        const safeId = escapeHtml(String(id));
+        const fields = [
+            ['Name', proposal.proposedName],
+            ['Venue', proposal.proposedVenue],
+            ['Virtual location', proposal.proposedVirtualLocation],
+            ['Feed URL', proposal.sourceUrl],
+            ['Feed event ID', proposal.sourceEventId],
+        ].filter(([, value]) => value);
+        const slots = Array.isArray(proposal.proposedSlots) ? proposal.proposedSlots : [];
+        return `
+            <div class="row g-3 mb-3">
+                <section class="col-md-6" aria-labelledby="feed-proposal-${safeId}">
+                    <div class="card">
+                        <div class="card-header">
+                            <h4 class="card-title mb-0" id="feed-proposal-${safeId}">Latest feed proposal</h4>
+                        </div>
+                        <div class="card-body">
+                            ${fields.length > 0 ? `
+                                <dl class="mb-0">
+                                    ${fields.map(([label, value]) => `
+                                        <dt>${label}</dt>
+                                        <dd class="text-break">${escapeHtml(value)}</dd>
+                                    `).join('')}
+                                </dl>
+                            ` : ''}
+                            ${slots.length > 0 ? `
+                                <strong>Unmatched proposed occurrences</strong>
+                                <ul class="mb-0">
+                                    ${slots.map(slot => `<li class="text-break">${escapeHtml(slot)}</li>`).join('')}
+                                </ul>
+                            ` : ''}
+                            ${fields.length === 0 && slots.length === 0
+                                ? `<p class="mb-0">${escapeHtml(warning.message || 'No proposal details available')}</p>`
+                                : ''}
+                        </div>
+                    </div>
+                </section>
+                <section class="col-md-6" aria-labelledby="feed-original-${safeId}">
+                    <div class="card">
+                        <div class="card-header">
+                            <h4 class="card-title mb-0" id="feed-original-${safeId}">Original submission</h4>
+                            <small class="text-secondary">Source data recorded when the review opened</small>
+                        </div>
+                        <div class="card-body">
+                            ${renderFullEventData(original, true)}
+                        </div>
+                    </div>
+                </section>
+            </div>
+        `;
+    }
+
     /**
      * Render full event data for display
      * Shows all event fields with proper formatting, including pretty-printed JSON for location
      * @param {Object} data - Event data object
+     * @param {boolean} includeEvidence - Include submitted occurrences and source metadata
      * @returns {string} HTML string of formatted event fields
      */
-    function renderFullEventData(data) {
+    function renderFullEventData(data, includeEvidence = false) {
         if (!data) return '<p class="text-muted">No data available</p>';
         
         const fields = [
@@ -1395,11 +1455,30 @@
             { label: 'Event Status', key: 'eventStatus' },
             { label: 'Event Attendance Mode', key: 'eventAttendanceMode' }
         ];
-        
+        if (includeEvidence) {
+            fields.push(
+                { label: 'Occurrences', key: 'occurrences', isJSON: true },
+                { label: 'Virtual location', key: 'virtualLocation', isJSON: true },
+                { label: 'Source', key: 'source', isJSON: true },
+            );
+        }
+
         return fields.map(field => {
             let value = data[field.key];
             if (!value) return '';
             
+            if (includeEvidence) {
+                const evidence = field.isJSON && typeof value === 'object'
+                    ? JSON.stringify(value, null, 2)
+                    : field.isDate ? formatDateValue(value) : String(value);
+                return `
+                    <div class="mb-2">
+                        <strong>${field.label}</strong>
+                        <div class="text-break" style="white-space: pre-wrap;">${escapeHtml(evidence)}</div>
+                    </div>
+                `;
+            }
+
             // Format based on field type
             if (field.isJSON && typeof value === 'object') {
                 // Render JSON as formatted HTML for better readability

@@ -271,11 +271,13 @@ Validation generates two machine-readable warning codes to classify correction c
 ### `feed_schedule_changed` (Feed Schedule Changed)
 
 A feed proposed a different venue or occurrence for the existing event. Compare
-the warning details with the event's current schedule. Use the event editor to
-apply any confirmed correction, then approve the review. Select **Decline Feed
-Change** if the stored schedule is correct. This records your decision while
-keeping the event and any other pending warnings. The review queue blocks
-deletion while the feed proposal is pending.
+**Latest feed proposal** with the event's current schedule. The original
+submission records what opened the review and stays visible when the feed sends
+another proposal. Apply any confirmed correction in the event editor, then
+approve the review. Select **Decline Feed Change** if the stored schedule is
+correct. This records your decision while keeping the event and any other
+pending warnings. The review queue blocks deletion while the feed proposal is
+pending.
 
 ### `potential_duplicate` (Event Near-Duplicate)
 
