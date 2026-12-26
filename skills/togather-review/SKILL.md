@@ -33,10 +33,10 @@ Use the same state directory throughout the pass.
 
 1. Run `python3 skills/togather-review/scripts/review_brief.py queue` once.
    Use the printed batch commands and duplicate evidence to decide approvals
-   and consolidations. A `place_possible_duplicate` warning alone is not a
-   reason to approve or consolidate: it only identifies a possibly duplicate
-   venue, so inspect the event evidence and reach a judgement for each affected
-   item. Dry-run each batch to check its scope before applying it.
+   and consolidations. For `place_possible_duplicate`, compare venue names,
+   addresses, and similarity scores. Approve only after verifying the venue.
+   If the evidence confirms a wrong venue, use the rejection preview with an
+   evidence-based reason. Dry-run each batch to check its scope.
 2. Run `python3 skills/togather-review/scripts/review_brief.py series` once.
    Inspect the clusters listed under NEEDS A DECISION and decide whether each cluster is one series or
    should be kept separate. Use `series --cluster N` for full descriptions and
@@ -52,8 +52,10 @@ Use the same state directory throughout the pass.
    and pass `--budget` with the number of retirements left from the pass budget;
    each invocation has its own budget. The helper records each action in the
    plan state before sending it. Both live and dry-run apply skip checkpointed
-   actions. A nonzero exit or timeout has an uncertain outcome because the server
-   may have committed before the CLI failed. Verify those events on the node,
+   actions. A missing admin key or a CLI launch failure leaves the action
+   available for retry. A nonzero exit or timeout after launch has an uncertain
+   outcome because the server may have committed before the CLI failed.
+   Verify those events on the node,
    then run `series` again to create a fresh plan before retrying.
 4. Verify with the queue brief and `series --counts-only`. Report decisions,
    failures, and work left for the next pass.

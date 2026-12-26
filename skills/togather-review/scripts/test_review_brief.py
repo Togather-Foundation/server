@@ -4,7 +4,7 @@ from argparse import Namespace
 from contextlib import redirect_stdout
 from datetime import date, timedelta
 from io import StringIO
-from json import JSONDecodeError
+from json import JSONDecodeError, loads
 import os
 from pathlib import Path
 from subprocess import CompletedProcess, TimeoutExpired
@@ -145,14 +145,14 @@ class ReviewBriefTests(TestCase):
             "id": 5, "eventId": "Event5", "eventName": "Matinee", "sourceId": "source5",
             "warnings": [{"code": "place_possible_duplicate", "details": {
                 "new_place_name": "New Library", "new_place_street": "99 Main St",
-                "matches": [{"ulid": "Venue5", "name": "Library", "address_street": "100 Main St"}],
+                "matches": [{"ulid": "Venue5", "name": "Library", "address_street": "100 Main St", "similarity": 0.93}],
             }}],
         }
         captured = StringIO()
         with (
             patch.object(brief, "queue_items", return_value=[item]),
             patch.object(brief, "source_names", return_value={"source5": "Listings"}),
-            patch.object(brief, "_item_detail", return_value={"matches": [{"ulid": "RelatedEvent"}]}),
+            patch.object(brief, "_item_detail", return_value={}),
             redirect_stdout(captured),
         ):
             brief.cmd_queue(Namespace())
@@ -160,11 +160,18 @@ class ReviewBriefTests(TestCase):
         output = captured.getvalue()
         self.assertIn("Listings 1 [auto 0, decide 1]", output)
         self.assertIn("venue to check: New Library @ 99 Main St", output)
-        self.assertIn("similar venue: Library @ 100 Main St", output)
+        self.assertIn("similar venue: Library @ 100 Main St sim=0.93", output)
         self.assertNotIn("--warning place_possible_duplicate", output)
         self.assertNotIn("--source source5", output)
         self.assertNotIn("review consolidate", output)
-        self.assertIn("if venue verified: ./server review batch --name Matinee", output)
+        self.assertIn("if venue verified: ./server review batch --name Matinee --action approve --dry-run", output)
+        self.assertIn("if wrong venue: ./server review batch --name Matinee --action reject", output)
+        self.assertIn("--reason '<verified wrong venue>' --dry-run", output)
+        captured = StringIO()
+        with patch.object(brief, "_item_detail", return_value={}), redirect_stdout(captured):
+            brief.print_duplicate_evidence([item], {}, [item, {"eventName": "Matinee special"}])
+        self.assertIn("if venue verified: no unique name batch", captured.getvalue())
+        self.assertIn("if wrong venue: no unique name batch", captured.getvalue())
 
     def test_queue_keeps_counts_when_source_names_are_invalid_json(self):
         item = {"id": 1, "sourceId": "source1", "warnings": [{"code": "missing_description"}]}
@@ -257,8 +264,15 @@ class ReviewBriefTests(TestCase):
         self.assertEqual(plan.read_bytes(), original)
 
         args.dry_run = False
+
+        def timeout_while_claimed(command, timeout):
+            checkpoints = loads(plan.read_text(encoding="utf-8"))["apply_state"]
+            self.assertEqual(len(checkpoints), 1)
+            self.assertTrue(next(iter(checkpoints.values())).startswith("in_flight"))
+            raise TimeoutExpired(command, timeout)
+
         with (
-            patch.object(brief, "server_run", side_effect=TimeoutExpired("server", 300)) as run,
+            patch.object(brief, "server_run", side_effect=timeout_while_claimed) as run,
             redirect_stdout(StringIO()),
         ):
             with self.assertRaises(SystemExit):
@@ -284,10 +298,52 @@ class ReviewBriefTests(TestCase):
     def test_series_gateway_timeout_advises_narrower_window_without_replacing_plan(self):
         path, _ = self.write_plan(sample_clusters())
         original = (path / "plan.json").read_bytes()
+        for error in (RuntimeError("server returned 504"), TimeoutExpired("server", 180)):
+            with (
+                self.subTest(error=type(error).__name__),
+                patch.object(brief, "STATE", path, create=True),
+                patch.object(brief, "fetch_series", side_effect=error),
+                self.assertRaisesRegex(RuntimeError, "smaller --days window"),
+            ):
+                brief.cmd_series(Namespace(cluster=None, json_file=None, days=90, min_events=3))
+            self.assertEqual((path / "plan.json").read_bytes(), original)
+
+    def test_judged_companion_retains_related_event_evidence(self):
+        item = {
+            "id": 6, "eventId": "Event304", "eventName": "Weekly choir",
+            "warnings": [{"code": "low_confidence"}, {"code": "cross_week_series_companion"}],
+        }
+        captured = StringIO()
         with (
-            patch.object(brief, "STATE", path, create=True),
-            patch.object(brief, "fetch_series", side_effect=RuntimeError("server returned 504")),
-            self.assertRaisesRegex(RuntimeError, "smaller --days window"),
+            patch.object(brief, "queue_items", return_value=[item]),
+            patch.object(brief, "source_names", return_value={}),
+            patch.object(brief, "_item_detail", return_value={
+                "matches": [{"ulid": "Event300", "similarity": 0.80}],
+            }),
+            redirect_stdout(captured),
         ):
-            brief.cmd_series(Namespace(cluster=None, json_file=None, days=90, min_events=3))
-        self.assertEqual((path / "plan.json").read_bytes(), original)
+            brief.cmd_queue(Namespace())
+        self.assertIn("vs Event300", captured.getvalue())
+        self.assertIn("sim=0.80", captured.getvalue())
+        self.assertIn("consolidate Event300 Event304 --transfer-occurrences --dry-run", captured.getvalue())
+
+    def test_apply_local_launch_failure_unclaims_action_for_retry(self):
+        path, _ = self.write_plan(sample_clusters())
+        plan = path / "plan.json"
+        args = Namespace(plan=plan, dry_run=False, budget=3, only=[1], skip=None, cluster=None)
+        for env, error in [({}, "TOGATHER_ADMIN_API_KEY"), ({"TOGATHER_ADMIN_API_KEY": "fixture-key"}, "could not launch")]:
+            with (
+                self.subTest(error=error),
+                patch.dict(os.environ, env, clear=True),
+                patch.object(brief, "REPO", path, create=True),
+                self.assertRaisesRegex(brief.ServerLaunchError, error),
+            ):
+                brief.cmd_apply(args)
+            self.assertFalse(loads(plan.read_text(encoding="utf-8"))["apply_state"])
+
+        with (
+            patch.object(brief, "server_run", return_value=CompletedProcess([], 0)) as run,
+            redirect_stdout(StringIO()),
+        ):
+            brief.cmd_apply(args)
+        run.assert_called_once()

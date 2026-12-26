@@ -16,6 +16,7 @@ and drives the repo's ./server binary.
 from __future__ import annotations
 
 import argparse
+import errno
 import fcntl
 import hashlib
 import json
@@ -37,14 +38,27 @@ AUTO_WARNINGS = {"missing_description", "cross_week_series_companion"}
 EVENT_DUPLICATE_WARNINGS = {"potential_duplicate", "near_duplicate_of_new_event"}
 
 
+class ServerLaunchError(RuntimeError):
+    """Local failure before the server CLI could send a request."""
+
+
 def server_run(args: list[str], timeout: int = 180) -> subprocess.CompletedProcess:
     if not os.environ.get("TOGATHER_ADMIN_API_KEY"):
-        raise ValueError("set TOGATHER_ADMIN_API_KEY in the environment")
+        raise ServerLaunchError("set TOGATHER_ADMIN_API_KEY in the environment")
     # The CLI loads configuration relative to its working directory. Run from
     # an empty directory so the brief uses only the caller's environment.
-    with tempfile.TemporaryDirectory(prefix="togather-review-") as workdir:
-        return subprocess.run([str(REPO / "server"), *args], cwd=workdir,
-                              capture_output=True, text=True, timeout=timeout, check=False)
+    try:
+        workspace = tempfile.TemporaryDirectory(prefix="togather-review-")
+    except OSError as error:
+        raise ServerLaunchError("could not create a working directory for the server CLI") from error
+    with workspace as workdir:
+        try:
+            return subprocess.run([str(REPO / "server"), *args], cwd=workdir,
+                                  capture_output=True, text=True, timeout=timeout, check=False)
+        except OSError as error:
+            if error.errno in {errno.ENOENT, errno.ENOTDIR, errno.EACCES, errno.ENOEXEC}:
+                raise ServerLaunchError("could not launch the repo's server executable") from error
+            raise
 
 
 def server_json(args: list[str]):
@@ -123,7 +137,9 @@ def print_place_evidence(warning: dict) -> None:
     matches = details.get("matches") or []
     for match in matches[:4]:
         address = ", ".join(match[key] for key in ("address_street", "address_locality") if match.get(key))
-        print(f"      similar venue: {_short(match.get('name'), 60) or '-'} @ {_short(address, 85) or '-'}")
+        similarity = match.get("similarity")
+        score = f" sim={similarity:.2f}" if isinstance(similarity, (int, float)) else ""
+        print(f"      similar venue: {_short(match.get('name'), 60) or '-'} @ {_short(address, 85) or '-'}{score}")
     if len(matches) > 4:
         print(f"      ({len(matches) - 4} more venue matches in the review item)")
     print("      review venue identity before approving the event")
@@ -142,10 +158,9 @@ def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items
         if detail.get("description"):
             print(f"      desc: {_short(detail['description'], 150)}")
 
-        # Venue candidate ULIDs belong to places and cannot be used in an event consolidation.
-        matches = {}
-        if codes & EVENT_DUPLICATE_WARNINGS:
-            matches = {match["ulid"]: match for match in detail.get("matches", []) if match.get("ulid")}
+        # review check supplies related event IDs. Warning matches are also
+        # events only for the two event-duplicate warning codes.
+        matches = {match["ulid"]: match for match in detail.get("matches", []) if match.get("ulid")}
         for warning in item.get("warnings") or []:
             if warning["code"] == "place_possible_duplicate":
                 print_place_evidence(warning)
@@ -166,14 +181,21 @@ def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items
                            "--transfer-occurrences", "--dry-run"]
                 print(f"         if same event: {shlex.join(command)}")
         same_name = [entry for entry in all_items if name.lower() in (entry.get("eventName") or "").lower()]
+        place_warning = "place_possible_duplicate" in codes
+        condition = "if distinct"
+        if place_warning:
+            condition = "if distinct and venue verified" if matches else "if venue verified"
         if name.strip() and name.isprintable() and len(same_name) == 1:
-            command = ["./server", "review", "batch", "--name", name, "--action", "approve", "--dry-run"]
-            condition = "if distinct"
-            if "place_possible_duplicate" in codes:
-                condition = "if distinct and venue verified" if codes & EVENT_DUPLICATE_WARNINGS else "if venue verified"
-            print(f"         {condition}: {shlex.join(command)}")
+            batch = ["./server", "review", "batch", "--name", name]
+            approve = [*batch, "--action", "approve", "--dry-run"]
+            print(f"         {condition}: {shlex.join(approve)}")
+            if place_warning:
+                reject = [*batch, "--action", "reject", "--reason", "<verified wrong venue>", "--dry-run"]
+                print(f"         if wrong venue: {shlex.join(reject)} # replace the reason with your evidence")
         else:
-            print("         if distinct: no unique name batch; inspect the matching queue items")
+            print(f"         {condition}: no unique name batch; inspect the matching queue items")
+            if place_warning:
+                print("         if wrong venue: no unique name batch for rejection")
 
 
 def cmd_queue(args: argparse.Namespace) -> None:
@@ -572,6 +594,11 @@ def _cmd_apply_locked(args: argparse.Namespace, plan_path: Path) -> None:
             atomic_write_json(plan_path, plan)
         try:
             result = server_run(command, timeout=300)
+        except ServerLaunchError:
+            if not args.dry_run:
+                del checkpoint[identity]
+                atomic_write_json(plan_path, plan)
+            raise
         except subprocess.TimeoutExpired:
             failures += 1
             if not args.dry_run:
