@@ -41,6 +41,7 @@ func TestIsKnownReviewWarningCode(t *testing.T) {
 		"ambiguous_year_far_future",
 		"cross_week_series_companion",
 		"exact_duplicate",
+		"feed_schedule_changed",
 		"link_check_failed",
 		"low_confidence",
 		"missing_description",

@@ -268,6 +268,13 @@ Validation generates two machine-readable warning codes to classify correction c
 
 **Use Case:** Requires manual admin verification.
 
+### `feed_schedule_changed` (Feed Schedule Changed)
+
+A feed proposed a different venue or occurrence for the existing event. Compare
+the warning details with the event's current schedule. Use the event editor to
+apply any confirmed correction, then approve the review. Approve without editing
+if the current schedule is correct. Rejecting the review removes the event.
+
 ### `potential_duplicate` (Event Near-Duplicate)
 
 **Criteria:** Newly ingested event name is similar to an existing event at the same venue on the same start date (pg_trgm similarity ≥ threshold).

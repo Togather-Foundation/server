@@ -178,6 +178,36 @@ func (s *IngestService) createEventCore(
 				})
 				needsReview = needsReview || warningRequiresReview("exact_duplicate", suppressedWarnings)
 			} else {
+				existing, err = s.repo.GetByULID(ctx, existing.ULID)
+				if err != nil {
+					return nil, fmt.Errorf("load feed-owned event for schedule comparison: %w", err)
+				}
+				if existing.LifecycleState == "deleted" {
+					// A retired feed identity still deduplicates. Do not
+					// queue or mutate the tombstone on a repeat observation.
+					return &CreateEventCoreResult{IngestResult: &IngestResult{
+						Event: existing, IsDuplicate: true, Warnings: warnings,
+					}}, nil
+				}
+
+				move, err := s.feedScheduleWarning(ctx, existing, validated)
+				if err != nil {
+					return nil, fmt.Errorf("compare feed-owned event schedule: %w", err)
+				}
+				if move != nil {
+					needsReview, err := s.recordFeedScheduleReview(ctx, existing, input, validated, sourceID, *move)
+					if err != nil {
+						return nil, err
+					}
+					if err := s.recordSourceForExisting(ctx, existing, validated, sourceID); err != nil {
+						s.logSourceAttributionError(existing, sourceID, err)
+					}
+					return &CreateEventCoreResult{IngestResult: &IngestResult{
+						Event: existing, IsDuplicate: true, NeedsReview: needsReview,
+						Warnings: append(warnings, *move),
+					}}, nil
+				}
+
 				// Standard ingest: auto-merge.
 				//
 				// Identity is (feed URL, sourceEventID) — trailing slashes
@@ -1066,6 +1096,13 @@ func (s *IngestService) runDedupWarningChecks(
 // duplicate a row or a warning; it just keeps the flag from being dropped on a
 // routine lock wait.
 func (s *IngestService) upsertReviewRowWithRetry(ctx context.Context, params ReviewQueueUpsertParams) error {
+	return s.withReviewWriteRetry(ctx, func(repo Repository) error {
+		_, err := repo.UpsertReviewRow(ctx, params)
+		return err
+	})
+}
+
+func (s *IngestService) withReviewWriteRetry(ctx context.Context, write func(Repository) error) error {
 	const attempts = 3
 
 	var lastErr error
@@ -1086,8 +1123,7 @@ func (s *IngestService) upsertReviewRowWithRetry(ctx context.Context, params Rev
 			}
 			return err
 		}
-		_, err = txRepo.UpsertReviewRow(ctx, params)
-		if err != nil {
+		if err := write(txRepo); err != nil {
 			_ = tx.Rollback(ctx)
 			lastErr = err
 			if errors.Is(err, ErrRetryable) {

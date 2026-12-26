@@ -89,6 +89,7 @@ func TestScenario_S3_SourceExternalID(t *testing.T) {
 		input := completeEventInputWithSource("Jazz Night", "https://example.com/events/evt-001", "evt-001", "Scraper A")
 		input.Description = "New jazz night description"
 		input.Image = "https://example.com/jazz.jpg"
+		setScenarioFeedSchedule(t, repo, existingEvent, input)
 
 		result, err := service.Ingest(context.Background(), input)
 
@@ -156,6 +157,7 @@ func TestScenario_S3_SourceExternalID(t *testing.T) {
 
 		input := completeEventInputWithSource("Jazz Night", "https://example.com/events/evt-001", "evt-001", "Scraper A")
 		input.Description = "New description"
+		setScenarioFeedSchedule(t, repo2, existingEvent2, input)
 
 		result, err := service.Ingest(context.Background(), input)
 		if err != nil {
@@ -207,6 +209,21 @@ func TestScenario_S3_SourceExternalID(t *testing.T) {
 			t.Fatal("Expected non-nil event")
 		}
 	})
+}
+
+// setScenarioFeedSchedule gives hand-seeded feed matches the same schedule
+// as the input, so the tests isolate their description and image updates.
+func setScenarioFeedSchedule(t *testing.T, repo *MockRepository, event *Event, input EventInput) {
+	t.Helper()
+	start, err := time.Parse(time.RFC3339, input.StartDate)
+	if err != nil {
+		t.Fatalf("parse fixture start: %v", err)
+	}
+	venue := &PlaceRecord{ID: "fixture-place", Name: input.Location.Name}
+	repo.places[input.Location.Name+input.Location.AddressLocality] = venue
+	event.PrimaryVenueID = &venue.ID
+	event.PrimaryVenueName = &venue.Name
+	event.Occurrences = []Occurrence{{StartTime: start, Timezone: "America/Toronto", VenueID: &venue.ID}}
 }
 
 // --- S4: Exact Dedup Hash Scenarios ---

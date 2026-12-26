@@ -346,11 +346,24 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: Duplicate event (idempotent - returns existing event)
+          description: >-
+            Duplicate event. If a feed identity match proposes a venue or
+            schedule change that goes to the review queue, the response includes
+            a `feed_schedule_changed` warning and the matched event's current
+            lifecycle state.
           content:
             application/ld+json:
               schema:
-                $ref: '#/components/schemas/Event'
+                allOf:
+                  - $ref: '#/components/schemas/Event'
+                  - type: object
+                    properties:
+                      lifecycle_state:
+                        type: string
+                      warnings:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ValidationWarning'
         '429':
           $ref: '#/components/responses/RateLimited'
         '503':
@@ -7650,7 +7663,10 @@ components:
             Used to determine which case applies (Case 1: empty list, Case 2/3: non-empty list).
         code:
           type: string
-          description: Warning code (e.g., "REVERSED_DATES", "MISSING_END_DATE")
+          description: >-
+            Machine-readable warning code. `feed_schedule_changed` identifies a
+            proposed venue or schedule change on an event matched by feed identity.
+            The existing event is available for manual review.
         message:
           type: string
           description: Human-readable warning message

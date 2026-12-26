@@ -402,6 +402,9 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 			Event:          *event,
 			LifecycleState: "pending_review",
 		}
+		if result.IsDuplicate && result.Event != nil {
+			resp.LifecycleState = result.Event.LifecycleState
+		}
 		if len(result.Warnings) > 0 {
 			warnings := make([]map[string]any, len(result.Warnings))
 			for i, w := range result.Warnings {

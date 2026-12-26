@@ -81,7 +81,9 @@ Scraped event arrives →
      b. EXISTS, not deleted, last_curated_at IS NOT NULL →
         route to review queue as potential_duplicate (admin sees diff)
      c. EXISTS, not deleted, last_curated_at IS NULL →
-        auto-merge as today (trust comparison)
+        feed-owned venue or occurrence change: keep the stored event and queue
+        feed_schedule_changed for manual review
+        otherwise: auto-merge as today (trust comparison)
      d. NOT FOUND → continue to Step 2
 
   2. DEDUP_HASH MATCH (existing Layer 2)
@@ -96,6 +98,11 @@ Scraped event arrives →
   4. Quality warnings → route to review queue (existing behavior)
   5. Clean → publish (existing behavior)
 ```
+
+The curator check runs before automatic updates. Preserve the existing
+[feed schedule review](../../docs/architecture/event-review-workflow.md#feed-schedule-changes)
+when integrating the shared guard, so a moved feed event cannot overwrite a
+curator's venue or occurrence edit.
 
 ### Shared Guard Function
 

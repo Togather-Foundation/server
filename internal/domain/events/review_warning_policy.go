@@ -19,7 +19,7 @@ package events
 // Trust model: API payloads are NOT trusted. Only the small
 // payload-suppressible allowlist below may be suppressed from a payload (and
 // therefore from a scraper source config). Integrity and duplicate signals
-// (exact_duplicate, potential_duplicate, near_duplicate_of_new_event,
+// (exact_duplicate, potential_duplicate, near_duplicate_of_new_event, feed_schedule_changed,
 // outside_geo_boundary, place/organ possible duplicates, reversed-date
 // corrections, zero_duration_occurrence) can never be suppressed. Unknown and
 // non-suppressible codes are rejected at the ingest boundary.
@@ -37,6 +37,7 @@ var knownReviewWarningCodes = []string{
 	"ambiguous_year_far_future",
 	"cross_week_series_companion",
 	"exact_duplicate",
+	feedScheduleChanged,
 	"link_check_failed",
 	"low_confidence",
 	"missing_description",

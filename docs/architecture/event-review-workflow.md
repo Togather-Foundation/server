@@ -1,27 +1,28 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:816
-nav[20]{s,n,name,about}:
-27,790,#Event Review Workflow,~review;event;pending;admin;events
-29,4,##Overview,~review;admin;queue;approval;auditable
-33,14,##Problem Statement,~local;event;events;venue;calendar
-47,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
-135,18,##Architecture,~validation;domain;events;internal;normalization
-153,92,##1. State Machine Diagram,~admin;service;event;delete;approved
-245,44,##2. Decision Table,~review;event;via;companion;deleted
-289,83,##3. Consolidation Decision Table,~event;review;row;canonical;pending>Dispatch Paths;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Retire Processing;Series Companion Cross-Linking;Review-row atomicity and lock order
-372,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
-406,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
-476,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
-539,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
-575,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
-633,16,##Warning Codes,~event;duplicate;review;year;date
-649,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
-662,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-686,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-776,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-792,7,##Implementation Tasks,~implementation;work;change;completed;configured
-799,18,##Related Documentation,~review;internal;events;queue;api
+lines:830
+nav[21]{s,n,name,about}:
+28,804,#Event Review Workflow,~review;event;pending;admin;events
+30,4,##Overview,~review;admin;queue;approval;auditable
+34,14,##Problem Statement,~local;event;events;venue;calendar
+48,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
+136,18,##Architecture,~validation;domain;events;internal;normalization
+154,92,##1. State Machine Diagram,~admin;service;event;delete;approved
+246,44,##2. Decision Table,~review;event;via;companion;deleted
+290,83,##3. Consolidation Decision Table,~event;review;row;canonical;pending>Dispatch Paths;When consolidateStripRetiredDupWarnings Triggers;Pending Resolution;Retire Processing;Series Companion Cross-Linking;Review-row atomicity and lock order
+373,34,##4. Post-Action Recomputation,~admin;service;pending;recomputelifecycleafterreview;recompute
+407,70,##5. Companion Dismissal Mechanisms,~companion;event;admin;duplicate;service>Mechanism 2: DismissWarningMatchByReviewID — Atomic JSONB Warning Removal;All Three Warning Types Now Handled by Atomic SQL;Which Actions Use Which Mechanism;Mechanism 1: MergeReview — Full Row Dismissal;Mechanism 3: approveStripCompanionDupWarning — Atomic SQL via DismissAllCompanionWarnings
+477,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
+540,36,##7. Lifecycle State Transitions,~review;pending;admin;deleted;cleanup
+576,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
+634,17,##Warning Codes,~event;review;duplicate;venue;year
+651,13,##Feed Schedule Changes,~feed;venue;occurrence;curator;warning
+664,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
+677,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
+701,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+791,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+807,7,##Implementation Tasks,~implementation;work;change;completed;configured
+814,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -636,6 +637,7 @@ ALTER TABLE events ADD CONSTRAINT events_lifecycle_state_check
 |------|-----------|-------------|
 | `reversed_dates_timezone_likely` | High | End time 0-4 AM, duration < 7h after correction. Likely overnight event with timezone error. |
 | `reversed_dates_corrected_needs_review` | Low | Reversed dates corrected but doesn't match high-confidence pattern. |
+| `feed_schedule_changed` | — | A feed reported a different venue or occurrence for the same feed URL and source event ID. Review the proposed change on the existing event. |
 | `multi_session_likely` | — | Event appears to be a multi-session course or recurring series. |
 | `potential_duplicate` | — | pg_trgm near-duplicate match against existing event at same venue, same venue-local date. |
 | `near_duplicate_of_new_event` | — | Companion warning on the *existing* event during near-dup cross-linking. References the newly ingested event. |
@@ -645,6 +647,19 @@ ALTER TABLE events ADD CONSTRAINT events_lifecycle_state_check
 | `ambiguous_year_far_future` | — | Event date has an inferred year (no explicit year in source) and falls beyond `VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS` (default 60). Routes the event to review to confirm the correct year. |
 
 ---
+
+## Feed Schedule Changes
+
+A schedule warning can be pending while the event remains published. Compare the
+feed's proposal with the stored venue and occurrences, then edit the event manually
+if the feed is correct. Approval records the review decision. Rejecting a review
+entry deletes the event, so use approval to close a review when the stored
+schedule is correct. Another scrape of the same proposal respects the review
+decision. A different proposal can reopen the review.
+
+The [curator-protection plan](../../specs/006-curator-protection/plan.md) extends
+review routing to other feed updates on curated events. Its shared ingest guard
+must preserve manual review for feed-owned moves.
 
 ## Near-Duplicate Cross-Linking
 

@@ -852,6 +852,16 @@ func (m *MockRepository) UpsertReviewRow(_ context.Context, params ReviewQueueUp
 	if params.DuplicateOfEventID != nil {
 		existing.DuplicateOfEventID = params.DuplicateOfEventID
 	}
+	if params.ReopenDecided {
+		if existing.Status != "pending" {
+			existing.DedupHash = params.DedupHash
+		}
+		existing.Status = "pending"
+		existing.ReviewedBy = nil
+		existing.ReviewedAt = nil
+		existing.ReviewNotes = nil
+		existing.RejectionReason = nil
+	}
 	existing.UpdatedAt = time.Now()
 
 	promoted := false

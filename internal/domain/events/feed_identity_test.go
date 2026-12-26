@@ -2,7 +2,10 @@ package events
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"testing"
+	"time"
 )
 
 // Feed-scoped event identity: (feed URL, sourceEventID).
@@ -149,6 +152,7 @@ func TestIngest_FeedIdentity_RenameUpdatesOneEvent(t *testing.T) {
 		t.Fatal("first Ingest() should not be a duplicate")
 	}
 	eventULID := firstResult.Event.ULID
+	hydrateFeedIdentityEvent(t, repo, firstResult.Event, first.Location.Name)
 	// Copy, not a reference: the mock mutates the stored event in place.
 	firstHash := firstResult.Event.DedupHash
 
@@ -199,6 +203,10 @@ func TestIngest_FeedIdentity_RenameUpdatesOneEvent(t *testing.T) {
 	}
 	if _, ok := repo.eventsByDedupHash[dedupIdentity{wantHash, stored.Synthetic}]; !ok {
 		t.Error("recomputed dedup hash is not indexed for Layer-1 dedupe")
+	}
+
+	if secondResult.NeedsReview || len(repo.GetReviewQueueByEventID(stored.ID)) != 0 {
+		t.Error("a rename in place should not create a schedule review")
 	}
 
 	// Both source rows must be recorded against the one event.
@@ -262,58 +270,246 @@ func TestIngest_FeedIdentity_DifferentFeedKeepsTwoEvents(t *testing.T) {
 	}
 }
 
-// TestIngest_FeedIdentity_RenameWithVenueMoveKeepsHash pins the hash-drift
-// guard: when a re-scrape renames the event AND moves it to another venue in one
-// payload, ingest still does not update the venue (it has no place-resolution or
-// occurrence update on this path), so the dedup hash must not be rebuilt from
-// the incoming venue. Rebuilding it would leave the hash describing an identity
-// the stored event does not have, and Layer-1 would then miss or mis-merge.
-func TestIngest_FeedIdentity_RenameWithVenueMoveKeepsHash(t *testing.T) {
-	repo := NewMockRepository()
-	service := newTestService(repo)
-	startDate := validFutureDate()
-
+func TestIngest_FeedIdentity_ScheduleMoveNeedsReview(t *testing.T) {
 	const (
 		feedURL     = "https://calendar.google.com/calendar/ical/qfg129/public/basic.ics"
 		sourceEvent = "gcal-event-1"
+		eventName   = "Gravitational Waves"
+		warningCode = "feed_schedule_changed"
 	)
+	start := time.Now().UTC().AddDate(0, 0, 3).Truncate(24 * time.Hour).Add(18 * time.Hour)
+	newVenue := &PlaceInput{Name: "Bridge Lab", AddressLocality: "Toronto", AddressRegion: "ON"}
+	cases := []struct {
+		scenario string
+		name     string
+		start    time.Time
+		venue    *PlaceInput
+	}{
+		{"venue and date move", eventName, start.AddDate(0, 0, 1), newVenue},
+		{"time move on the same day", eventName, start.Add(time.Hour), nil},
+		{"rename and venue move", "GW Focus Group", start, newVenue},
+	}
+	hasScheduleWarning := func(warnings []ValidationWarning) bool {
+		return slices.ContainsFunc(warnings, func(w ValidationWarning) bool { return w.Code == warningCode })
+	}
 
-	first := completeEventInputWithSource("Gravitational Waves", feedURL, sourceEvent, "Google Calendar")
-	first.StartDate = startDate
-	firstResult, err := service.Ingest(context.Background(), first)
+	for _, tt := range cases {
+		t.Run(tt.scenario, func(t *testing.T) {
+			ctx := context.Background()
+			repo := NewMockRepository()
+			service := newTestService(repo)
+			first := completeEventInputWithSource(eventName, feedURL, sourceEvent, "Google Calendar")
+			first.StartDate = start.Format(time.RFC3339)
+			initial, err := service.Ingest(ctx, first)
+			if err != nil {
+				t.Fatalf("first Ingest() unexpected error = %v", err)
+			}
+			eventID, eventULID := initial.Event.ID, initial.Event.ULID
+			if initial.Event.PrimaryVenueID == nil {
+				t.Fatal("first ingest did not persist a primary venue")
+			}
+			firstVenueID := *initial.Event.PrimaryVenueID
+			firstHash := BuildDedupHash(DedupCandidate{Name: eventName, VenueID: NormalizeVenueKey(first), StartDate: first.StartDate})
+			if initial.Event.DedupHash != firstHash {
+				t.Fatalf("first ingest hash = %q, want %q", initial.Event.DedupHash, firstHash)
+			}
+
+			hydrateFeedIdentityEvent(t, repo, initial.Event, first.Location.Name)
+
+			second := first
+			second.Name = tt.name
+			second.StartDate = tt.start.Format(time.RFC3339)
+			if tt.venue != nil {
+				second.Location = tt.venue
+			}
+			move, err := service.Ingest(ctx, second)
+			if err != nil {
+				t.Fatalf("second Ingest() unexpected error = %v", err)
+			}
+			if !move.IsDuplicate || move.Event.ULID != eventULID || len(repo.events) != 1 {
+				t.Fatalf("feed move did not match the original event: got %s and %d stored events", move.Event.ULID, len(repo.events))
+			}
+			if !move.NeedsReview || !hasScheduleWarning(move.Warnings) {
+				t.Errorf("schedule move needs a %q review warning, got NeedsReview=%t, warnings=%+v", warningCode, move.NeedsReview, move.Warnings)
+			}
+
+			stored := repo.events[eventULID]
+			if stored.Name != eventName || stored.DedupHash != firstHash {
+				t.Errorf("stored name and hash = (%q, %q), want (%q, %q)", stored.Name, stored.DedupHash, eventName, firstHash)
+			}
+			if stored.PrimaryVenueID == nil || *stored.PrimaryVenueID != firstVenueID {
+				t.Errorf("feed move changed the stored venue; want %q", firstVenueID)
+			}
+			if stored.LifecycleState != "published" {
+				t.Errorf("stored lifecycle state = %q, want published during schedule review", stored.LifecycleState)
+			}
+			occurrences := repo.occurrences[eventID]
+			if len(occurrences) != 1 || !occurrences[0].StartTime.Equal(start) {
+				t.Errorf("feed move changed the stored occurrences: got %+v, want one at %s", occurrences, start)
+			}
+
+			entries := repo.GetReviewQueueByEventID(eventID)
+			if len(entries) != 1 || entries[0].Status != "pending" {
+				t.Fatalf("stored review entries = %+v, want one pending review", entries)
+			}
+			var warnings []ValidationWarning
+			if err := json.Unmarshal(entries[0].Warnings, &warnings); err != nil {
+				t.Fatalf("cannot decode review warnings: %v", err)
+			}
+			if !hasScheduleWarning(warnings) {
+				t.Errorf("stored review warnings = %+v, want %q", warnings, warningCode)
+			}
+			var payload EventInput
+			if err := json.Unmarshal(entries[0].OriginalPayload, &payload); err != nil {
+				t.Fatalf("cannot decode review payload: %v", err)
+			}
+			if payload.Name != second.Name || payload.StartDate != second.StartDate || payload.Location == nil || payload.Location.Name != second.Location.Name {
+				t.Errorf("review payload contains a different event than the feed proposal: %+v", payload)
+			}
+		})
+	}
+}
+
+func TestIngest_FeedIdentity_ReviewReopensOnlyForChangedProposal(t *testing.T) {
+	ctx := context.Background()
+	repo := NewMockRepository()
+	service := newTestService(repo)
+	start := time.Now().UTC().AddDate(0, 0, 3).Truncate(24 * time.Hour).Add(18 * time.Hour)
+	first := completeEventInputWithSource("Astronomy Group", "https://example.com/eventslist", "event-1", "Example Source")
+	first.StartDate = start.Format(time.RFC3339)
+	initial, err := service.Ingest(ctx, first)
 	if err != nil {
 		t.Fatalf("first Ingest() unexpected error = %v", err)
 	}
-	storedHash := repo.events[firstResult.Event.ULID].DedupHash
-	if storedHash == "" {
-		t.Fatal("first ingest produced no dedup hash")
+	hydrateFeedIdentityEvent(t, repo, initial.Event, first.Location.Name)
+
+	proposal := first
+	proposal.StartDate = start.Add(time.Hour).Format(time.RFC3339)
+	if _, err := service.Ingest(ctx, proposal); err != nil {
+		t.Fatalf("proposal Ingest() unexpected error = %v", err)
+	}
+	entries := repo.GetReviewQueueByEventID(initial.Event.ID)
+	if len(entries) != 1 {
+		t.Fatalf("proposal created %d review rows, want 1", len(entries))
+	}
+	review := entries[0]
+	if _, err := repo.ApproveReview(ctx, review.ID, "curator", nil); err != nil {
+		t.Fatalf("approve the review without applying the move: %v", err)
 	}
 
-	// Rename and move the venue in the same payload.
-	second := completeEventInputWithSource("GW Focus Group", feedURL, sourceEvent, "Google Calendar")
-	second.StartDate = startDate
-	second.Location = &PlaceInput{Name: "Bridge Lab", AddressLocality: "Toronto", AddressRegion: "ON"}
+	repeat, err := service.Ingest(ctx, proposal)
+	if err != nil {
+		t.Fatalf("repeated Ingest() unexpected error = %v", err)
+	}
+	if repeat.NeedsReview || review.Status != "approved" {
+		t.Fatalf("repeat needs review = %t, status = %q, want the approval to stand", repeat.NeedsReview, review.Status)
+	}
 
-	secondResult, err := service.Ingest(context.Background(), second)
+	proposal.StartDate = start.Add(2 * time.Hour).Format(time.RFC3339)
+	changed, err := service.Ingest(ctx, proposal)
+	if err != nil {
+		t.Fatalf("changed proposal Ingest() unexpected error = %v", err)
+	}
+	if !changed.NeedsReview || review.Status != "pending" || review.ReviewedAt != nil {
+		t.Errorf("changed proposal needs review = %t, status = %q, reviewed at = %v, want a fresh pending review", changed.NeedsReview, review.Status, review.ReviewedAt)
+	}
+	var payload EventInput
+	if err := json.Unmarshal(review.OriginalPayload, &payload); err != nil {
+		t.Fatalf("cannot decode changed proposal: %v", err)
+	}
+	if payload.StartDate != proposal.StartDate {
+		t.Errorf("review proposal starts at %q, want updated %q", payload.StartDate, proposal.StartDate)
+	}
+}
+
+func TestIngest_FeedIdentity_DeletedEventStaysRetired(t *testing.T) {
+	ctx := context.Background()
+	repo := NewMockRepository()
+	service := newTestService(repo)
+	first := completeEventInputWithSource("Astronomy Group", "https://example.com/eventslist", "event-1", "Example Source")
+	initial, err := service.Ingest(ctx, first)
+	if err != nil {
+		t.Fatalf("first Ingest() unexpected error = %v", err)
+	}
+	initial.Event.LifecycleState = "deleted"
+
+	move := first
+	move.Name = "Astronomy Focus Group"
+	move.Location = &PlaceInput{Name: "Bridge Lab", AddressLocality: "Toronto", AddressRegion: "ON"}
+	result, err := service.Ingest(ctx, move)
 	if err != nil {
 		t.Fatalf("second Ingest() unexpected error = %v", err)
 	}
-	if secondResult.Event.ULID != firstResult.Event.ULID {
-		t.Fatal("the rename with a venue move created a second event")
+	if !result.IsDuplicate || result.Event.ULID != initial.Event.ULID || len(repo.events) != 1 {
+		t.Fatal("feed observation should match the retired identity")
 	}
-	if got := len(repo.events); got != 1 {
-		t.Fatalf("expected 1 event, got %d", got)
+	if result.NeedsReview || len(repo.GetReviewQueueByEventID(initial.Event.ID)) != 0 {
+		t.Error("feed observation created a review for the retired event")
 	}
+	if result.Event.LifecycleState != "deleted" || result.Event.Name != first.Name {
+		t.Error("feed observation changed the retired event")
+	}
+}
 
-	stored := repo.events[firstResult.Event.ULID]
-	if stored.Name != "GW Focus Group" {
-		t.Errorf("stored name = %q, want the feed's new name", stored.Name)
+func TestIngest_FeedIdentity_RollingWindowKeepsStoredOccurrences(t *testing.T) {
+	ctx := context.Background()
+	repo := NewMockRepository()
+	service := newTestService(repo)
+	start := time.Now().UTC().AddDate(0, 0, 3).Truncate(24 * time.Hour).Add(18 * time.Hour)
+	first := completeEventInputWithSource("Astronomy Group", "https://example.com/eventslist", "weekly-1", "Example Source")
+	first.StartDate = start.Format(time.RFC3339)
+	first.Occurrences = []OccurrenceInput{
+		{StartDate: first.StartDate},
+		{StartDate: start.AddDate(0, 0, 7).Format(time.RFC3339)},
 	}
-	if stored.DedupHash != storedHash {
-		t.Errorf("dedup_hash = %q, want it left untouched at %q (venue differs)", stored.DedupHash, storedHash)
+	initial, err := service.Ingest(ctx, first)
+	if err != nil {
+		t.Fatalf("first Ingest() unexpected error = %v", err)
 	}
-	if _, ok := repo.eventsByDedupHash[dedupIdentity{storedHash, stored.Synthetic}]; !ok {
-		t.Error("the unchanged dedup hash is no longer indexed for Layer-1 dedupe")
+	hydrateFeedIdentityEvent(t, repo, initial.Event, first.Location.Name)
+	eventID, firstHash := initial.Event.ID, initial.Event.DedupHash
+
+	next := first
+	next.Occurrences = first.Occurrences[1:]
+	next.StartDate = next.Occurrences[0].StartDate
+	result, err := service.Ingest(ctx, next)
+	if err != nil {
+		t.Fatalf("rolling Ingest() unexpected error = %v", err)
+	}
+	if result.Event.ID != eventID || !result.IsDuplicate {
+		t.Fatalf("rolling Ingest() returned event %s, want existing event %s", result.Event.ID, eventID)
+	}
+	if result.NeedsReview || len(repo.GetReviewQueueByEventID(eventID)) != 0 {
+		t.Errorf("omitting an old slot created a schedule review: %+v", result.Warnings)
+	}
+	if len(repo.occurrences[eventID]) != 2 || result.Event.DedupHash != firstHash {
+		t.Error("omitting an old slot changed the stored occurrences or dedup hash")
+	}
+}
+
+// hydrateFeedIdentityEvent mirrors GetByULID's populated read model for these
+// fixtures. The mock persists occurrence creation separately from the event.
+func hydrateFeedIdentityEvent(t *testing.T, repo *MockRepository, event *Event, venueName string) {
+	t.Helper()
+	if event.PrimaryVenueID == nil {
+		t.Fatal("first ingest did not persist a primary venue")
+	}
+	place, err := repo.GetPlaceByID(context.Background(), *event.PrimaryVenueID)
+	if err != nil {
+		t.Fatalf("could not load original venue: %v", err)
+	}
+	event.PrimaryVenueULID = &place.ULID
+	event.PrimaryVenueName = &venueName
+	event.Occurrences = nil
+	for _, stored := range repo.occurrences[event.ID] {
+		event.Occurrences = append(event.Occurrences, Occurrence{
+			StartTime: stored.StartTime,
+			EndTime:   stored.EndTime,
+			Timezone:  stored.Timezone,
+			IsAllDay:  stored.IsAllDay,
+			VenueID:   stored.VenueID,
+			VenueULID: &place.ULID,
+		})
 	}
 }
 

@@ -78,6 +78,16 @@ Event might be a duplicate of an existing event on the same venue-local date.
 - Different dates of same series → `merge` into primary
 - Different events, similar names → approve with `record_not_duplicates`
 
+## `feed_schedule_changed`
+
+**Never suppressible** (feed schedule changes require manual review).
+
+The feed proposed a new venue or occurrence for an existing event. The listed
+venue and occurrences are still the stored values. Check the feed proposal
+against the organizer's listing and make any confirmed changes in the event
+editor. Approve to close the review once the stored schedule is correct.
+Rejecting the review removes the entire event.
+
 ## `multi_session_likely`
 
 **Suppressible** (benign shape heuristic).
