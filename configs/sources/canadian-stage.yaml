@@ -1,7 +1,8 @@
 name: "canadian-stage"
 # The /shows-events/ URL redirects via JS (302 to javascript:void(0)).
 # The season listing pages are static HTML with div.post containers.
-# Using the current season URL; update each season.
+# Keep the original feed URL for source identity; it redirects to the current season.
+# Show detail pages identify the actual theatre and street address.
 url: "https://www.canadianstage.com/shows-events/25.26-season"
 tier: 1
 schedule: "daily"
@@ -15,3 +16,10 @@ selectors:
   name: "h5 a"
   start_date: "div.date"
   url: "h5 a"
+  detail_pages:
+    max_pages: 12
+    venue:
+      name: 'main .blackbox ul.info li:first-child a'
+      address: 'main .blackbox ul.info li:first-child'
+      address_pattern: '\(\s*(?P<street_address>[0-9][^,)]+?)(?:,\s*(?P<address_locality>Toronto))?\s*\)'
+      address_country: CA
