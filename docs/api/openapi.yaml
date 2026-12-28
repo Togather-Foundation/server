@@ -6724,8 +6724,8 @@ components:
             The organizer provides attendance details after registration. Requires
             OnlineEventAttendanceMode and an absolute HTTP(S) registration URL in
             offers.url. Omit location, virtualLocation, venueDisclosure, publicLocality
-            and occurrence venueId or virtualUrl. JSON-LD accepts the equivalent
-            sel:virtualLocationDisclosure property.
+            and occurrence venueId or virtualUrl. Send virtualLocationDisclosure
+            in the request body. Read responses use sel:virtualLocationDisclosure.
         publicLocality:
           $ref: '#/components/schemas/EventPublicLocality'
         eventAttendanceMode:
