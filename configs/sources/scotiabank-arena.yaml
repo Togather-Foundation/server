@@ -6,6 +6,7 @@ name: "scotiabank-arena"
 # No pagination on listing; category filters exist (concerts/hockey/basketball) but
 # default view is unscraped-by-category. Mixed-use arena: concerts, sports, comedy.
 # Organization match: API unavailable during config (no SEL server URL on this box).
+# Listing cards omit venue; the arena's site footer confirms the fallback address.
 url: "https://www.scotiabankarena.com/events"
 tier: 1
 schedule: "daily"
@@ -15,6 +16,13 @@ license: "CC0-1.0"
 domain: general
 enabled: true
 max_pages: 3
+default_location:
+  name: "Scotiabank Arena"
+  street_address: "40 Bay Street"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5J 2X2"
+  address_country: "CA"
 selectors:
   event_list: "div.eventItem"
   name: "h3.title a"
