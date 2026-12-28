@@ -3,6 +3,7 @@ name: "tarragon-theatre"
 # Using sitemap-based scraping: discover event URLs from sitemap, then scrape each
 # detail page to extract dates from <h4> tag formatted as "Month Day – Day, Year".
 # Organization match: no match found in database
+# Play pages omit venue markup; Tarragon's visit page confirms this fallback address.
 url: "https://tarragontheatre.com/whats-on/"
 tier: 1
 schedule: "daily"
@@ -10,6 +11,13 @@ trust_level: 5
 license: "CC0-1.0"
 domain: arts
 enabled: true
+default_location:
+  name: "Tarragon Theatre"
+  street_address: "30 Bridgman Avenue"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5R 1X3"
+  address_country: "CA"
 sitemap:
   url: "https://tarragontheatre.com/wp-sitemap-posts-post-1.xml"
   filter_pattern: "/plays/(2025-2026|tarragon-season-26-27|guest-presentations)/"
