@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~events;enabled;event;page;tier;url;disabled;selectors
-lines:497
+lines:520
 nav[20]{s,n,name,about}:
-27,471,#GTA Event Source Configs,~events;enabled;event;page;tier
+27,494,#GTA Event Source Configs,~events;event;enabled;page;tier
 34,40,##Tiers,~source;extraction;ics;scrape;selectors
 74,27,##Headless Config Fields,~wait;headless;selector;button;card
 101,7,##Top-Level Fields,~review;arts;companion;cross;source
@@ -11,17 +11,17 @@ nav[20]{s,n,name,about}:
 121,42,###Tier 1,~enabled;page;disabled;events;tpl
 163,32,###Tier 2,~enabled;disabled;url;events;containers
 195,69,###Tier 3,~org;eventbrite;events;date;start
-264,90,##Selector Syntax,~selectors;event;attribute;description;data>Standard CSS selectors
+264,113,##Selector Syntax,~event;selectors;url;attribute;description>Standard CSS selectors
 266,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
-285,19,###Explicit calendar and clock fields,~detail;pages;date;docs;integration
-309,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
-330,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
-354,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;roy-thomson-massey-hall.yaml;coc.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;four-oh-one-richmond.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;toronto-reference-library.yaml;crows-theatre.yaml;harbourfront-centre.yaml;rcmusic;imagine-native.yaml;tarragon-theatre.yaml;moca.yaml;lula-lounge.yaml;dance-immersion.yaml;hot-docs.yaml
-394,5,###rom.yaml,~events;whats;rom;url;120
-399,5,###toronto-symphony-orchestra.yaml,~card;event;date;events;189
-470,8,###xtsc.yaml,~event;events;zuluru;data;dates
-478,10,###york-university.yaml,~mec;ics;feed;tier;events
-488,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
+285,23,###URL-based event IDs after an origin change,~event;identity;origin;publisher;provenance
+308,19,###Explicit calendar and clock fields,~detail;pages;date;docs;integration
+332,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
+353,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
+377,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;crows-theatre.yaml;rcmusic;toronto-reference-library.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;coc.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;roy-thomson-massey-hall.yaml;imagine-native.yaml;four-oh-one-richmond.yaml;harbourfront-centre.yaml;tarragon-theatre.yaml;dance-immersion.yaml;lula-lounge.yaml;hot-docs.yaml;moca.yaml;toronto-symphony-orchestra.yaml
+417,5,###rom.yaml,~events;whats;rom;url;120
+493,8,###xtsc.yaml,~event;events;zuluru;data;dates
+501,10,###york-university.yaml,~mec;ics;feed;tier;events
+511,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
 -->
 
 # GTA Event Source Configs
@@ -281,6 +281,29 @@ slash, query, or spelling changes the ID and requires reconciliation. Separate s
 different times have different IDs, while sets sharing the same URL and start
 cannot be distinguished. A reschedule changes the ID and creates a new event;
 reconcile the old occurrence separately. Do not set both identity options.
+
+### URL-based event IDs after an origin change
+
+If a publisher moves a tier 1 or tier 2 CSS listing and its event pages to a new origin without
+changing event paths, keep the original feed `url` and add the current listing
+under `urls`. To preserve previously ingested URL-based event IDs, set the
+publisher's current event origin as `from` and the historical origin as `to`.
+
+```yaml
+selectors:
+  url: "a.event-link"
+  event_id_origin:
+    from: "https://current.example.org"
+    to: "https://historical.example.org"
+```
+
+Use HTTP(S) origins without a trailing slash, credentials, path, query, or
+fragment. The mapping applies only to URL-derived IDs whose event URL matches
+the configured `from` origin. The scraper keeps
+the published event URL, fetch targets, and explicit publisher and occurrence IDs.
+Before enabling the mapping, compare the derived IDs with stored IDs for events
+that still appear in the listing. Path or query changes require separate
+reconciliation.
 
 ### Explicit calendar and clock fields
 

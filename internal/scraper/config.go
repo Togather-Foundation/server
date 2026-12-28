@@ -251,10 +251,29 @@ func (d *DefaultLocationConfig) ToPlaceInput() *events.PlaceInput {
 	}
 }
 
+// EventIDOriginConfig preserves URL-based source event IDs across an origin change.
+type EventIDOriginConfig struct {
+	From string `yaml:"from" json:"from"`
+	To   string `yaml:"to" json:"to"`
+}
+
+func parseEventIDOrigin(value string) (*url.URL, error) {
+	origin, err := url.Parse(value)
+	if err != nil || origin.Hostname() == "" ||
+		(origin.Scheme != "http" && origin.Scheme != "https") ||
+		value != origin.Scheme+"://"+origin.Host {
+		return nil, errors.New("must be an HTTP(S) origin without credentials, path, query, or fragment")
+	}
+	return origin, nil
+}
+
 // SelectorConfig holds extraction selectors for Tiers 1 and 2 and optional
 // detail selectors for Tier 0. The tags map fields to YAML and the selectors
 // JSONB column.
 type SelectorConfig struct {
+	// EventIDOrigin maps only the origin of URL-derived IDs. Event URLs and fetches are unaffected.
+	EventIDOrigin *EventIDOriginConfig `yaml:"event_id_origin,omitempty" json:"event_id_origin,omitempty"`
+
 	JSONLDDetails *JSONLDDetailConfig `yaml:"jsonld_details,omitempty" json:"jsonld_details,omitempty"`
 	// DetailPages fetches dates and configured facts from same-origin event pages.
 	DetailPages *DetailPagesConfig `yaml:"detail_pages,omitempty" json:"detail_pages,omitempty"`
@@ -688,6 +707,20 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		errs = append(errs, validateLinkedDetails(cfg.Selectors)...)
 		if _, err := detailFetchOrigin(cfg); err != nil {
 			errs = append(errs, err.Error())
+		}
+	}
+	if mapping := cfg.Selectors.EventIDOrigin; mapping != nil {
+		if directExtraction || (cfg.Tier != 1 && cfg.Tier != 2) {
+			errs = append(errs, "selectors.event_id_origin: requires tier 1 or tier 2 CSS extraction")
+		}
+		if strings.TrimSpace(cfg.Selectors.URL) == "" {
+			errs = append(errs, "selectors.event_id_origin: requires selectors.url")
+		}
+		if _, err := parseEventIDOrigin(mapping.From); err != nil {
+			errs = append(errs, fmt.Sprintf("selectors.event_id_origin.from: %v", err))
+		}
+		if _, err := parseEventIDOrigin(mapping.To); err != nil {
+			errs = append(errs, fmt.Sprintf("selectors.event_id_origin.to: %v", err))
 		}
 	}
 	if cfg.Selectors.OccurrenceIDFromStart && cfg.Selectors.OccurrenceID != "" {

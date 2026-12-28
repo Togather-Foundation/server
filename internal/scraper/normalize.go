@@ -3,6 +3,7 @@ package scraper
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -485,6 +486,9 @@ func eventIDFromRaw(raw RawEvent, source SourceConfig) string {
 		return "occurrence:" + raw.OccurrenceID
 	}
 	if raw.URL != "" {
+		if mapping := source.Selectors.EventIDOrigin; mapping != nil {
+			return mapping.sourceEventID(raw.URL)
+		}
 		return raw.URL
 	}
 	// Generate deterministic ID from available fields when URL is missing.
@@ -494,6 +498,28 @@ func eventIDFromRaw(raw RawEvent, source SourceConfig) string {
 		sum = sum*31 + int(c)
 	}
 	return fmt.Sprintf("scraped:%s:%d", source.Name, sum)
+}
+
+func (mapping EventIDOriginConfig) sourceEventID(eventURL string) string {
+	from, err := parseEventIDOrigin(mapping.From)
+	if err != nil {
+		return eventURL
+	}
+	published, err := url.Parse(eventURL)
+	if err != nil || !sameOrigin(from, published) {
+		return eventURL
+	}
+	if _, err := parseEventIDOrigin(mapping.To); err != nil {
+		return eventURL
+	}
+	// Keep the published suffix byte for byte, including escaped path bytes
+	// and query order. Those bytes participate in historical identity.
+	authority := strings.Index(eventURL, "://") + len("://")
+	suffix := strings.IndexAny(eventURL[authority:], "/?#")
+	if suffix < 0 {
+		return mapping.To
+	}
+	return mapping.To + eventURL[authority+suffix:]
 }
 
 func rawPlace(raw RawEvent, source SourceConfig) *events.PlaceInput {
