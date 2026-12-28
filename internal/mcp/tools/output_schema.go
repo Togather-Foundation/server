@@ -145,6 +145,7 @@ func eventsOutput() outputSchema {
 	detail["@context"] = contextValue
 	detail["timeZone"] = textValue
 	detail["description"] = textValue
+	detail["image"] = textValue
 	detail["sameAs"] = textValue
 
 	item := eventFields()

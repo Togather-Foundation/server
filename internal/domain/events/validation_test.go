@@ -69,6 +69,23 @@ func TestValidateEventInput_InvalidStartDate(t *testing.T) {
 	assert.Contains(t, err.Error(), "startDate")
 }
 
+func TestValidateEventInput_MissingStartDateNamesPublicFieldAndOccurrenceAlternative(t *testing.T) {
+	input := validEventInput()
+	input.StartDate = ""
+
+	_, err := ValidateEventInput(input, "example.com")
+	require.Error(t, err)
+
+	var validationErr ValidationError
+	require.ErrorAs(t, err, &validationErr)
+	assert.Equal(t, "startDate", validationErr.Field)
+	assert.Equal(t, "required unless occurrences are provided", validationErr.Message)
+
+	input.Occurrences = []OccurrenceInput{{StartDate: "2026-02-01T10:00:00Z"}}
+	_, err = ValidateEventInput(input, "example.com")
+	require.NoError(t, err, "occurrences provide the event schedule when top-level startDate is omitted")
+}
+
 func TestValidateEventInput_EndBeforeStart(t *testing.T) {
 	input := validEventInput()
 	input.StartDate = "2026-02-01T12:00:00Z"

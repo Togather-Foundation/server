@@ -296,8 +296,10 @@ paths:
       summary: Submit a new event
       description: |
         Submit a new event to the library. Requires agent or admin authentication.
-        Events are auto-published immediately and appear in admin review queue
-        if flagged or low-confidence.
+        Events publish immediately when validation does not require review.
+        Quality checks can hold an event in pending review, including a missing
+        description and a confidence score below the configurable threshold
+        VALIDATION_REVIEW_CONFIDENCE_THRESHOLD (default 0.6).
 
         Newly created events with a physical place enqueue background geocoding.
         Pure virtual events do not enqueue geocoding jobs.
@@ -6657,7 +6659,14 @@ components:
         when applicable. The projected `sel:licenseStatus` and `sel:attributions`
         fields are read-only. Ingest rejects nonempty projected contributions
         and mixed or unresolved projected licence statuses.
-      required: [name, startDate]
+      required: [name]
+      anyOf:
+        - required: [startDate]
+        - required: [occurrences]
+          properties:
+            occurrences:
+              type: array
+              minItems: 1
       properties:
         'sel:synthetic':
           type: boolean
@@ -6688,6 +6697,34 @@ components:
         doorTime:
           type: string
           format: date-time
+        occurrences:
+          type: array
+          description: Explicit schedule entries. A nonempty array can supply the schedule in place of a top-level startDate.
+          items:
+            type: object
+            required: [startDate]
+            properties:
+              startDate:
+                type: string
+                description: RFC3339 date-time or YYYY-MM-DD.
+              endDate:
+                type: string
+                description: RFC3339 date-time or YYYY-MM-DD.
+              timezone:
+                type: string
+              doorTime:
+                type: string
+                format: date-time
+              allDay:
+                type: boolean
+              venueId:
+                type: string
+                description: Canonical URL of an existing local venue.
+              virtualUrl:
+                type: string
+                format: uri
+              yearWasInferred:
+                type: boolean
         allDay:
           type: boolean
           description: |
@@ -6702,6 +6739,8 @@ components:
             event's own dates and therefore correct only the occurrence they mirror.
         location:
           oneOf:
+            - type: string
+              description: Physical venue name.
             - $ref: '#/components/schemas/PlaceInput'
             - $ref: '#/components/schemas/VirtualLocationInput'
         virtualLocation:
@@ -6741,8 +6780,21 @@ components:
         organizer:
           $ref: '#/components/schemas/OrganizationInput'
         image:
-          type: string
-          format: uri
+          description: Public image URL. Query parameters and fragments are preserved and can be returned to readers.
+          oneOf:
+            - type: string
+              format: uri
+            - type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                contentUrl:
+                  type: string
+                  format: uri
+              anyOf:
+                - required: [url]
+                - required: [contentUrl]
         url:
           type: string
           format: uri

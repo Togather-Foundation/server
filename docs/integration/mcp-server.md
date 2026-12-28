@@ -1,27 +1,30 @@
 <!-- AGENT:NAV
 purpose:~mcp;key;api;tools;json;server;event;http
-lines:746
-nav[20]{s,n,name,about}:
-27,720,#MCP Server Integration,~mcp;key;api;tools;json
-31,28,##Overview,~key;mcp;server;tools;api
-59,22,##First read from a public node,~node;api;staging;togather;toronto
-81,11,##Configuration,~mcp;configuration;http;8080;enabled
-92,24,##Running the MCP Server,~mcp;server;http;port;transport
-116,35,##Authentication and Rate Limiting,~key;api;tool;developer;tools
-151,135,##Tools,~event;events;list;api;public>Event text search;REST-style parameter aliases;Event proximity filters
-167,58,###Public tool results,~event;list;object;count;events
-286,10,##Resources,~context;json;sel;openapi;server
-296,8,##Prompts,~check;duplicate;event;venue;create
-304,15,##Claude Desktop Configuration,~claude;desktop;json;add;application
-319,71,##Troubleshooting,~key;api;developer;mcp;cause
-321,69,###Common Issues and Solutions,~key;api;developer;mcp;cause>stdio transport hangs or no response;`/mcp` endpoint returns 404;Account tool fails with "this API key is not bound to a developer";HTTP/SSE returns 401 Unauthorized;Tools return empty results;Connection refused or timeout;Rate limit exceeded;Account tool fails with "developer_id does not match the authenticated API key's developer";Write tool denied with "requires an API key"
-390,165,##Testing with curl,~mcp;http;json;content;curl
-392,140,###HTTP Transport,~mcp;http;json;content;jsonrpc>List available tools;Read context resource;Get a specific event;Initialize MCP capabilities;Call the events tool
-532,15,###SSE Transport,~sse;mcp;stream;transport;http
-547,8,###stdio Transport,~echo;stdio;test;2024;bash
-555,39,##Log Samples,~06t10;2026;error;info;30z
-594,46,##Error Codes,~error;found;json;invalid;code
-640,107,##Testing Tips,~mcp;method;tools;jsonrpc;params>Verify MCP Server is Running;Monitor Logs;Test Rate Limiting;Test Each Tool;Test Resources;Validate Authentication;Debugging stdio Transport
+lines:781
+nav[23]{s,n,name,about}:
+30,755,#MCP Server Integration,~mcp;key;api;event;tools
+34,28,##Overview,~key;mcp;server;tools;api
+62,22,##First read from a public node,~node;api;staging;togather;toronto
+84,11,##Configuration,~mcp;configuration;http;8080;enabled
+95,24,##Running the MCP Server,~mcp;server;http;port;transport
+119,35,##Authentication and Rate Limiting,~key;api;tool;developer;tools
+154,170,##Tools,~event;events;api;list;public
+170,35,###Submitting events with `add_event`,~ingest;dates;venue;schema;warnings
+205,58,###Public tool results,~event;list;object;count;events
+263,7,###Event text search,
+270,35,###Event proximity filters,
+305,19,###REST-style parameter aliases,
+324,10,##Resources,~context;json;sel;openapi;server
+334,8,##Prompts,~check;duplicate;event;venue;create
+342,15,##Claude Desktop Configuration,~claude;desktop;json;add;application
+357,71,##Troubleshooting,~key;api;developer;mcp;cause>Common Issues and Solutions
+428,165,##Testing with curl,~mcp;http;json;content;curl
+430,140,###HTTP Transport,~mcp;http;json;content;jsonrpc>List available tools;Read context resource;Get a specific event;Initialize MCP capabilities;Call the events tool
+570,15,###SSE Transport,~sse;mcp;stream;transport;http
+585,8,###stdio Transport,~echo;stdio;test;2024;bash
+593,39,##Log Samples,~06t10;2026;error;info;30z
+632,46,##Error Codes,~error;found;json;invalid;code
+678,107,##Testing Tips,~mcp;method;tools;jsonrpc;params>Verify MCP Server is Running;Monitor Logs;Test Rate Limiting;Test Each Tool;Test Resources;Validate Authentication;Debugging stdio Transport
 -->
 
 # MCP Server Integration
@@ -163,6 +166,41 @@ The MCP server provides 9 tools:
 | `add_event` | **API key** | Create an event from JSON-LD (requires API key) |
 | `api_keys` | **API key** | List API keys and usage statistics for the developer bound to the Bearer key |
 | `manage_api_key` | **API key** | Create or revoke API keys for the developer bound to the Bearer key |
+
+### Submitting events with `add_event`
+
+Pass a Schema.org event in the `event` argument. The node publishes the
+[`EventInput` schema](../api/openapi.yaml) at `/api/v1/openapi.json` under
+`components.schemas.EventInput`.
+
+```json
+{
+  "event": {
+    "name": "Community repair workshop",
+    "description": "Volunteers help neighbours repair common household items.",
+    "startDate": "2027-02-20",
+    "location": {
+      "name": "Community Centre",
+      "address": {"addressLocality": "Toronto", "addressRegion": "ON"}
+    }
+  }
+}
+```
+
+For a single occurrence, supply `name`, `startDate` and a resolvable location.
+Use RFC 3339 with an offset for a timed event or `YYYY-MM-DD` for an all-day
+event. Use a place name or reference an existing local venue with
+`location.@id` set to its canonical place URL. A valid virtual location or
+registration-required venue can also satisfy the location requirement. When
+submitting listings from a source, include its `source` metadata and applicable
+licence and credit. See the [submission guide](api-guide.md#event-submission).
+
+Read `needs_review` and any `warnings` in the result before treating a write
+as published. Each warning includes `field`, `code` and `message`.
+Missing descriptions, date problems and other quality checks can
+send a submission to review. Events pending review are hidden from public
+`events` calls. The assigned event identifier is returned as `id` and, when
+the node URL is available, as `@id`.
 
 ### Public tool results
 

@@ -209,6 +209,18 @@ func TestNormalizeURL(t *testing.T) {
 	}
 }
 
+func TestNormalizeEventInputPreservesImageQuery(t *testing.T) {
+	input := EventInput{
+		Image: "  images.example.com/event.jpg?Expires=123&Signature=a%2Fb  ",
+		URL:   "https://example.com/event?utm_source=feed",
+	}
+
+	normalized := NormalizeEventInput(input)
+
+	require.Equal(t, "https://images.example.com/event.jpg?Expires=123&Signature=a%2Fb", normalized.Image)
+	require.Equal(t, "https://example.com/event", normalized.URL)
+}
+
 func TestCleanText(t *testing.T) {
 	tests := []struct {
 		name  string

@@ -439,7 +439,7 @@ func validateOccurrences(input EventInput, nodeDomain string, original *EventInp
 
 	if len(input.Occurrences) == 0 {
 		if input.StartDate == "" {
-			return nil, ValidationError{Field: "occurrences", Message: "required"}
+			return nil, ValidationError{Field: "startDate", Message: "required unless occurrences are provided"}
 		}
 		return nil, nil
 	}

@@ -159,7 +159,9 @@ The MCP is for querying published events, not for admin review work.
 
 MCP is useful for:
 - `events` — listing published events (basic fields only)
-- `add_event` — submitting new events
+- `add_event` — submit an event using `components.schemas.EventInput` in the node's
+  `/api/v1/openapi.json`. Check `needs_review` and `warnings` before treating
+  the submission as published.
 - `search` — full-text search across events/places/orgs
 - `api_keys` / `manage_api_key` — managing your own API keys
 - Geocoding tools

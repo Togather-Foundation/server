@@ -379,9 +379,13 @@ func (t *EventTools) listEvents(ctx context.Context, query, startDate, endDate, 
 
 // AddEventTool returns the MCP tool definition for creating an event.
 func (t *EventTools) AddEventTool() mcp.Tool {
+	openAPIURL := "/api/v1/openapi.json"
+	if t != nil && strings.TrimSpace(t.baseURL) != "" {
+		openAPIURL = strings.TrimRight(strings.TrimSpace(t.baseURL), "/") + openAPIURL
+	}
 	return mcp.Tool{
 		Name:        "add_event",
-		Description: "Create a new event. Accepts a JSON-LD event object and returns the created event with its assigned ID.",
+		Description: "Create an event from a JSON-LD EventInput. Include name and either startDate (YYYY-MM-DD or RFC3339 date-time) or a nonempty occurrences array. A single-occurrence event needs a physical venue, virtual URL, or explicit venue disclosure; occurrence-specific venues can be supplied on occurrences. The result includes its ID, duplicate and review status, and any warnings. source records provenance; lifecycle_state can request review. Full input contract: " + openAPIURL + ".",
 		Annotations: mcp.ToolAnnotation{
 			Title:           "Create a new event",
 			ReadOnlyHint:    mcp.ToBoolPtr(false),
@@ -392,12 +396,33 @@ func (t *EventTools) AddEventTool() mcp.Tool {
 			Properties: map[string]interface{}{
 				"event": map[string]interface{}{
 					"type":        "object",
-					"description": "JSON-LD event object with event details",
+					"description": "JSON-LD EventInput. See the node OpenAPI schema for the complete contract.",
+					"properties": map[string]interface{}{
+						"name":        map[string]interface{}{"type": "string", "description": "Event name."},
+						"startDate":   map[string]interface{}{"type": "string", "description": "YYYY-MM-DD or RFC3339 date-time."},
+						"endDate":     map[string]interface{}{"type": "string", "description": "YYYY-MM-DD or RFC3339 date-time."},
+						"description": map[string]interface{}{"type": "string"},
+						"location":    map[string]interface{}{"type": []string{"string", "object"}, "description": "Place name string, or Place object. Use object @id for a canonical local place URI."},
+						"image":       map[string]interface{}{"description": "Image URL string or ImageObject with url or contentUrl."},
+						"occurrences": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "object"}},
+					},
+					"required": []string{"name"},
 				},
 			},
 			Required: []string{"event"},
 		},
 	}
+}
+
+func ingestWarningSummaries(warnings []events.ValidationWarning) []map[string]string {
+	if len(warnings) == 0 {
+		return nil
+	}
+	summaries := make([]map[string]string, len(warnings))
+	for i, warning := range warnings {
+		summaries[i] = map[string]string{"field": warning.Field, "code": warning.Code, "message": warning.Message}
+	}
+	return summaries
 }
 
 // AddEventHandler handles the add_event tool call.
@@ -428,7 +453,6 @@ func (t *EventTools) AddEventHandler(ctx context.Context, request mcp.CallToolRe
 	if err := json.Unmarshal(args.Event, &raw); err != nil {
 		return mcp.NewToolResultErrorFromErr("invalid event payload", err), nil
 	}
-
 	payload, err := json.Marshal(raw)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("invalid event payload", err), nil
@@ -454,6 +478,9 @@ func (t *EventTools) AddEventHandler(ctx context.Context, request mcp.CallToolRe
 		"event":        result.Event,
 		"is_duplicate": result.IsDuplicate,
 		"needs_review": result.NeedsReview,
+	}
+	if warnings := ingestWarningSummaries(result.Warnings); len(warnings) > 0 {
+		response["warnings"] = warnings
 	}
 	if uri := buildEventURI(t.baseURL, result.Event.ULID); uri != "" {
 		response["@id"] = uri
@@ -549,6 +576,9 @@ func buildEventPayload(ctx context.Context, event *events.Event, baseURL string,
 
 	if event.PublicURL != "" {
 		payload["url"] = event.PublicURL
+	}
+	if event.ImageURL != "" {
+		payload["image"] = event.ImageURL
 	}
 	if event.Synthetic {
 		payload["sel:synthetic"] = true

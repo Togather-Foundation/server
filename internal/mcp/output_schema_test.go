@@ -81,6 +81,7 @@ func TestPublicToolOutputSchemas(t *testing.T) {
 	}{
 		{"event detail", "events", get, func(t *testing.T, payload map[string]any) {
 			require.Equal(t, "Public event", payload["name"])
+			require.Equal(t, "https://test.example/concert.jpg", payload["image"])
 			require.Equal(t, "", payload["endDate"]) // all-day event with no end
 			require.Contains(t, payload["location"], "geo")
 			require.Contains(t, payload["organizer"], "address")
@@ -257,6 +258,7 @@ func schemaEvent() events.Event {
 		ULID: schemaTestID, Name: "Public event", LifecycleState: "published",
 		Occurrences: []events.Occurrence{{StartTime: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), IsAllDay: true}},
 		Description: "Concert", PublicURL: "https://test.example/concert", Synthetic: true,
+		ImageURL:         "https://test.example/concert.jpg",
 		PrimaryVenueULID: newString(schemaTestID), OrganizerID: newString(schemaTestID),
 	}
 }

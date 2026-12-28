@@ -1,35 +1,53 @@
 <!-- AGENT:NAV
 purpose:~event;api;events;url;https;json;name;source
-lines:1364
-nav[28]{s,n,name,about}:
-35,1330,#SEL API Documentation,~event;api;events;url;https
-45,17,##Table of Contents,~event;events;api;authentication;change
-62,19,##Overview,~data;api;json;content;detection
-81,52,##OpenAPI Specification,~api;url;node;openapi;catalog
-133,39,##Authentication,~api;keys;key;admin;authentication
-172,45,##Rate Limiting,~bucket;ratelimit;limit;rate;requests
-217,256,##Event Submission,~event;source;url;https;name
-221,8,###Endpoint,~api;application;authorization;bearer;content
-229,146,###Request Body,~https;name;2026;url;com>Minimal Event;Recommended Event;Full Event Payload
-375,60,###Field Reference,~source;event;url;license;string>Understanding the `source` Field
-435,38,###Response,~type;event;http;https;409
-473,186,##Event Retrieval,~events;event;public;state;returns
-475,101,###List Events,~events;state;date;returns;string>Response;Public visibility;Query Parameters
-576,83,###Get Single Event,~events;event;deleted;public;https>Response;Deleted Events
-659,200,##Developer Endpoints,~api;dev;developer;keys;key
-663,92,###Developer Authentication,~dev;invitation;alice;api;developer>POST /api/v1/dev/logout;POST /api/v1/dev/accept-invitation;POST /api/v1/dev/login
-755,91,###API Key Management,~api;keys;key;dev;json>DELETE /api/v1/dev/api-keys/{id};GET /api/v1/dev/api-keys;POST /api/v1/dev/api-keys
-846,13,###Developer Portal Routes,~dev;developer;accept;api;dashboard
-859,82,##Change Feed,~event;cursor;events;feed;public>Why use the change feed instead of GET /api/v1/events?;Response shape;Query parameters;Daily-sync pattern;Public visibility
-941,6,##Idempotency,~idempotency;creating;duplicates;header;key
-947,112,##Duplicate Detection,~source;event;name;url;events>5. Disambiguation;2. Source-Based Detection with External IDs;4. Handling 409 Responses;1. Source URL Detection;3. Content Hash Detection
-1059,87,##Error Handling,~events;error;json;api;detail>Error Response Format;Common Errors
-1146,197,##Examples,~event;response;url;2026;data
-1148,48,###Example 1: Minimal Scraper,~response;event;json;api;await
-1196,64,###Example 2: Scraper with Idempotency,~event;url;data;key;idempotency
-1260,41,###Example 3: Batch Submission with Rate Limiting,~results;event;print;created;duplicates
-1301,42,###Example 4: Recurring Event with Multiple Occurrences,~2026;startdate;toronto;america;enddate
-1343,22,##See Also,~foundation;togather;contributors;issues;security
+lines:1382
+nav[46]{s,n,name,about}:
+53,1348,#SEL API Documentation,~event;api;events;url;https
+63,17,##Table of Contents,~event;events;api;authentication;change
+80,19,##Overview,~data;api;json;content;detection
+84,9,###Key Features,
+93,6,###Content Types,
+99,52,##OpenAPI Specification,~api;url;node;openapi;catalog
+151,39,##Authentication,~api;keys;key;admin;authentication
+153,37,###API Keys,
+190,45,##Rate Limiting,~bucket;ratelimit;limit;rate;requests
+235,274,##Event Submission,~event;ingest;dates;source;review
+239,8,###Endpoint,~api;application;authorization;bearer;content
+247,163,###Request Body,~event;dates;venue;confidence;licence
+268,19,####Minimal Event,
+287,45,####Recommended Event,
+332,78,####Full Event Payload,
+410,61,###Field Reference,~source;event;url;string;license>Understanding the `source` Field
+471,38,###Response,~type;event;http;https;409
+509,186,##Event Retrieval,~events;event;public;state;returns
+511,101,###List Events,~events;state;date;returns;string>Response;Public visibility;Query Parameters
+612,83,###Get Single Event,~events;event;deleted;public;https>Response;Deleted Events
+695,200,##Developer Endpoints,~api;dev;developer;keys;key
+699,92,###Developer Authentication,~dev;invitation;alice;api;developer>POST /api/v1/dev/logout;POST /api/v1/dev/accept-invitation;POST /api/v1/dev/login
+791,91,###API Key Management,~api;keys;key;dev;json>DELETE /api/v1/dev/api-keys/{id};GET /api/v1/dev/api-keys;POST /api/v1/dev/api-keys
+882,13,###Developer Portal Routes,~dev;developer;accept;api;dashboard
+895,82,##Change Feed,~event;cursor;events;feed;public
+904,7,###Why use the change feed instead of GET /api/v1/events?,
+911,18,###Daily-sync pattern,
+929,9,###Query parameters,
+938,30,###Public visibility,
+968,9,###Response shape,
+977,6,##Idempotency,~idempotency;creating;duplicates;header;key
+983,112,##Duplicate Detection,~source;event;name;url;events
+987,25,###1. Source URL Detection,
+1012,16,###2. Source-Based Detection with External IDs,
+1028,31,###3. Content Hash Detection,
+1059,22,###4. Handling 409 Responses,
+1081,14,###5. Disambiguation,
+1095,87,##Error Handling,~events;error;json;api;detail
+1104,12,###Error Response Format,
+1116,66,###Common Errors,~>401 Unauthorized;429 Too Many Requests;409 Conflict;400 Bad Request
+1182,197,##Examples,~event;response;url;2026;data
+1184,48,###Example 1: Minimal Scraper,~response;event;json;api;await
+1232,64,###Example 2: Scraper with Idempotency,~event;url;data;key;idempotency
+1296,41,###Example 3: Batch Submission with Rate Limiting,~results;event;print;created;duplicates
+1337,42,###Example 4: Recurring Event with Multiple Occurrences,~2026;startdate;toronto;america;enddate
+1379,22,##See Also,~foundation;togather;contributors;issues;security
 -->
 
 # SEL API Documentation
@@ -230,6 +248,23 @@ Authorization: Bearer your-api-key-here
 
 The request body should be a JSON-LD object representing a Schema.org Event.
 
+Timed dates use RFC 3339. A bare `YYYY-MM-DD` start date is an all-day
+event in the event or node time zone. Historic events are accepted for
+archival ingestion. A reversed end and start produces a warning. Ingest routes these submissions to review and can correct likely time-zone
+mistakes beforehand.
+
+A single-occurrence submission can reference an existing local venue with
+`location.@id` set to its canonical place URL. When an address includes a
+region, the boundary check accepts equivalent names and codes such as
+`Ontario` and `ON`. Supply the event or source licence and credit when
+applicable.
+
+Submissions can be held for review. The low-confidence check considers missing
+descriptions, missing images when images are required, far-future dates and
+inferred years. The node can configure the review threshold with
+`VALIDATION_REVIEW_CONFIDENCE_THRESHOLD` (default `0.6`). Warnings for missing
+descriptions and reversed dates can also trigger review independently.
+
 #### Minimal Event (Simplest Scraper Submission)
 
 The absolute minimum required fields for a scraper:
@@ -377,10 +412,11 @@ All supported fields:
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `name` | string | **Yes** | Event name (max 500 chars) |
-| `startDate` | ISO 8601 | **Yes** | Event start date/time with timezone |
-| `location` or `virtualLocation` | object | **Yes** | Physical or virtual venue (at least one required) |
+| `startDate` | string | Unless `occurrences` supplies the schedule | RFC 3339 date-time or all-day `YYYY-MM-DD` |
+| `occurrences` | array | Unless `startDate` supplies the schedule | Explicit schedule entries, each with its own `startDate` |
+| `location` or `virtualLocation` | object | Usually | Physical or virtual venue. Occurrences can supply their own venues, and a physical venue can be withheld until registration. |
 | `description` | string | No | Event description (max 10,000 chars, HTML preserved) |
-| `endDate` | ISO 8601 | No | Event end date/time (must be after `startDate`) |
+| `endDate` | string | No | RFC 3339 date-time or all-day `YYYY-MM-DD`. Reversed dates trigger a warning and review. |
 | `doorTime` | ISO 8601 | No | Door opening time |
 | `organizer` | object | No | Organizing entity |
 | `image` | URL | No | Event poster/image (HTTPS recommended) |

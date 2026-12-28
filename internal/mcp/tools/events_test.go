@@ -161,6 +161,41 @@ func TestAddMCPProvenance(t *testing.T) {
 	}
 }
 
+func TestAddEventToolSchemaDocumentsEventInput(t *testing.T) {
+	tool := (NewEventTools(nil, nil, "https://node.example/")).AddEventTool()
+	require.Contains(t, tool.Description, "RFC3339")
+	require.Contains(t, tool.Description, "either startDate")
+	require.Contains(t, tool.Description, "nonempty occurrences")
+	require.Contains(t, tool.Description, "https://node.example/api/v1/openapi.json")
+	eventSchema, ok := tool.InputSchema.Properties["event"].(map[string]interface{})
+	require.True(t, ok)
+	properties, ok := eventSchema["properties"].(map[string]interface{})
+	require.True(t, ok)
+	for _, field := range []string{"name", "startDate", "location", "image", "occurrences"} {
+		require.Contains(t, properties, field)
+	}
+	require.Equal(t, []string{"name"}, eventSchema["required"])
+	imageSchema, ok := properties["image"].(map[string]interface{})
+	require.True(t, ok)
+	require.Contains(t, imageSchema["description"], "ImageObject")
+	require.Contains(t, tool.Description, "source records provenance")
+	require.Contains(t, tool.Description, "lifecycle_state")
+	locationSchema, ok := properties["location"].(map[string]interface{})
+	require.True(t, ok)
+	require.Contains(t, locationSchema["description"], "canonical local place URI")
+}
+
+func TestAddIngestWarningsIncludesWarningsInSuccessPayload(t *testing.T) {
+	warning := events.ValidationWarning{Field: "description", Code: "missing_description", Message: "description is missing"}
+	warnings := ingestWarningSummaries([]events.ValidationWarning{warning})
+	require.Equal(t, []map[string]string{{"field": "description", "code": "missing_description", "message": "description is missing"}}, warnings)
+	require.Nil(t, ingestWarningSummaries(nil))
+
+	warning.Details = map[string]any{"private": "structured details are not part of the public projection"}
+	warnings = ingestWarningSummaries([]events.ValidationWarning{warning})
+	require.NotContains(t, warnings[0], "details")
+}
+
 // mockPlaceResolver implements PlaceResolver for tests.
 type mockPlaceResolver struct {
 	places map[string]*places.Place
@@ -546,6 +581,7 @@ func TestBuildEventPayloadIncludesProvenanceFields(t *testing.T) {
 		Name:        "Provenance Test",
 		Description: "A test event with a resolvable source URL",
 		PublicURL:   "https://meetup.fixtures.togather.invalid/events/123",
+		ImageURL:    "https://meetup.fixtures.togather.invalid/images/123.jpg",
 		Synthetic:   true,
 		Occurrences: []events.Occurrence{
 			{
@@ -566,6 +602,9 @@ func TestBuildEventPayloadIncludesProvenanceFields(t *testing.T) {
 	if got, ok := payload["description"]; !ok || got != event.Description {
 		t.Errorf("expected description %q, got %v (present=%v)", event.Description, got, ok)
 	}
+	if got, ok := payload["image"]; !ok || got != event.ImageURL {
+		t.Errorf("expected image %q, got %v (present=%v)", event.ImageURL, got, ok)
+	}
 	if got, ok := payload["endDate"]; !ok || got != end.Format(time.RFC3339) {
 		t.Errorf("expected endDate %q, got %v (present=%v)", end.Format(time.RFC3339), got, ok)
 	}
@@ -584,7 +623,7 @@ func TestBuildEventPayloadOmitsEmptyOptionalFields(t *testing.T) {
 
 	payload := buildEventPayload(context.Background(), event, "https://test.example.com", nil, nil, nil, zerolog.Nop())
 
-	for _, field := range []string{"url", "description", "endDate", "sel:synthetic"} {
+	for _, field := range []string{"url", "description", "image", "endDate", "sel:synthetic"} {
 		if _, present := payload[field]; present {
 			t.Errorf("expected %q to be omitted when empty, but it was present: %v", field, payload[field])
 		}

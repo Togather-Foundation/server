@@ -130,11 +130,21 @@ func unescapeBackslashSequences(s string) string {
 // normalizeURL fixes common URL issues in external data sources:
 // - Adds https:// prefix to URLs starting with "www."
 // - Adds https:// to domain-like strings without protocol
-// - Strips query parameters and fragments from http/https URLs (per SEL spec)
+// - Strips query parameters and fragments from non-image http/https URLs
 // - Normalizes social media shorthand (@username patterns)
 // - Preserves mailto: and other non-http schemes unchanged
 // - Returns empty string if input is empty
 func normalizeURL(raw string) string {
+	return normalizeURLComponents(raw, false)
+}
+
+// normalizeImageURL retains the query and fragment because image URLs can use
+// them as signatures, transformation instructions, or SVG fragment selectors.
+func normalizeImageURL(raw string) string {
+	return normalizeURLComponents(raw, true)
+}
+
+func normalizeURLComponents(raw string, preserveQueryAndFragment bool) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return ""
@@ -179,17 +189,13 @@ func normalizeURL(raw string) string {
 		return trimmed
 	}
 
-	// Clear query string and fragment
+	if preserveQueryAndFragment {
+		return parsed.String()
+	}
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
-
-	result := parsed.String()
-
-	// Handle edge case: url.Parse preserves trailing ? for empty queries
-	// Example: "https://example.com/page?" becomes "https://example.com/page?" instead of "https://example.com/page"
-	result = strings.TrimSuffix(result, "?")
-
-	return result
+	parsed.ForceQuery = false
+	return parsed.String()
 }
 
 // eventSubtypeDomains maps schema.org Event subtypes to SEL event_domain values.
@@ -222,7 +228,7 @@ func NormalizeEventInput(input EventInput) EventInput {
 	input.StartDate = strings.TrimSpace(input.StartDate)
 	input.EndDate = strings.TrimSpace(input.EndDate)
 	input.DoorTime = strings.TrimSpace(input.DoorTime)
-	input.Image = normalizeURL(input.Image)
+	input.Image = normalizeImageURL(input.Image)
 	input.URL = normalizeURL(input.URL)
 	input.License = strings.TrimSpace(input.License)
 
