@@ -1433,6 +1433,9 @@ paths:
       summary: Add an occurrence to an event
       description: |
         Create a new occurrence on an existing event. The event must not be deleted.
+        For a registration-gated online event, omit venue_ulid and virtual_url.
+        Supply the public registration link in ticket_url or inherit it from the
+        first occurrence.
         Returns 409 if the new occurrence overlaps an existing occurrence on the event.
       tags: [Admin]
       x-internal: true
@@ -1491,6 +1494,8 @@ paths:
         physical venue. Its registration and public online links carry forward
         unless explicitly edited. A venue that remains registration-gated
         requires a public registration link.
+        An online occurrence with registration-gated attendance must retain a
+        public registration link in ticket_url. Omit venue_ulid and virtual_url.
       tags: [Admin]
       x-internal: true
       security:
@@ -4474,7 +4479,7 @@ paths:
         Federation v1 accepts a flat CC0 Event with the Schema.org or SEL v0.1
         context. A missing license retains the CC0 default. Explicit non-CC0
         terms, custom context aliases, or contributor notices return `400`.
-        Events with `sel:venueDisclosure` return `400` on this federation endpoint.
+        Events with `sel:venueDisclosure` or `sel:virtualLocationDisclosure` return `400` on this federation endpoint.
 
         The optional `sel:synthetic` field must be a Boolean; absence means
         false. Null and other types return `400`. The marker is retained on
@@ -6472,6 +6477,13 @@ components:
           type: string
           enum: [registration_required]
           description: The exact physical address is available after registration.
+        'sel:virtualLocationDisclosure':
+          type: string
+          enum: [registration_required]
+          description: |
+            The event is online-only and the organizer provides attendance details
+            after registration. Location is omitted and offers contains the public
+            registration URL.
         'sel:publicLocality':
           $ref: '#/components/schemas/EventPublicLocality'
         organizer:
@@ -6705,6 +6717,15 @@ components:
             Supply source.url and source.eventId on the initial submission for
             automatic venue publication later. The update uses that same feed
             identity and occurrence start time.
+        virtualLocationDisclosure:
+          type: string
+          enum: [registration_required]
+          description: |
+            The organizer provides attendance details after registration. Requires
+            OnlineEventAttendanceMode and an absolute HTTP(S) registration URL in
+            offers.url. Omit location, virtualLocation, venueDisclosure, publicLocality
+            and occurrence venueId or virtualUrl. JSON-LD accepts the equivalent
+            sel:virtualLocationDisclosure property.
         publicLocality:
           $ref: '#/components/schemas/EventPublicLocality'
         eventAttendanceMode:
@@ -7172,6 +7193,13 @@ components:
           type: string
           enum: [registration_required]
           description: The exact physical address is available after registration.
+        'sel:virtualLocationDisclosure':
+          type: string
+          enum: [registration_required]
+          description: |
+            The event is online-only and the organizer provides attendance details
+            after registration. Location is omitted and offers contains the public
+            registration URL.
         'sel:publicLocality':
           $ref: '#/components/schemas/EventPublicLocality'
         eventAttendanceMode:
@@ -7179,7 +7207,7 @@ components:
           format: uri
         offers:
           type: array
-          description: Public registration offer for an event with a withheld venue.
+          description: Public registration offer for an event with registration-gated attendance details.
           items:
             $ref: '#/components/schemas/Offer'
         eventSchedule:

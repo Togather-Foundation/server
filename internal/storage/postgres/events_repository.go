@@ -38,50 +38,52 @@ func NewEventRepository(pool *pgxpool.Pool, logger zerolog.Logger) *EventReposit
 }
 
 type eventRow struct {
-	ID                  string
-	ULID                string
-	Name                string
-	Description         *string
-	LicenseURL          *string
-	LicenseStatus       *string
-	Attributions        []events.LicenseAttribution
-	DedupHash           *string
-	LifecycleState      string
-	EventStatus         *string
-	AttendanceMode      *string
-	PublicLocality      *events.PublicLocality
-	EventDomain         string
-	OrganizerID         *string
-	PrimaryVenueID      *string
-	PrimaryVenueULID    *string
-	VirtualURL          *string
-	ImageURL            *string
-	PublicURL           *string
-	Synthetic           bool
-	Confidence          *float64
-	QualityScore        *int32
-	Keywords            []string
-	InLanguage          []string
-	IsAccessibleForFree *bool
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	PublishedAt         pgtype.Timestamptz
-	StartTime           pgtype.Timestamptz
-	EndTime             pgtype.Timestamptz
-	Timezone            *string
-	IsAllDay            bool
-	OccVenueID          *string
-	OccVenueULID        *string
-	OccVirtualURL       *string
-	OccVenueWithheld    bool
-	OccTicketURL        *string
-	SeriesID            *string
-	SeriesRRule         *string
-	SeriesTZID          *string
-	SeriesExDates       []pgtype.Timestamptz
-	SeriesRDates        []pgtype.Timestamptz
-	SeriesStartDate     pgtype.Date
-	SeriesEndDate       pgtype.Date
+	ID                         string
+	ULID                       string
+	Name                       string
+	Description                *string
+	LicenseURL                 *string
+	LicenseStatus              *string
+	Attributions               []events.LicenseAttribution
+	DedupHash                  *string
+	LifecycleState             string
+	EventStatus                *string
+	AttendanceMode             *string
+	PublicLocality             *events.PublicLocality
+	VirtualLocationDisclosure  string
+	EventDomain                string
+	OrganizerID                *string
+	PrimaryVenueID             *string
+	PrimaryVenueULID           *string
+	VirtualURL                 *string
+	ImageURL                   *string
+	PublicURL                  *string
+	Synthetic                  bool
+	Confidence                 *float64
+	QualityScore               *int32
+	Keywords                   []string
+	InLanguage                 []string
+	IsAccessibleForFree        *bool
+	CreatedAt                  pgtype.Timestamptz
+	UpdatedAt                  pgtype.Timestamptz
+	PublishedAt                pgtype.Timestamptz
+	StartTime                  pgtype.Timestamptz
+	EndTime                    pgtype.Timestamptz
+	Timezone                   *string
+	IsAllDay                   bool
+	OccVenueID                 *string
+	OccVenueULID               *string
+	OccVirtualURL              *string
+	OccVenueWithheld           bool
+	OccVirtualLocationWithheld bool
+	OccTicketURL               *string
+	SeriesID                   *string
+	SeriesRRule                *string
+	SeriesTZID                 *string
+	SeriesExDates              []pgtype.Timestamptz
+	SeriesRDates               []pgtype.Timestamptz
+	SeriesStartDate            pgtype.Date
+	SeriesEndDate              pgtype.Date
 }
 
 func (r *EventRepository) List(ctx context.Context, filters events.Filters, paginationArgs events.Pagination) (events.ListResult, error) {
@@ -221,7 +223,7 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 	   keywords, in_language, is_accessible_for_free,
 	   created_at, updated_at, published_at,
 	   start_time, end_time, timezone, is_all_day, occ_venue_id, occ_venue_ulid, occ_virtual_url,
-	   public_locality, venue_withheld, ticket_url,
+	   public_locality, venue_withheld, ticket_url, virtual_location_disclosure, virtual_location_withheld,
 	   series_id, series_rrule, series_tzid, series_exdates, series_rdates,
 	   series_start_date, series_end_date
   FROM (
@@ -234,7 +236,7 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 	       e.created_at, e.updated_at, e.published_at,
 	       o.start_time, o.end_time, o.timezone, o.is_all_day,
 	       o.venue_id AS occ_venue_id, ov.ulid AS occ_venue_ulid, o.virtual_url AS occ_virtual_url,
-	       e.public_locality, o.venue_withheld, o.ticket_url,
+	       e.public_locality, o.venue_withheld, o.ticket_url, e.virtual_location_disclosure, o.virtual_location_withheld,
 	       e.series_id::text AS series_id,
 	       es.rrule AS series_rrule, es.schedule_timezone AS series_tzid,
 	       es.exdates AS series_exdates, es.rdates AS series_rdates,
@@ -301,6 +303,8 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 			&row.PublicLocality,
 			&row.OccVenueWithheld,
 			&row.OccTicketURL,
+			&row.VirtualLocationDisclosure,
+			&row.OccVirtualLocationWithheld,
 			&row.SeriesID,
 			&row.SeriesRRule,
 			&row.SeriesTZID,
@@ -312,32 +316,33 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 			return events.ListResult{}, fmt.Errorf("scan events: %w", err)
 		}
 		event := events.Event{
-			ID:                  row.ID,
-			ULID:                row.ULID,
-			Name:                row.Name,
-			Description:         derefString(row.Description),
-			LicenseURL:          derefString(row.LicenseURL),
-			LicenseStatus:       derefString(row.LicenseStatus),
-			Attributions:        row.Attributions,
-			DedupHash:           derefString(row.DedupHash),
-			LifecycleState:      row.LifecycleState,
-			EventStatus:         derefString(row.EventStatus),
-			AttendanceMode:      derefString(row.AttendanceMode),
-			EventDomain:         row.EventDomain,
-			OrganizerID:         row.OrganizerID,
-			PrimaryVenueID:      row.PrimaryVenueID,
-			PrimaryVenueULID:    row.PrimaryVenueULID,
-			VirtualURL:          derefString(row.VirtualURL),
-			ImageURL:            derefString(row.ImageURL),
-			PublicURL:           derefString(row.PublicURL),
-			Synthetic:           row.Synthetic,
-			Confidence:          row.Confidence,
-			QualityScore:        intPtr(row.QualityScore),
-			Keywords:            row.Keywords,
-			InLanguage:          row.InLanguage,
-			IsAccessibleForFree: row.IsAccessibleForFree,
-			CreatedAt:           time.Time{},
-			UpdatedAt:           time.Time{},
+			ID:                        row.ID,
+			ULID:                      row.ULID,
+			Name:                      row.Name,
+			Description:               derefString(row.Description),
+			LicenseURL:                derefString(row.LicenseURL),
+			LicenseStatus:             derefString(row.LicenseStatus),
+			Attributions:              row.Attributions,
+			DedupHash:                 derefString(row.DedupHash),
+			LifecycleState:            row.LifecycleState,
+			EventStatus:               derefString(row.EventStatus),
+			AttendanceMode:            derefString(row.AttendanceMode),
+			VirtualLocationDisclosure: row.VirtualLocationDisclosure,
+			EventDomain:               row.EventDomain,
+			OrganizerID:               row.OrganizerID,
+			PrimaryVenueID:            row.PrimaryVenueID,
+			PrimaryVenueULID:          row.PrimaryVenueULID,
+			VirtualURL:                derefString(row.VirtualURL),
+			ImageURL:                  derefString(row.ImageURL),
+			PublicURL:                 derefString(row.PublicURL),
+			Synthetic:                 row.Synthetic,
+			Confidence:                row.Confidence,
+			QualityScore:              intPtr(row.QualityScore),
+			Keywords:                  row.Keywords,
+			InLanguage:                row.InLanguage,
+			IsAccessibleForFree:       row.IsAccessibleForFree,
+			CreatedAt:                 time.Time{},
+			UpdatedAt:                 time.Time{},
 		}
 		if row.CreatedAt.Valid {
 			event.CreatedAt = row.CreatedAt.Time
@@ -351,14 +356,15 @@ SELECT id, ulid, name, description, license_url, license_status, license_attribu
 		}
 		if row.StartTime.Valid {
 			occ := events.Occurrence{
-				StartTime:     row.StartTime.Time,
-				Timezone:      derefString(row.Timezone),
-				IsAllDay:      row.IsAllDay,
-				VenueID:       row.OccVenueID,
-				VenueULID:     row.OccVenueULID,
-				VirtualURL:    row.OccVirtualURL,
-				VenueWithheld: row.OccVenueWithheld,
-				TicketURL:     derefString(row.OccTicketURL),
+				StartTime:               row.StartTime.Time,
+				Timezone:                derefString(row.Timezone),
+				IsAllDay:                row.IsAllDay,
+				VenueID:                 row.OccVenueID,
+				VenueULID:               row.OccVenueULID,
+				VirtualURL:              row.OccVirtualURL,
+				VenueWithheld:           row.OccVenueWithheld,
+				VirtualLocationWithheld: row.OccVirtualLocationWithheld,
+				TicketURL:               derefString(row.OccTicketURL),
 			}
 			if row.EndTime.Valid {
 				value := row.EndTime.Time
@@ -449,6 +455,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 	   o.door_time, o.venue_id, ov.ulid AS occ_venue_ulid, o.virtual_url,
 	   o.ticket_url, o.price_min, o.price_max, o.price_currency, o.availability,
 	   e.public_locality, COALESCE(o.venue_withheld, false),
+	   e.virtual_location_disclosure, COALESCE(o.virtual_location_withheld, false),
 	   org.ulid AS organizer_ulid,
 	   e.series_id::text AS series_id,
 	   es.rrule, es.exdates, es.rdates, es.schedule_timezone,
@@ -478,61 +485,63 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 	var event *events.Event
 	for rows.Next() {
 		var (
-			eventID             string
-			eventULID           string
-			name                string
-			description         *string
-			licenseURL          *string
-			licenseStatus       *string
-			attributions        []events.LicenseAttribution
-			dedupHash           *string
-			lifecycleState      string
-			eventStatus         *string
-			attendanceMode      *string
-			eventDomain         string
-			organizerID         *string
-			primaryVenueID      *string
-			primaryVenueULID    *string
-			primaryVenueName    *string
-			virtualURL          *string
-			imageURL            *string
-			publicURL           *string
-			synthetic           bool
-			confidence          *float64
-			qualityScore        *int32
-			keywords            []string
-			inLanguage          []string
-			isAccessibleForFree *bool
-			federationURI       *string
-			createdAt           pgtype.Timestamptz
-			updatedAt           pgtype.Timestamptz
-			publishedAt         pgtype.Timestamptz
-			occurrenceID        *string
-			startTime           pgtype.Timestamptz
-			endTime             pgtype.Timestamptz
-			timezone            *string
-			isAllDay            pgtype.Bool
-			localDate           pgtype.Date
-			localEndDate        pgtype.Date
-			doorTime            pgtype.Timestamptz
-			venueID             *string
-			venueULID           *string
-			occurrenceURL       *string
-			ticketURL           *string
-			priceMin            *float64
-			priceMax            *float64
-			priceCurrency       *string
-			availability        *string
-			publicLocality      *events.PublicLocality
-			venueWithheld       bool
-			organizerULID       *string
-			seriesID            *string
-			seriesRRule         *string
-			seriesExDates       []pgtype.Timestamptz
-			seriesRDates        []pgtype.Timestamptz
-			seriesTZID          *string
-			seriesStartDate     pgtype.Date
-			seriesEndDate       pgtype.Date
+			eventID                   string
+			eventULID                 string
+			name                      string
+			description               *string
+			licenseURL                *string
+			licenseStatus             *string
+			attributions              []events.LicenseAttribution
+			dedupHash                 *string
+			lifecycleState            string
+			eventStatus               *string
+			attendanceMode            *string
+			eventDomain               string
+			organizerID               *string
+			primaryVenueID            *string
+			primaryVenueULID          *string
+			primaryVenueName          *string
+			virtualURL                *string
+			imageURL                  *string
+			publicURL                 *string
+			synthetic                 bool
+			confidence                *float64
+			qualityScore              *int32
+			keywords                  []string
+			inLanguage                []string
+			isAccessibleForFree       *bool
+			federationURI             *string
+			createdAt                 pgtype.Timestamptz
+			updatedAt                 pgtype.Timestamptz
+			publishedAt               pgtype.Timestamptz
+			occurrenceID              *string
+			startTime                 pgtype.Timestamptz
+			endTime                   pgtype.Timestamptz
+			timezone                  *string
+			isAllDay                  pgtype.Bool
+			localDate                 pgtype.Date
+			localEndDate              pgtype.Date
+			doorTime                  pgtype.Timestamptz
+			venueID                   *string
+			venueULID                 *string
+			occurrenceURL             *string
+			ticketURL                 *string
+			priceMin                  *float64
+			priceMax                  *float64
+			priceCurrency             *string
+			availability              *string
+			publicLocality            *events.PublicLocality
+			venueWithheld             bool
+			virtualLocationDisclosure string
+			virtualLocationWithheld   bool
+			organizerULID             *string
+			seriesID                  *string
+			seriesRRule               *string
+			seriesExDates             []pgtype.Timestamptz
+			seriesRDates              []pgtype.Timestamptz
+			seriesTZID                *string
+			seriesStartDate           pgtype.Date
+			seriesEndDate             pgtype.Date
 		)
 		if err := rows.Scan(
 			&eventID,
@@ -582,6 +591,8 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 			&availability,
 			&publicLocality,
 			&venueWithheld,
+			&virtualLocationDisclosure,
+			&virtualLocationWithheld,
 			&organizerULID,
 			&seriesID,
 			&seriesRRule,
@@ -596,37 +607,38 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 
 		if event == nil {
 			event = &events.Event{
-				ID:                  eventID,
-				ULID:                eventULID,
-				Name:                name,
-				Description:         derefString(description),
-				LicenseURL:          derefString(licenseURL),
-				LicenseStatus:       derefString(licenseStatus),
-				Attributions:        attributions,
-				DedupHash:           derefString(dedupHash),
-				LifecycleState:      lifecycleState,
-				EventStatus:         derefString(eventStatus),
-				AttendanceMode:      derefString(attendanceMode),
-				PublicLocality:      publicLocality,
-				EventDomain:         eventDomain,
-				OrganizerID:         organizerID,
-				OrganizerULID:       organizerULID,
-				PrimaryVenueID:      primaryVenueID,
-				PrimaryVenueULID:    primaryVenueULID,
-				PrimaryVenueName:    primaryVenueName,
-				VirtualURL:          derefString(virtualURL),
-				ImageURL:            derefString(imageURL),
-				PublicURL:           derefString(publicURL),
-				Synthetic:           synthetic,
-				Confidence:          confidence,
-				QualityScore:        intPtr(qualityScore),
-				Keywords:            keywords,
-				InLanguage:          inLanguage,
-				IsAccessibleForFree: isAccessibleForFree,
-				FederationURI:       federationURI,
-				SeriesID:            seriesID,
-				CreatedAt:           time.Time{},
-				UpdatedAt:           time.Time{},
+				ID:                        eventID,
+				ULID:                      eventULID,
+				Name:                      name,
+				Description:               derefString(description),
+				LicenseURL:                derefString(licenseURL),
+				LicenseStatus:             derefString(licenseStatus),
+				Attributions:              attributions,
+				DedupHash:                 derefString(dedupHash),
+				LifecycleState:            lifecycleState,
+				EventStatus:               derefString(eventStatus),
+				AttendanceMode:            derefString(attendanceMode),
+				VirtualLocationDisclosure: virtualLocationDisclosure,
+				PublicLocality:            publicLocality,
+				EventDomain:               eventDomain,
+				OrganizerID:               organizerID,
+				OrganizerULID:             organizerULID,
+				PrimaryVenueID:            primaryVenueID,
+				PrimaryVenueULID:          primaryVenueULID,
+				PrimaryVenueName:          primaryVenueName,
+				VirtualURL:                derefString(virtualURL),
+				ImageURL:                  derefString(imageURL),
+				PublicURL:                 derefString(publicURL),
+				Synthetic:                 synthetic,
+				Confidence:                confidence,
+				QualityScore:              intPtr(qualityScore),
+				Keywords:                  keywords,
+				InLanguage:                inLanguage,
+				IsAccessibleForFree:       isAccessibleForFree,
+				FederationURI:             federationURI,
+				SeriesID:                  seriesID,
+				CreatedAt:                 time.Time{},
+				UpdatedAt:                 time.Time{},
 			}
 			if createdAt.Valid {
 				event.CreatedAt = createdAt.Time
@@ -669,18 +681,19 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 
 		if occurrenceID != nil {
 			occ := events.Occurrence{
-				ID:            *occurrenceID,
-				Timezone:      derefString(timezone),
-				IsAllDay:      isAllDay.Bool,
-				VenueID:       venueID,
-				VenueULID:     venueULID,
-				VenueWithheld: venueWithheld,
-				VirtualURL:    occurrenceURL,
-				TicketURL:     derefString(ticketURL),
-				PriceMin:      priceMin,
-				PriceMax:      priceMax,
-				PriceCurrency: derefString(priceCurrency),
-				Availability:  derefString(availability),
+				ID:                      *occurrenceID,
+				Timezone:                derefString(timezone),
+				IsAllDay:                isAllDay.Bool,
+				VenueID:                 venueID,
+				VenueULID:               venueULID,
+				VenueWithheld:           venueWithheld,
+				VirtualLocationWithheld: virtualLocationWithheld,
+				VirtualURL:              occurrenceURL,
+				TicketURL:               derefString(ticketURL),
+				PriceMin:                priceMin,
+				PriceMax:                priceMax,
+				PriceCurrency:           derefString(priceCurrency),
+				Availability:            derefString(availability),
 			}
 			if startTime.Valid {
 				occ.StartTime = startTime.Time
@@ -742,7 +755,8 @@ INSERT INTO events (
 	synthetic,
 	license_attributions,
 	attendance_mode,
-	public_locality
+	public_locality,
+	virtual_location_disclosure
 ) VALUES (
 	$1,
 	$2,
@@ -766,14 +780,15 @@ INSERT INTO events (
 	$20,
 	COALESCE($21::jsonb, '[]'::jsonb),
 	COALESCE(NULLIF($22, ''), 'https://schema.org/OfflineEventAttendanceMode'),
-	$23::jsonb
+	$23::jsonb,
+	$24
 )
 RETURNING id, ulid, name, description, license_url, license_status, license_attributions, dedup_hash,
 	  lifecycle_state, event_status, attendance_mode, event_domain,
 	  organizer_id, primary_venue_id,
 	  virtual_url, image_url, public_url, synthetic, confidence, quality_score,
 	  keywords, in_language, is_accessible_for_free,
-	  created_at, updated_at, public_locality
+	  created_at, updated_at, public_locality, virtual_location_disclosure
 `,
 		params.ULID,
 		params.Name,
@@ -798,6 +813,7 @@ RETURNING id, ulid, name, description, license_url, license_status, license_attr
 		params.Attributions,
 		params.AttendanceMode,
 		params.PublicLocality,
+		params.VirtualLocationDisclosure,
 	)
 
 	var data eventRow
@@ -828,6 +844,7 @@ RETURNING id, ulid, name, description, license_url, license_status, license_attr
 		&data.CreatedAt,
 		&data.UpdatedAt,
 		&data.PublicLocality,
+		&data.VirtualLocationDisclosure,
 	); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, events.ErrNotFound
@@ -836,30 +853,31 @@ RETURNING id, ulid, name, description, license_url, license_status, license_attr
 	}
 
 	event := &events.Event{
-		ID:                  data.ID,
-		ULID:                data.ULID,
-		Name:                data.Name,
-		Description:         derefString(data.Description),
-		LicenseURL:          derefString(data.LicenseURL),
-		LicenseStatus:       derefString(data.LicenseStatus),
-		Attributions:        data.Attributions,
-		DedupHash:           derefString(data.DedupHash),
-		LifecycleState:      data.LifecycleState,
-		EventStatus:         derefString(data.EventStatus),
-		AttendanceMode:      derefString(data.AttendanceMode),
-		PublicLocality:      data.PublicLocality,
-		EventDomain:         data.EventDomain,
-		OrganizerID:         data.OrganizerID,
-		PrimaryVenueID:      data.PrimaryVenueID,
-		VirtualURL:          derefString(data.VirtualURL),
-		ImageURL:            derefString(data.ImageURL),
-		PublicURL:           derefString(data.PublicURL),
-		Synthetic:           data.Synthetic,
-		Confidence:          data.Confidence,
-		QualityScore:        intPtr(data.QualityScore),
-		Keywords:            data.Keywords,
-		InLanguage:          data.InLanguage,
-		IsAccessibleForFree: data.IsAccessibleForFree,
+		ID:                        data.ID,
+		ULID:                      data.ULID,
+		Name:                      data.Name,
+		Description:               derefString(data.Description),
+		LicenseURL:                derefString(data.LicenseURL),
+		LicenseStatus:             derefString(data.LicenseStatus),
+		Attributions:              data.Attributions,
+		DedupHash:                 derefString(data.DedupHash),
+		LifecycleState:            data.LifecycleState,
+		EventStatus:               derefString(data.EventStatus),
+		AttendanceMode:            derefString(data.AttendanceMode),
+		PublicLocality:            data.PublicLocality,
+		VirtualLocationDisclosure: data.VirtualLocationDisclosure,
+		EventDomain:               data.EventDomain,
+		OrganizerID:               data.OrganizerID,
+		PrimaryVenueID:            data.PrimaryVenueID,
+		VirtualURL:                derefString(data.VirtualURL),
+		ImageURL:                  derefString(data.ImageURL),
+		PublicURL:                 derefString(data.PublicURL),
+		Synthetic:                 data.Synthetic,
+		Confidence:                data.Confidence,
+		QualityScore:              intPtr(data.QualityScore),
+		Keywords:                  data.Keywords,
+		InLanguage:                data.InLanguage,
+		IsAccessibleForFree:       data.IsAccessibleForFree,
 	}
 	if event.PublicLocality != nil {
 		event.VenueDisclosure = events.VenueDisclosureRegistrationRequired
@@ -891,8 +909,9 @@ INSERT INTO event_occurrences (
 	price_max,
 	price_currency,
 	availability,
-	venue_withheld
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), NULLIF($13, ''), $14)
+	venue_withheld,
+	virtual_location_withheld
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), NULLIF($13, ''), $14, $15)
 `,
 		params.EventID,
 		params.StartTime,
@@ -908,6 +927,7 @@ INSERT INTO event_occurrences (
 		params.PriceCurrency,
 		params.Availability,
 		params.VenueWithheld,
+		params.VirtualLocationWithheld,
 	)
 	if err != nil {
 		return mapDBContention(fmt.Errorf("create occurrence: %w", err))
@@ -1098,7 +1118,7 @@ func (r *EventRepository) FindByFeedEventID(ctx context.Context, feedURL string,
 SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
 	   e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
 	   e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at,
-	   e.public_locality
+	   e.public_locality, e.virtual_location_disclosure
   FROM events e
   JOIN event_sources es ON es.event_id = e.id
  WHERE rtrim(es.source_url, '/') = rtrim($1, '/') AND es.source_event_id = $2 AND e.synthetic = $3
@@ -1131,6 +1151,7 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 		&data.CreatedAt,
 		&data.UpdatedAt,
 		&data.PublicLocality,
+		&data.VirtualLocationDisclosure,
 	); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, events.ErrNotFound
@@ -1139,24 +1160,25 @@ SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.l
 	}
 
 	event := &events.Event{
-		ID:             data.ID,
-		ULID:           data.ULID,
-		Name:           data.Name,
-		Description:    derefString(data.Description),
-		LicenseURL:     derefString(data.LicenseURL),
-		LicenseStatus:  derefString(data.LicenseStatus),
-		Attributions:   data.Attributions,
-		DedupHash:      derefString(data.DedupHash),
-		LifecycleState: data.LifecycleState,
-		EventDomain:    data.EventDomain,
-		OrganizerID:    data.OrganizerID,
-		PrimaryVenueID: data.PrimaryVenueID,
-		PublicLocality: data.PublicLocality,
-		VirtualURL:     derefString(data.VirtualURL),
-		ImageURL:       derefString(data.ImageURL),
-		PublicURL:      derefString(data.PublicURL),
-		Synthetic:      data.Synthetic,
-		Keywords:       data.Keywords,
+		ID:                        data.ID,
+		ULID:                      data.ULID,
+		Name:                      data.Name,
+		Description:               derefString(data.Description),
+		LicenseURL:                derefString(data.LicenseURL),
+		LicenseStatus:             derefString(data.LicenseStatus),
+		Attributions:              data.Attributions,
+		DedupHash:                 derefString(data.DedupHash),
+		LifecycleState:            data.LifecycleState,
+		EventDomain:               data.EventDomain,
+		OrganizerID:               data.OrganizerID,
+		PrimaryVenueID:            data.PrimaryVenueID,
+		PublicLocality:            data.PublicLocality,
+		VirtualLocationDisclosure: data.VirtualLocationDisclosure,
+		VirtualURL:                derefString(data.VirtualURL),
+		ImageURL:                  derefString(data.ImageURL),
+		PublicURL:                 derefString(data.PublicURL),
+		Synthetic:                 data.Synthetic,
+		Keywords:                  data.Keywords,
 	}
 	if data.CreatedAt.Valid {
 		event.CreatedAt = data.CreatedAt.Time
@@ -1184,22 +1206,23 @@ func (r *EventRepository) FindByDedupHash(ctx context.Context, dedupHash string,
 	}
 
 	event := &events.Event{
-		ID:             row.ID.String(),
-		ULID:           row.Ulid,
-		Name:           row.Name,
-		Description:    row.Description.String,
-		LicenseURL:     row.LicenseUrl,
-		LicenseStatus:  row.LicenseStatus,
-		DedupHash:      row.DedupHash.String,
-		LifecycleState: row.LifecycleState,
-		EventDomain:    row.EventDomain.String,
-		VirtualURL:     row.VirtualUrl.String,
-		ImageURL:       row.ImageUrl.String,
-		PublicURL:      row.PublicUrl.String,
-		Synthetic:      row.Synthetic,
-		Keywords:       row.Keywords,
-		CreatedAt:      row.CreatedAt.Time,
-		UpdatedAt:      row.UpdatedAt.Time,
+		ID:                        row.ID.String(),
+		ULID:                      row.Ulid,
+		Name:                      row.Name,
+		Description:               row.Description.String,
+		LicenseURL:                row.LicenseUrl,
+		LicenseStatus:             row.LicenseStatus,
+		DedupHash:                 row.DedupHash.String,
+		LifecycleState:            row.LifecycleState,
+		EventDomain:               row.EventDomain.String,
+		VirtualURL:                row.VirtualUrl.String,
+		VirtualLocationDisclosure: row.VirtualLocationDisclosure,
+		ImageURL:                  row.ImageUrl.String,
+		PublicURL:                 row.PublicUrl.String,
+		Synthetic:                 row.Synthetic,
+		Keywords:                  row.Keywords,
+		CreatedAt:                 row.CreatedAt.Time,
+		UpdatedAt:                 row.UpdatedAt.Time,
 	}
 	if err := json.Unmarshal(row.LicenseAttributions, &event.Attributions); err != nil {
 		return nil, fmt.Errorf("decode event licence attributions: %w", err)
@@ -4437,6 +4460,7 @@ func occurrenceRowToOccurrence(
 	timezone string,
 	isAllDay bool,
 	venueWithheld bool,
+	virtualLocationWithheld bool,
 	localDate pgtype.Date,
 	localEndDate pgtype.Date,
 	doorTime pgtype.Timestamptz,
@@ -4450,11 +4474,12 @@ func occurrenceRowToOccurrence(
 	availability pgtype.Text,
 ) *events.Occurrence {
 	occ := &events.Occurrence{
-		Timezone:      timezone,
-		IsAllDay:      isAllDay,
-		VenueWithheld: venueWithheld,
-		PriceCurrency: pgtextToString(priceCurrency),
-		Availability:  pgtextToString(availability),
+		Timezone:                timezone,
+		IsAllDay:                isAllDay,
+		VenueWithheld:           venueWithheld,
+		VirtualLocationWithheld: virtualLocationWithheld,
+		PriceCurrency:           pgtextToString(priceCurrency),
+		Availability:            pgtextToString(availability),
 	}
 	// UUID → string
 	if id.Valid {
@@ -4546,6 +4571,7 @@ func (r *EventRepository) InsertOccurrence(ctx context.Context, params events.Oc
 	p.PriceCurrency = params.PriceCurrency
 	p.Availability = params.Availability
 	p.IsAllDay = params.IsAllDay
+	p.VirtualLocationWithheld = params.VirtualLocationWithheld
 
 	row, err := queries.InsertOccurrence(ctx, p)
 	if err != nil {
@@ -4556,7 +4582,7 @@ func (r *EventRepository) InsertOccurrence(ctx context.Context, params events.Oc
 		row.ID, row.EventID,
 		row.StartTime, row.EndTime,
 		row.Timezone,
-		row.IsAllDay, row.VenueWithheld,
+		row.IsAllDay, row.VenueWithheld, row.VirtualLocationWithheld,
 		row.LocalDate, row.LocalEndDate,
 		row.DoorTime,
 		row.VenueID, pgtype.Text{String: row.VenueUlid, Valid: row.VenueUlid != ""},
@@ -4590,7 +4616,7 @@ func (r *EventRepository) GetOccurrenceByID(ctx context.Context, eventID string,
 		row.ID, row.EventID,
 		row.StartTime, row.EndTime,
 		row.Timezone,
-		row.IsAllDay, row.VenueWithheld,
+		row.IsAllDay, row.VenueWithheld, row.VirtualLocationWithheld,
 		row.LocalDate, row.LocalEndDate,
 		row.DoorTime,
 		row.VenueID, row.VenueUlid,
@@ -4675,7 +4701,7 @@ func (r *EventRepository) UpdateOccurrence(ctx context.Context, eventID string, 
 		row.ID, row.EventID,
 		row.StartTime, row.EndTime,
 		row.Timezone,
-		row.IsAllDay, row.VenueWithheld,
+		row.IsAllDay, row.VenueWithheld, row.VirtualLocationWithheld,
 		row.LocalDate, row.LocalEndDate,
 		row.DoorTime,
 		row.VenueID, pgtype.Text{String: row.VenueUlid, Valid: row.VenueUlid != ""},

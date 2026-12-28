@@ -50,13 +50,14 @@ sel:EventShape
         ) ;
     ] ;
 
-    # Events need a location or an explicit registration-gated physical venue.
+    # Events need a location or explicit registration-gated attendance details.
     sh:or (
         [ sh:property [ sh:path schema:location ; sh:minCount 1 ] ]
         [ sh:property [ sh:path sel:venueDisclosure ; sh:hasValue "registration_required" ] ]
+        [ sh:property [ sh:path sel:virtualLocationDisclosure ; sh:hasValue "registration_required" ] ]
     ) ;
 
-    # The registration-gated exception requires both a city and a registration URL.
+    # The physical venue exception requires both a city and a registration URL.
     sh:or (
         [ sh:property [ sh:path sel:venueDisclosure ; sh:maxCount 0 ] ]
         [
@@ -70,6 +71,27 @@ sel:EventShape
                 sh:minCount 1 ;
                 sh:minLength 1 ;
             ] ;
+            sh:property [
+                sh:path ( schema:offers schema:url ) ;
+                sh:minCount 1 ;
+                sh:pattern "^https?://" ;
+            ] ;
+        ]
+    ) ;
+
+    # An online registration gate requires online mode and an offer URL.
+    sh:or (
+        [ sh:property [ sh:path sel:virtualLocationDisclosure ; sh:maxCount 0 ] ]
+        [
+            sh:property [
+                sh:path sel:virtualLocationDisclosure ;
+                sh:hasValue "registration_required" ;
+                sh:maxCount 1 ;
+            ] ;
+            sh:property [ sh:path schema:eventAttendanceMode ; sh:hasValue schema:OnlineEventAttendanceMode ] ;
+            sh:property [ sh:path schema:location ; sh:maxCount 0 ] ;
+            sh:property [ sh:path sel:venueDisclosure ; sh:maxCount 0 ] ;
+            sh:property [ sh:path sel:publicLocality ; sh:maxCount 0 ] ;
             sh:property [
                 sh:path ( schema:offers schema:url ) ;
                 sh:minCount 1 ;

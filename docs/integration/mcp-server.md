@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~mcp;key;api;tools;json;server;event;http
-lines:741
+lines:746
 nav[20]{s,n,name,about}:
-27,715,#MCP Server Integration,~mcp;key;api;tools;json
+27,720,#MCP Server Integration,~mcp;key;api;tools;json
 31,28,##Overview,~key;mcp;server;tools;api
 59,22,##First read from a public node,~node;api;staging;togather;toronto
 81,11,##Configuration,~mcp;configuration;http;8080;enabled
 92,24,##Running the MCP Server,~mcp;server;http;port;transport
 116,35,##Authentication and Rate Limiting,~key;api;tool;developer;tools
-151,130,##Tools,~event;events;list;api;public>Event text search;REST-style parameter aliases;Event proximity filters
-167,53,###Public tool results,~event;list;object;count;events
-281,10,##Resources,~context;json;sel;openapi;server
-291,8,##Prompts,~check;duplicate;event;venue;create
-299,15,##Claude Desktop Configuration,~claude;desktop;json;add;application
-314,71,##Troubleshooting,~key;api;developer;mcp;cause
-316,69,###Common Issues and Solutions,~key;api;developer;mcp;cause>stdio transport hangs or no response;`/mcp` endpoint returns 404;Account tool fails with "this API key is not bound to a developer";HTTP/SSE returns 401 Unauthorized;Tools return empty results;Connection refused or timeout;Rate limit exceeded;Account tool fails with "developer_id does not match the authenticated API key's developer";Write tool denied with "requires an API key"
-385,165,##Testing with curl,~mcp;http;json;content;curl
-387,140,###HTTP Transport,~mcp;http;json;content;jsonrpc>List available tools;Read context resource;Get a specific event;Initialize MCP capabilities;Call the events tool
-527,15,###SSE Transport,~sse;mcp;stream;transport;http
-542,8,###stdio Transport,~echo;stdio;test;2024;bash
-550,39,##Log Samples,~06t10;2026;error;info;30z
-589,46,##Error Codes,~error;found;json;invalid;code
-635,107,##Testing Tips,~mcp;method;tools;jsonrpc;params>Verify MCP Server is Running;Monitor Logs;Test Rate Limiting;Test Each Tool;Test Resources;Validate Authentication;Debugging stdio Transport
+151,135,##Tools,~event;events;list;api;public>Event text search;REST-style parameter aliases;Event proximity filters
+167,58,###Public tool results,~event;list;object;count;events
+286,10,##Resources,~context;json;sel;openapi;server
+296,8,##Prompts,~check;duplicate;event;venue;create
+304,15,##Claude Desktop Configuration,~claude;desktop;json;add;application
+319,71,##Troubleshooting,~key;api;developer;mcp;cause
+321,69,###Common Issues and Solutions,~key;api;developer;mcp;cause>stdio transport hangs or no response;`/mcp` endpoint returns 404;Account tool fails with "this API key is not bound to a developer";HTTP/SSE returns 401 Unauthorized;Tools return empty results;Connection refused or timeout;Rate limit exceeded;Account tool fails with "developer_id does not match the authenticated API key's developer";Write tool denied with "requires an API key"
+390,165,##Testing with curl,~mcp;http;json;content;curl
+392,140,###HTTP Transport,~mcp;http;json;content;jsonrpc>List available tools;Read context resource;Get a specific event;Initialize MCP capabilities;Call the events tool
+532,15,###SSE Transport,~sse;mcp;stream;transport;http
+547,8,###stdio Transport,~echo;stdio;test;2024;bash
+555,39,##Log Samples,~06t10;2026;error;info;30z
+594,46,##Error Codes,~error;found;json;invalid;code
+640,107,##Testing Tips,~mcp;method;tools;jsonrpc;params>Verify MCP Server is Running;Monitor Logs;Test Rate Limiting;Test Each Tool;Test Resources;Validate Authentication;Debugging stdio Transport
 -->
 
 # MCP Server Integration
@@ -216,6 +216,11 @@ include `sel:venueDisclosure: "registration_required"`, the public city in
 `sel:publicLocality.addressLocality`, and the registration link in `offers[].url`.
 `eventAttendanceMode` preserves offline or mixed attendance even when access
 details are available only after registration.
+
+Online-only events whose attendance details are shared after registration
+include `sel:virtualLocationDisclosure: "registration_required"`,
+`eventAttendanceMode` set to OnlineEventAttendanceMode, and a registration
+link in `offers[].url`. These results omit `location`.
 
 ### Event text search
 

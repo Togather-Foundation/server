@@ -510,7 +510,7 @@ func buildListItem(event events.Event, baseURL string, placeRes PlaceResolver, o
 	}
 
 	addEventLicensing(item, &event)
-	addEventVenueDiscovery(item, &event)
+	addEventAttendance(item, &event)
 	return item
 }
 
@@ -565,7 +565,7 @@ func buildEventPayload(ctx context.Context, event *events.Event, baseURL string,
 	}
 
 	addEventLicensing(payload, event)
-	addEventVenueDiscovery(payload, event)
+	addEventAttendance(payload, event)
 
 	if event.FederationURI != nil && *event.FederationURI != "" {
 		payload["sameAs"] = *event.FederationURI
@@ -587,17 +587,19 @@ func addEventLicensing(payload map[string]any, event *events.Event) {
 	}
 }
 
-func addEventVenueDiscovery(payload map[string]any, event *events.Event) {
+func addEventAttendance(payload map[string]any, event *events.Event) {
 	if event.AttendanceMode != "" {
 		payload["eventAttendanceMode"] = event.AttendanceMode
 	}
 	disclosure := schema.EventVenueDisclosureFromEvent(event)
-	if disclosure.VenueDisclosure == "" {
-		return
+	if disclosure.VenueDisclosure != "" {
+		payload["sel:venueDisclosure"] = disclosure.VenueDisclosure
+		payload["sel:publicLocality"] = disclosure.PublicLocality
 	}
-	payload["sel:venueDisclosure"] = disclosure.VenueDisclosure
-	payload["sel:publicLocality"] = disclosure.PublicLocality
-	if len(event.Occurrences) > 0 {
+	if event.VirtualLocationDisclosure != "" {
+		payload["sel:virtualLocationDisclosure"] = event.VirtualLocationDisclosure
+	}
+	if (disclosure.VenueDisclosure != "" || event.VirtualLocationDisclosure != "") && len(event.Occurrences) > 0 {
 		if offers := schema.OffersFromOccurrence(event.Occurrences[0]); len(offers) > 0 {
 			payload["offers"] = offers
 		}
@@ -608,6 +610,9 @@ func addEventVenueDiscovery(payload map[string]any, event *events.Event) {
 // Falls back to URI string if the resolver is nil or the lookup fails.
 // Falls back to VirtualLocation if no physical venue is set.
 func resolveEventLocation(ctx context.Context, event events.Event, baseURL string, resolver PlaceResolver, logger zerolog.Logger) any {
+	if event.VirtualLocationDisclosure != "" {
+		return nil
+	}
 	// A withheld occurrence can share an event with a public venue for another occurrence.
 	var venueULID string
 	if event.VenueDisclosure != events.VenueDisclosureRegistrationRequired {

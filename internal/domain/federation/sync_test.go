@@ -223,6 +223,28 @@ func TestSyncEvent_RejectsRegistrationGatedVenue(t *testing.T) {
 	require.Zero(t, repo.eventUpserts)
 }
 
+func TestSyncEvent_RejectsRegistrationGatedOnlineAccess(t *testing.T) {
+	repo := &mockSyncRepo{}
+	service := NewSyncService(repo, nil, zerolog.Nop())
+	for _, term := range []string{"virtualLocationDisclosure", "sel:virtualLocationDisclosure", "https://schema.togather.foundation/ns#virtualLocationDisclosure"} {
+		t.Run(term, func(t *testing.T) {
+			result, err := service.SyncEvent(context.Background(), SyncEventParams{
+				CallerNodeID: mockNodeIDString,
+				Payload: map[string]any{
+					"@context": "https://togather.foundation/contexts/sel/v0.1.jsonld",
+					"@type":    "Event",
+					"@id":      "https://guild.host/events/123",
+					term:       "registration_required",
+				},
+			})
+			require.ErrorIs(t, err, ErrInvalidJSONLD)
+			require.ErrorContains(t, err, "registration-gated online access")
+			require.Nil(t, result)
+			require.Zero(t, repo.eventUpserts)
+		})
+	}
+}
+
 func TestSyncEvent_WithoutURL_UsesFederationURI(t *testing.T) {
 	repo := &mockSyncRepo{}
 	service := NewSyncService(repo, nil, zerolog.Nop())

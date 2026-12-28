@@ -1,9 +1,6 @@
 name: "toronto-railway-museum"
 # WordPress + The Events Calendar (Tribe), Yoast SEO. Tier 0 JSON-LD on the
 # /events/list/ page (docs-recommended view — /events/ can render month/AJAX).
-# Extracts 3 events today (2026-08-15) — the "latest past" fallback, since the
-# calendar is currently dormant (newest event 2026-05-12, no upcoming posted).
-# When new events are published they will appear in the list page JSON-LD.
 # NOTE: Tribe iCal export (?ical=1) returns an EMPTY 200 (text/html, 0 bytes)
 # on every variant tried (/events/?ical=1, /events/list/?ical=1,
 # ?post_type=tribe_events&ical=1, &tribe_display=all) — the ICS path is broken
@@ -17,3 +14,13 @@ license: "CC0-1.0"
 domain: culture
 timezone: "America/Toronto"
 enabled: true
+# The museum identifies its Second Tuesday series as Zoom webinars. Use the
+# event detail page's series description and public registration link to fill
+# in online attendance when the calendar omits a location.
+selectors:
+  jsonld_details:
+    max_pages: 20
+    registration_url: ".tribe-events-event-url a[href^='https://www.tickettailor.com/events/torontorailwaymuseum/']"
+    online_only:
+      selector: ".tribe-events-single-event-description"
+      text_pattern: "(?i)online via the zoom webinar platform"

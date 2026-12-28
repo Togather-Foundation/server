@@ -631,10 +631,11 @@ Schema.org event subtypes are mapped to SEL domain categories:
 | `@type` | String | MUST | `Event`, `EventSeries`, or `Festival` |
 | `name` | String | MUST | Non-empty, max 500 chars |
 | `startDate` | DateTime | MUST | ISO 8601 with timezone |
-| `location` | Place/VirtualLocation/URI | MUST unless the physical venue is registration-gated | Valid Place or VirtualLocation object or SEL URI |
+| `location` | Place/VirtualLocation/URI | MUST unless attendance details are registration-gated | Valid Place or VirtualLocation object or SEL URI |
 | `sel:venueDisclosure` | String | MUST for a registration-gated physical venue | `registration_required` |
+| `sel:virtualLocationDisclosure` | String | MUST for online-only events with registration-gated attendance | `registration_required` |
 | `sel:publicLocality` | Object | MUST for a registration-gated physical venue | Public `addressLocality` with region and country when available |
-| `offers` | Offer | MUST for a registration-gated physical venue | Public HTTP(S) registration URL in the offer |
+| `offers` | Offer | MUST when attendance details are registration-gated | Public HTTP(S) registration URL in the offer |
 | `eventStatus` | URI | SHOULD | schema.org EventStatusType (defaults to EventScheduled) |
 
 #### Place (Minimum Viable)
@@ -713,13 +714,14 @@ sel:EventShape
         ) ;
     ] ;
 
-    # Events need a location or an explicit registration-gated physical venue.
+    # Events need a location or explicit registration-gated attendance details.
     sh:or (
         [ sh:property [ sh:path schema:location ; sh:minCount 1 ] ]
         [ sh:property [ sh:path sel:venueDisclosure ; sh:hasValue "registration_required" ] ]
+        [ sh:property [ sh:path sel:virtualLocationDisclosure ; sh:hasValue "registration_required" ] ]
     ) ;
 
-    # The registration-gated exception requires both a city and a registration URL.
+    # The physical venue exception requires both a city and a registration URL.
     sh:or (
         [ sh:property [ sh:path sel:venueDisclosure ; sh:maxCount 0 ] ]
         [
@@ -741,6 +743,27 @@ sel:EventShape
         ]
     ) ;
     
+    # An online registration gate requires online mode and an offer URL.
+    sh:or (
+        [ sh:property [ sh:path sel:virtualLocationDisclosure ; sh:maxCount 0 ] ]
+        [
+            sh:property [
+                sh:path sel:virtualLocationDisclosure ;
+                sh:hasValue "registration_required" ;
+                sh:maxCount 1 ;
+            ] ;
+            sh:property [ sh:path schema:eventAttendanceMode ; sh:hasValue schema:OnlineEventAttendanceMode ] ;
+            sh:property [ sh:path schema:location ; sh:maxCount 0 ] ;
+            sh:property [ sh:path sel:venueDisclosure ; sh:maxCount 0 ] ;
+            sh:property [ sh:path sel:publicLocality ; sh:maxCount 0 ] ;
+            sh:property [
+                sh:path ( schema:offers schema:url ) ;
+                sh:minCount 1 ;
+                sh:pattern "^https?://" ;
+            ] ;
+        ]
+    ) ;
+
     # Constraint: endDate >= startDate
     sh:sparql [
         sh:message "endDate must be >= startDate" ;
@@ -847,7 +870,7 @@ An event identity is defined by **name + startDate + location** (or virtual URL)
 **Rules:**
 - Primary identity key: normalized `name` + normalized `startDate` (±15 minutes) + `location` (venue or virtual URL).
 - If `series_id` is present, include `occurrence_index` in the identity key.
-- If `eventAttendanceMode` is online, use `virtual_url` in place of venue.
+- If `eventAttendanceMode` is online, use the direct attendance URL or the registration offer URL for an explicitly registration-gated event.
 
 **Normalization:**
 - `name`: lowercased, trimmed, collapse whitespace
@@ -855,7 +878,10 @@ An event identity is defined by **name + startDate + location** (or virtual URL)
 - `location`: resolve to canonical Place `@id` where available
 
 **Virtual / Hybrid Events:**
-- If `eventAttendanceMode` is `OnlineEventAttendanceMode`, `location` MUST be `VirtualLocation` with a `url`.
+- An online-only event MUST publish either a `VirtualLocation` with a direct
+  attendance URL or `sel:virtualLocationDisclosure: registration_required` with
+  a public registration offer in `offers`. Omit `location` when the organizer
+  shares attendance details through registration.
 - If `MixedEventAttendanceMode`, `location` SHOULD include both a `Place` and a `VirtualLocation`. When attendance details are shared through registration, include only the locations the organizer has published.
 
 ---

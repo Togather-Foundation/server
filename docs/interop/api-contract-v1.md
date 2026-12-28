@@ -1,28 +1,28 @@
 <!-- AGENT:NAV
 purpose:~event;json;type;events;api;string;https;name
-lines:706
+lines:708
 nav[21]{s,n,name,about}:
-28,679,#SEL API Contract v1.0-DRAFT,~event;events;json;type;api
+28,681,#SEL API Contract v1.0-DRAFT,~event;events;json;type;api
 40,14,##Executive Summary,~api;core;federation;data;formats
 54,11,##Table of Contents,~export;api;bulk;change;contracts
-65,136,##1. Public Read API,~events;sel;event;search;string>1.2 Error Envelope;1.3 Query Parameters;1.1 Response Envelope
-201,55,##2. OpenAPI Specification,~api;json;openapi;catalog;document
-256,51,##3. Export Formats,~json;planned;application;https;triples>3.2 Format-Specific Rules;3.1 Content Negotiation
-307,50,##4. Bulk Dataset Export,~events;event;planned;2025;date>4.1 Query Parameters;4.2 NDJSON Structure;4.3 Compressed Dumps
-357,209,##5. Change Feed,~event;cursor;snapshot;string;action
-367,23,###5.1 Response Envelope,~cursor;next;page;changes;empty
-390,23,###5.2 Change Entry,~event;string;uri;change;optional
-413,18,###5.3 `changed_fields` by action,~json;changed;fields;action;array
-431,33,###5.4 `snapshot` by action,~event;sel;snapshot;https;action
-464,19,###5.5 Snapshot projection,~snapshot;detail;occurrence;dates;endpoint
-483,14,###5.6 Query parameters,~snapshot;string;none;value;200
-497,9,###5.7 Cursor rules,~cursor;opaque;per;400;4648
-506,8,###5.8 Known deviations tracked,~known;tracked;acceptable;changed;creation
-514,45,###5.9 Usage example,~https;2026;foundation;togather;changes
-559,7,###5.10 Federation sync,~federation;sync;algorithm;consumes;feed
-566,122,##6. Reconciliation Contracts,~type;candidates;match;name;auto>6.4 Minting Rule;6.3 Confidence Thresholds;6.5 Reconciliation Cache Rules;6.6 Endpoint Location;6.1 Request Contract;6.2 Response Contract
-688,10,##7. Version History,~draft;2026;version;2025;api
-698,9,##8. Related Documents,~core;federation;knowledge;profile;graphs
+65,138,##1. Public Read API,~events;sel;event;search;string>1.2 Error Envelope;1.3 Query Parameters;1.1 Response Envelope
+203,55,##2. OpenAPI Specification,~api;json;openapi;catalog;document
+258,51,##3. Export Formats,~json;planned;application;https;triples>3.2 Format-Specific Rules;3.1 Content Negotiation
+309,50,##4. Bulk Dataset Export,~events;event;planned;2025;date>4.1 Query Parameters;4.2 NDJSON Structure;4.3 Compressed Dumps
+359,209,##5. Change Feed,~event;cursor;snapshot;string;action
+369,23,###5.1 Response Envelope,~cursor;next;page;changes;empty
+392,23,###5.2 Change Entry,~event;string;uri;change;optional
+415,18,###5.3 `changed_fields` by action,~json;changed;fields;action;array
+433,33,###5.4 `snapshot` by action,~event;sel;snapshot;https;action
+466,19,###5.5 Snapshot projection,~snapshot;detail;occurrence;dates;endpoint
+485,14,###5.6 Query parameters,~snapshot;string;none;value;200
+499,9,###5.7 Cursor rules,~cursor;opaque;per;400;4648
+508,8,###5.8 Known deviations tracked,~known;tracked;acceptable;changed;creation
+516,45,###5.9 Usage example,~https;2026;foundation;togather;changes
+561,7,###5.10 Federation sync,~federation;sync;algorithm;consumes;feed
+568,122,##6. Reconciliation Contracts,~type;candidates;match;name;auto>6.4 Minting Rule;6.3 Confidence Thresholds;6.5 Reconciliation Cache Rules;6.6 Endpoint Location;6.1 Request Contract;6.2 Response Contract
+690,10,##7. Version History,~draft;2026;version;2025;api
+700,9,##8. Related Documents,~core;federation;knowledge;profile;graphs
 -->
 
 # SEL API Contract v1.0-DRAFT
@@ -124,14 +124,16 @@ Populated properties, each omitted when empty:
 | `startDate`, `endDate`, `allDay` | From the **first** occurrence. `allDay` appears only when true. |
 | `eventSchedule` | Series events only; carries the recurrence window. |
 | `location` | Embedded Place or VirtualLocation, when resolvable. |
+| `sel:virtualLocationDisclosure` | `registration_required` when an online-only event shares its attendance details after registration. |
+| `offers` | Public registration offer for events with registration-gated attendance details. |
 | `sel:synthetic` | Present only on synthetic events. |
 | `license` | Canonical URL when one known licence applies to every contribution. |
 | `sel:licenseStatus` | `cc0`, `attribution_required` or `mixed` for supported terms. |
 | `sel:attributions` | Per-contribution licence, credit and optional credit and source links. |
 
-**Not present in a list item:** `subEvent`, `organizer`, `offers`, `sameAs`,
-occurrence-level `doorTime`. A consumer that needs any of those must fetch
-`GET /api/v1/events/{ulid}`.
+Fetch `GET /api/v1/events/{ulid}` for `subEvent`, `organizer`, `sameAs`,
+occurrence-level `doorTime`, and offers for events with public attendance
+details.
 
 **Dates in a list are rendered in the node's local offset** (`...-05:00`), not UTC.
 This differs from the change feed; see [§5.5](#55-snapshot-projection).

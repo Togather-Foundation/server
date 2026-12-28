@@ -7,6 +7,9 @@ package schema
 type Event struct {
 	EventLicensing
 	EventVenueDisclosure
+
+	VirtualLocationDisclosure string `json:"sel:virtualLocationDisclosure,omitempty"`
+
 	Synthetic           bool           `json:"sel:synthetic,omitempty"`
 	Context             any            `json:"@context,omitempty"`
 	Type                string         `json:"@type"`
@@ -64,6 +67,9 @@ func NewEvent(name string) *Event {
 type EventSummary struct {
 	EventLicensing
 	EventVenueDisclosure
+
+	VirtualLocationDisclosure string `json:"sel:virtualLocationDisclosure,omitempty"`
+
 	Synthetic           bool      `json:"sel:synthetic,omitempty"`
 	Context             any       `json:"@context,omitempty"`
 	Type                string    `json:"@type"`

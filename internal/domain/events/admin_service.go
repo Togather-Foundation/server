@@ -408,6 +408,9 @@ func (s *AdminService) AddOccurrenceFromReview(ctx context.Context, reviewID int
 	// source of truth for start/end times — do NOT use review.EventStartTime /
 	// review.EventEndTime (snapshot values that may be stale).
 	matchedOcc := &reviewEvent.Occurrences[0]
+	if reviewEvent.VirtualLocationDisclosure != target.VirtualLocationDisclosure {
+		return nil, ValidationError{Field: "virtualLocationDisclosure", Message: "source and target events must have matching virtual location disclosure"}
+	}
 
 	// Occurrence timestamps — from the source event, not the review snapshot.
 	occStartTime := matchedOcc.StartTime
@@ -473,19 +476,20 @@ func (s *AdminService) AddOccurrenceFromReview(ctx context.Context, reviewID int
 	}
 
 	err = txRepo.CreateOccurrence(ctx, OccurrenceCreateParams{
-		EventID:       target.ID,
-		StartTime:     occStartTime,
-		EndTime:       occEndTime,
-		Timezone:      occTimezone,
-		IsAllDay:      occIsAllDay,
-		DoorTime:      occDoorTime,
-		VenueID:       occVenueID,
-		VirtualURL:    occVirtualURL,
-		TicketURL:     occTicketURL,
-		PriceMin:      occPriceMin,
-		PriceMax:      occPriceMax,
-		PriceCurrency: occPriceCurrency,
-		Availability:  occAvailability,
+		EventID:                 target.ID,
+		VirtualLocationWithheld: target.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired,
+		StartTime:               occStartTime,
+		EndTime:                 occEndTime,
+		Timezone:                occTimezone,
+		IsAllDay:                occIsAllDay,
+		DoorTime:                occDoorTime,
+		VenueID:                 occVenueID,
+		VirtualURL:              occVirtualURL,
+		TicketURL:               occTicketURL,
+		PriceMin:                occPriceMin,
+		PriceMax:                occPriceMax,
+		PriceCurrency:           occPriceCurrency,
+		Availability:            occAvailability,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create occurrence: %w", err)
@@ -752,6 +756,10 @@ func (s *AdminService) AddOccurrenceFromReviewNearDup(ctx context.Context, revie
 		)
 	}
 
+	if sourceEvent.VirtualLocationDisclosure != target.VirtualLocationDisclosure {
+		return nil, nil, ValidationError{Field: "virtualLocationDisclosure", Message: "source and target events must have matching virtual location disclosure"}
+	}
+
 	// Collect occurrence-level metadata from the source event's sole occurrence.
 	occTimezone := s.defaultTZ
 	occVenueID := target.PrimaryVenueID
@@ -800,19 +808,20 @@ func (s *AdminService) AddOccurrenceFromReviewNearDup(ctx context.Context, revie
 
 	// Add the occurrence to the target series.
 	if err = txRepo.CreateOccurrence(ctx, OccurrenceCreateParams{
-		EventID:       target.ID,
-		StartTime:     occStartTime,
-		EndTime:       occEndTime,
-		Timezone:      occTimezone,
-		IsAllDay:      occIsAllDay,
-		DoorTime:      occDoorTime,
-		VenueID:       occVenueID,
-		VirtualURL:    occVirtualURL,
-		TicketURL:     occTicketURL,
-		PriceMin:      occPriceMin,
-		PriceMax:      occPriceMax,
-		PriceCurrency: occPriceCurrency,
-		Availability:  occAvailability,
+		EventID:                 target.ID,
+		VirtualLocationWithheld: target.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired,
+		StartTime:               occStartTime,
+		EndTime:                 occEndTime,
+		Timezone:                occTimezone,
+		IsAllDay:                occIsAllDay,
+		DoorTime:                occDoorTime,
+		VenueID:                 occVenueID,
+		VirtualURL:              occVirtualURL,
+		TicketURL:               occTicketURL,
+		PriceMin:                occPriceMin,
+		PriceMax:                occPriceMax,
+		PriceCurrency:           occPriceCurrency,
+		Availability:            occAvailability,
 	}); err != nil {
 		return nil, nil, fmt.Errorf("create occurrence: %w", err)
 	}
@@ -1496,16 +1505,35 @@ func (s *AdminService) FixAndApproveEventWithReview(ctx context.Context, eventUL
 		}
 
 		// Create the missing occurrence using event metadata (venue, timezone, etc.)
-		err = txRepo.CreateOccurrence(ctx, OccurrenceCreateParams{
-			EventID:    existing.ID,
-			StartTime:  createStart,
-			EndTime:    createEnd,
-			Timezone:   s.defaultTZ,
-			IsAllDay:   review.EventAllDay,
-			VenueID:    existing.PrimaryVenueID,
-			VirtualURL: nil, // Use event's VirtualURL if set
-		})
-		if err != nil {
+		occurrence := OccurrenceCreateParams{
+			EventID:   existing.ID,
+			StartTime: createStart,
+			EndTime:   createEnd,
+			Timezone:  s.defaultTZ,
+			IsAllDay:  review.EventAllDay,
+			VenueID:   existing.PrimaryVenueID,
+		}
+		if existing.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired {
+			var payload struct {
+				Offers OfferInput `json:"offers"`
+			}
+			if err := json.Unmarshal(review.NormalizedPayload, &payload); err != nil {
+				return nil, fmt.Errorf("decode registration offer for occurrence repair: %w", err)
+			}
+			registration := strings.TrimSpace(payload.Offers.URL)
+			if err := validateRegistrationURL("offers.url", registration, s.validationConfig.AllowTestDomains); err != nil {
+				return nil, err
+			}
+
+			occurrence.VirtualLocationWithheld = true
+			occurrence.TicketURL = &registration
+			occurrence.PriceCurrency = payload.Offers.PriceCurrency
+			if price, err := parsePrice(payload.Offers.Price); err == nil && price != nil {
+				occurrence.PriceMin = price
+				occurrence.PriceMax = price
+			}
+		}
+		if err := txRepo.CreateOccurrence(ctx, occurrence); err != nil {
 			return nil, fmt.Errorf("create missing occurrence: %w", err)
 		}
 	} else {
@@ -2111,6 +2139,9 @@ func (s *AdminService) consolidateTransferOccurrences(ctx context.Context, repo 
 
 	slots := slices.Clone(canonical.Occurrences)
 	for _, event := range retired {
+		if event.VirtualLocationDisclosure != canonical.VirtualLocationDisclosure {
+			return ValidationError{Field: "virtualLocationDisclosure", Message: "consolidated events must have matching virtual location disclosure"}
+		}
 		for _, occurrence := range event.Occurrences {
 			if occurrence.Timezone == "" {
 				occurrence.Timezone = s.defaultTZ
@@ -2145,19 +2176,20 @@ func (s *AdminService) consolidateTransferOccurrences(ctx context.Context, repo 
 				ticketURL = &occurrence.TicketURL
 			}
 			if err := repo.CreateOccurrence(ctx, OccurrenceCreateParams{
-				EventID:       canonical.ID,
-				StartTime:     occurrence.StartTime,
-				EndTime:       occurrence.EndTime,
-				Timezone:      occurrence.Timezone,
-				IsAllDay:      occurrence.IsAllDay,
-				DoorTime:      occurrence.DoorTime,
-				VenueID:       occurrence.VenueID,
-				VirtualURL:    occurrence.VirtualURL,
-				TicketURL:     ticketURL,
-				PriceMin:      occurrence.PriceMin,
-				PriceMax:      occurrence.PriceMax,
-				PriceCurrency: occurrence.PriceCurrency,
-				Availability:  occurrence.Availability,
+				EventID:                 canonical.ID,
+				VirtualLocationWithheld: occurrence.VirtualLocationWithheld,
+				StartTime:               occurrence.StartTime,
+				EndTime:                 occurrence.EndTime,
+				Timezone:                occurrence.Timezone,
+				IsAllDay:                occurrence.IsAllDay,
+				DoorTime:                occurrence.DoorTime,
+				VenueID:                 occurrence.VenueID,
+				VirtualURL:              occurrence.VirtualURL,
+				TicketURL:               ticketURL,
+				PriceMin:                occurrence.PriceMin,
+				PriceMax:                occurrence.PriceMax,
+				PriceCurrency:           occurrence.PriceCurrency,
+				Availability:            occurrence.Availability,
 			}); err != nil {
 				return fmt.Errorf("transfer occurrence from %s to canonical: %w", event.ULID, err)
 			}
@@ -3060,7 +3092,15 @@ func (s *AdminService) CreateOccurrenceOnEvent(ctx context.Context, eventULID st
 
 	// Enforce the occurrence_location_required DB constraint before touching the DB.
 	// If occurrence has no venue and no virtual URL, inherit from the event's defaults.
-	if params.VenueID == nil && params.VirtualURL == nil {
+	if event.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired {
+		if params.TicketURL == nil && len(event.Occurrences) > 0 {
+			params.TicketURL = nullableString(event.Occurrences[0].TicketURL)
+		}
+		if err := validateWithheldVirtualOccurrence(params.VenueID, params.VirtualURL, stringOrEmpty(params.TicketURL), s.validationConfig.AllowTestDomains); err != nil {
+			return nil, err
+		}
+		params.VirtualLocationWithheld = true
+	} else if params.VenueID == nil && params.VirtualURL == nil {
 		if event.PrimaryVenueID != nil {
 			params.VenueID = event.PrimaryVenueID
 		} else if event.VirtualURL != "" {
@@ -3278,7 +3318,15 @@ func (s *AdminService) UpdateOccurrenceOnEvent(ctx context.Context, eventULID st
 	} else {
 		proposedVirtualURL = current.VirtualURL
 	}
-	if !current.VenueWithheld && proposedVenueID == nil && proposedVirtualURL == nil {
+	if current.VirtualLocationWithheld {
+		registration := current.TicketURL
+		if params.TicketURLSet {
+			registration = stringOrEmpty(params.TicketURL)
+		}
+		if err := validateWithheldVirtualOccurrence(proposedVenueID, proposedVirtualURL, registration, s.validationConfig.AllowTestDomains); err != nil {
+			return nil, err
+		}
+	} else if !current.VenueWithheld && proposedVenueID == nil && proposedVirtualURL == nil {
 		if event.PrimaryVenueID != nil {
 			proposedVenueID = event.PrimaryVenueID
 		} else if event.VirtualURL != "" {

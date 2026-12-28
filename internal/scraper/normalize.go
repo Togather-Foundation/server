@@ -15,11 +15,12 @@ import (
 type rawEvent struct {
 	AtType              json.RawMessage `json:"@type"`
 	AtID                string          `json:"@id"`
-	Name                json.RawMessage `json:"name"`                // may be string or {"@value":"..."}
-	Description         json.RawMessage `json:"description"`         // may be string or {"@value":"..."}
-	StartDate           json.RawMessage `json:"startDate"`           // may be string or {"@type":"Date","@value":"..."}
-	EndDate             json.RawMessage `json:"endDate"`             // same
-	DoorTime            json.RawMessage `json:"doorTime"`            // same
+	Name                json.RawMessage `json:"name"`        // may be string or {"@value":"..."}
+	Description         json.RawMessage `json:"description"` // may be string or {"@value":"..."}
+	StartDate           json.RawMessage `json:"startDate"`   // may be string or {"@type":"Date","@value":"..."}
+	EndDate             json.RawMessage `json:"endDate"`     // same
+	DoorTime            json.RawMessage `json:"doorTime"`    // same
+	AttendanceMode      json.RawMessage `json:"eventAttendanceMode"`
 	Location            json.RawMessage `json:"location"`            // may be string or Place object
 	Organizer           json.RawMessage `json:"organizer"`           // may be object or array
 	Image               json.RawMessage `json:"image"`               // may be string or ImageObject
@@ -80,7 +81,21 @@ func NormalizeJSONLDEvent(raw json.RawMessage, source SourceConfig) (events.Even
 	}
 
 	loc := parseLocation(re.Location)
-	if loc == nil {
+	offers := parseOffer(re.Offers)
+	var attendanceMode string
+	var virtualLocation *events.VirtualLocationInput
+	if cfg := source.Selectors.JSONLDDetails; cfg != nil && cfg.OnlineOnly != nil {
+		attendanceMode = jsonLDAttendanceMode(re.AttendanceMode)
+		loc = jsonLDPhysicalLocation(re.Location, cfg.OnlineLocationPlaceholder)
+		if pageURL, err := url.Parse(urlStr); err == nil {
+			registration := ""
+			if offers != nil {
+				registration = offers.URL
+			}
+			virtualLocation = enrichPublicVirtualLocation(re.Location, pageURL, nil, registration)
+		}
+	}
+	if loc == nil && attendanceMode != events.AttendanceModeOnline {
 		loc = source.DefaultLocation.ToPlaceInput()
 	}
 
@@ -92,10 +107,12 @@ func NormalizeJSONLDEvent(raw json.RawMessage, source SourceConfig) (events.Even
 		EndDate:                       endDate,
 		DoorTime:                      parseDate(re.DoorTime),
 		Location:                      loc,
+		AttendanceMode:                attendanceMode,
+		VirtualLocation:               virtualLocation,
 		Organizer:                     parseOrganizer(re.Organizer),
 		Image:                         parseImage(re.Image),
 		URL:                           urlStr,
-		Offers:                        parseOffer(re.Offers),
+		Offers:                        offers,
 		Keywords:                      parseStringOrArray(re.Keywords),
 		InLanguage:                    parseStringOrArray(re.InLanguage),
 		IsAccessibleForFree:           parseBool(re.IsAccessibleForFree),
@@ -582,7 +599,6 @@ func parseLocation(raw json.RawMessage) *events.PlaceInput {
 	}
 
 	var obj struct {
-		AtType  string          `json:"@type"`
 		AtID    string          `json:"@id"`
 		Name    json.RawMessage `json:"name"`
 		Address json.RawMessage `json:"address"`

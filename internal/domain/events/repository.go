@@ -73,41 +73,42 @@ type RecurrenceRule struct {
 }
 
 type Event struct {
-	Synthetic           bool
-	ID                  string
-	ULID                string
-	Name                string
-	Description         string
-	Attributions        []LicenseAttribution
-	LicenseURL          string
-	LicenseStatus       string
-	DedupHash           string
-	LifecycleState      string
-	EventStatus         string
-	AttendanceMode      string
-	VenueDisclosure     string
-	PublicLocality      *PublicLocality
-	EventDomain         string
-	OrganizerID         *string
-	OrganizerULID       *string // ULID from organizations.ulid (for API)
-	PrimaryVenueID      *string // UUID from events.primary_venue_id (for DB operations)
-	PrimaryVenueULID    *string // ULID from places.ulid (for URI building)
-	PrimaryVenueName    *string // Name from places.name (for display/payload reconstruction)
-	VirtualURL          string
-	ImageURL            string
-	PublicURL           string
-	Confidence          *float64
-	QualityScore        *int
-	Keywords            []string
-	InLanguage          []string
-	IsAccessibleForFree *bool
-	FederationURI       *string
-	SeriesID            *string         // non-nil when event belongs to a series
-	Recurrence          *RecurrenceRule // non-nil when series has a canonical RRULE
-	Occurrences         []Occurrence
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	PublishedAt         *time.Time
+	Synthetic                 bool
+	ID                        string
+	ULID                      string
+	Name                      string
+	Description               string
+	Attributions              []LicenseAttribution
+	LicenseURL                string
+	LicenseStatus             string
+	DedupHash                 string
+	LifecycleState            string
+	EventStatus               string
+	AttendanceMode            string
+	VirtualLocationDisclosure string
+	VenueDisclosure           string
+	PublicLocality            *PublicLocality
+	EventDomain               string
+	OrganizerID               *string
+	OrganizerULID             *string // ULID from organizations.ulid (for API)
+	PrimaryVenueID            *string // UUID from events.primary_venue_id (for DB operations)
+	PrimaryVenueULID          *string // ULID from places.ulid (for URI building)
+	PrimaryVenueName          *string // Name from places.name (for display/payload reconstruction)
+	VirtualURL                string
+	ImageURL                  string
+	PublicURL                 string
+	Confidence                *float64
+	QualityScore              *int
+	Keywords                  []string
+	InLanguage                []string
+	IsAccessibleForFree       *bool
+	FederationURI             *string
+	SeriesID                  *string         // non-nil when event belongs to a series
+	Recurrence                *RecurrenceRule // non-nil when series has a canonical RRULE
+	Occurrences               []Occurrence
+	CreatedAt                 time.Time
+	UpdatedAt                 time.Time
+	PublishedAt               *time.Time
 }
 
 type Occurrence struct {
@@ -120,18 +121,19 @@ type Occurrence struct {
 	// the instants (start_time/end_time AT TIME ZONE timezone). They are the
 	// authority for re-anchoring a stored date-only row: never re-derive a
 	// stored date from the instant with the host's tzdata.
-	LocalDate     time.Time
-	LocalEndDate  *time.Time
-	DoorTime      *time.Time
-	VenueID       *string // UUID from event_occurrences.venue_id (for DB operations)
-	VenueULID     *string // ULID from places.ulid (for URI building)
-	VenueWithheld bool
-	VirtualURL    *string
-	TicketURL     string
-	PriceMin      *float64
-	PriceMax      *float64
-	PriceCurrency string
-	Availability  string
+	LocalDate               time.Time
+	LocalEndDate            *time.Time
+	DoorTime                *time.Time
+	VenueID                 *string // UUID from event_occurrences.venue_id (for DB operations)
+	VenueULID               *string // ULID from places.ulid (for URI building)
+	VenueWithheld           bool
+	VirtualLocationWithheld bool
+	VirtualURL              *string
+	TicketURL               string
+	PriceMin                *float64
+	PriceMax                *float64
+	PriceCurrency           string
+	Availability            string
 }
 
 // UpsertEventSeriesParams are the parameters for creating or updating an event_series row.
@@ -157,47 +159,49 @@ type UpsertEventSeriesResult struct {
 }
 
 type EventCreateParams struct {
-	Synthetic           bool
-	ULID                string
-	Name                string
-	Description         string
-	LifecycleState      string
-	EventDomain         string
-	AttendanceMode      string
-	PublicLocality      *PublicLocality
-	OrganizerID         *string
-	PrimaryVenueID      *string
-	VirtualURL          string
-	ImageURL            string
-	PublicURL           string
-	Keywords            []string
-	InLanguage          []string
-	IsAccessibleForFree *bool
-	Attributions        []LicenseAttribution
-	LicenseURL          string
-	LicenseStatus       string
-	DedupHash           string
-	Confidence          *float64
-	QualityScore        *int
-	OriginNodeID        *string
-	SeriesID            *string // non-nil when this event belongs to a recurring series
+	Synthetic                 bool
+	ULID                      string
+	Name                      string
+	Description               string
+	LifecycleState            string
+	EventDomain               string
+	AttendanceMode            string
+	VirtualLocationDisclosure string
+	PublicLocality            *PublicLocality
+	OrganizerID               *string
+	PrimaryVenueID            *string
+	VirtualURL                string
+	ImageURL                  string
+	PublicURL                 string
+	Keywords                  []string
+	InLanguage                []string
+	IsAccessibleForFree       *bool
+	Attributions              []LicenseAttribution
+	LicenseURL                string
+	LicenseStatus             string
+	DedupHash                 string
+	Confidence                *float64
+	QualityScore              *int
+	OriginNodeID              *string
+	SeriesID                  *string // non-nil when this event belongs to a recurring series
 }
 
 type OccurrenceCreateParams struct {
-	EventID       string
-	StartTime     time.Time
-	EndTime       *time.Time
-	Timezone      string
-	IsAllDay      bool
-	DoorTime      *time.Time
-	VenueID       *string
-	VenueWithheld bool
-	VirtualURL    *string
-	TicketURL     *string
-	PriceMin      *float64
-	PriceMax      *float64
-	PriceCurrency string
-	Availability  string
+	EventID                 string
+	StartTime               time.Time
+	EndTime                 *time.Time
+	Timezone                string
+	IsAllDay                bool
+	DoorTime                *time.Time
+	VenueID                 *string
+	VenueWithheld           bool
+	VirtualLocationWithheld bool
+	VirtualURL              *string
+	TicketURL               *string
+	PriceMin                *float64
+	PriceMax                *float64
+	PriceCurrency           string
+	Availability            string
 }
 
 // OccurrenceUpdateParams holds PATCH-semantic updates for a single occurrence.

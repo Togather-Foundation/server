@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/rs/zerolog"
 	"testing"
 	"time"
 
 	"github.com/Togather-Foundation/server/internal/config"
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/require"
 )
 
 // ---------------------------------------------------------------------------
@@ -1412,6 +1413,42 @@ func TestFixAndApproveEventWithReview_SuccessLockFirst(t *testing.T) {
 	if !repo.commitCalled {
 		t.Error("commit should be called on success")
 	}
+}
+
+func TestFixAndApproveEventWithReview_PreservesOnlineRegistration(t *testing.T) {
+	const eventULID = "01HEVENT000000000000000001"
+	const registration = "https://guild.host/register?event=1#signup"
+	repo := makeReviewLockRepo(eventULID)
+	repo.lockReviewQueueEntryForUpdateFunc = func(_ context.Context, id int) (*ReviewQueueEntry, error) {
+		return &ReviewQueueEntry{
+			ID: id, EventULID: eventULID, Status: "pending",
+			NormalizedPayload: []byte(`{"offers":{"url":"` + registration + `","price":"8.50","priceCurrency":"CAD"}}`),
+		}, nil
+	}
+	repo.getByULIDFunc = func(_ context.Context, _ string) (*Event, error) {
+		return &Event{
+			ID: "event-uuid", ULID: eventULID, Name: "Online meetup", LifecycleState: "pending_review",
+			VirtualLocationDisclosure: VirtualLocationDisclosureRegistrationRequired,
+		}, nil
+	}
+	var occurrence OccurrenceCreateParams
+	repo.createOccurrenceFunc = func(_ context.Context, params OccurrenceCreateParams) error {
+		occurrence = params
+		return nil
+	}
+
+	service := NewAdminService(repo, false, "America/Toronto", config.ValidationConfig{}, "https://toronto.togather.foundation", zerolog.Nop())
+	start := time.Now().Add(time.Hour)
+	end := start.Add(time.Hour)
+	_, err := service.FixAndApproveEventWithReview(t.Context(), eventULID, 1, "admin", nil, &start, &end)
+	require.NoError(t, err)
+	require.True(t, occurrence.VirtualLocationWithheld)
+	require.Nil(t, occurrence.VenueID)
+	require.Nil(t, occurrence.VirtualURL)
+	require.Equal(t, registration, stringOrEmpty(occurrence.TicketURL))
+	require.Equal(t, "CAD", occurrence.PriceCurrency)
+	require.Equal(t, floatPtr(8.50), occurrence.PriceMin)
+	require.Equal(t, floatPtr(8.50), occurrence.PriceMax)
 }
 
 // TestFixAndApproveEventWithReview_PreservesAllDayMarker verifies the all-day

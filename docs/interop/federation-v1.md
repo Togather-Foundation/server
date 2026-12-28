@@ -15,8 +15,8 @@ nav[20]{s,n,name,about}:
 256,11,###Trust-Based Conflict Resolution,~trust;desc;level;sources;confidence
 267,44,##Implementation Patterns,~federation;internal;repository;cursor;domain
 311,171,##API Endpoints,~event;public;events;api;delete
-313,112,###Change Feed,~event;public;delete;license;withheld;timestamp
-425,57,###Federation Sync,~event;federation;json;org;sync;venue
+313,112,###Change Feed,~event;public;delete;license;timestamp
+425,57,###Federation Sync,~event;federation;json;org;sync
 482,28,##Testing Strategy,~tests;test;integration;federation;auth
 510,47,##Key Design Decisions,~federation;node;sequence;events;local
 557,62,##Future Enhancements,~sync;federation;https;per;toronto>Partial Sync;Webhook Delivery;Conflict UI;Sync Metrics;Well-Known Discovery
@@ -358,9 +358,9 @@ license declarations and attribution notices. It excludes records carrying contr
 other non-CC0 records remain available through the public event API when the
 event is publicly visible.
 
-Events with a registration-gated physical venue are available in public event
-listings. The change feed starts distributing their snapshots once a physical
-venue is published and the event meets the other eligibility rules.
+Events with registration-gated attendance details are available in public event
+listings. The change feed distributes snapshots once a location is published
+and the event meets the other eligibility rules.
 
 A license correction can withdraw a previously shared event from the feed
 without producing a deletion. Federation tombstones describe public event
@@ -477,7 +477,7 @@ payloads from a different node receive `403` (see [Authentication](#authenticati
 Inbound sync accepts CC0. The license defaults to CC0 when omitted. Send a flat Event with the
 Schema.org or SEL v0.1 context. Embedded SEL definitions must match the
 registered terms. Explicit non-CC0 terms, custom context aliases, contributor
-notices, and registration-gated physical venues return HTTP 400.
+notices, and registration-gated attendance details return HTTP 400.
 
 ## Testing Strategy
 

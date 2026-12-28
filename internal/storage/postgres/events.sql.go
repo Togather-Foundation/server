@@ -159,7 +159,8 @@ func (q *Queries) DeleteOccurrencesByEventULID(ctx context.Context, eventUlid st
 const findEventByDedupHash = `-- name: FindEventByDedupHash :one
 SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
        e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
-       e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at
+       e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at,
+       e.virtual_location_disclosure
   FROM events e
  WHERE e.dedup_hash = $1
    AND e.synthetic = $2
@@ -172,25 +173,26 @@ type FindEventByDedupHashParams struct {
 }
 
 type FindEventByDedupHashRow struct {
-	ID                  pgtype.UUID        `json:"id"`
-	Ulid                string             `json:"ulid"`
-	Name                string             `json:"name"`
-	Description         pgtype.Text        `json:"description"`
-	LicenseUrl          string             `json:"license_url"`
-	LicenseStatus       string             `json:"license_status"`
-	LicenseAttributions []byte             `json:"license_attributions"`
-	DedupHash           pgtype.Text        `json:"dedup_hash"`
-	LifecycleState      string             `json:"lifecycle_state"`
-	EventDomain         pgtype.Text        `json:"event_domain"`
-	OrganizerID         pgtype.UUID        `json:"organizer_id"`
-	PrimaryVenueID      pgtype.UUID        `json:"primary_venue_id"`
-	VirtualUrl          pgtype.Text        `json:"virtual_url"`
-	ImageUrl            pgtype.Text        `json:"image_url"`
-	PublicUrl           pgtype.Text        `json:"public_url"`
-	Synthetic           bool               `json:"synthetic"`
-	Keywords            []string           `json:"keywords"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	ID                        pgtype.UUID        `json:"id"`
+	Ulid                      string             `json:"ulid"`
+	Name                      string             `json:"name"`
+	Description               pgtype.Text        `json:"description"`
+	LicenseUrl                string             `json:"license_url"`
+	LicenseStatus             string             `json:"license_status"`
+	LicenseAttributions       []byte             `json:"license_attributions"`
+	DedupHash                 pgtype.Text        `json:"dedup_hash"`
+	LifecycleState            string             `json:"lifecycle_state"`
+	EventDomain               pgtype.Text        `json:"event_domain"`
+	OrganizerID               pgtype.UUID        `json:"organizer_id"`
+	PrimaryVenueID            pgtype.UUID        `json:"primary_venue_id"`
+	VirtualUrl                pgtype.Text        `json:"virtual_url"`
+	ImageUrl                  pgtype.Text        `json:"image_url"`
+	PublicUrl                 pgtype.Text        `json:"public_url"`
+	Synthetic                 bool               `json:"synthetic"`
+	Keywords                  []string           `json:"keywords"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	VirtualLocationDisclosure string             `json:"virtual_location_disclosure"`
 }
 
 func (q *Queries) FindEventByDedupHash(ctx context.Context, arg FindEventByDedupHashParams) (FindEventByDedupHashRow, error) {
@@ -216,6 +218,7 @@ func (q *Queries) FindEventByDedupHash(ctx context.Context, arg FindEventByDedup
 		&i.Keywords,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VirtualLocationDisclosure,
 	)
 	return i, err
 }
@@ -437,7 +440,7 @@ SELECT o.id,
        (o.end_time AT TIME ZONE o.timezone)::date AS local_end_date,
        o.created_at,
        o.updated_at,
-       o.venue_withheld
+       o.venue_withheld, o.virtual_location_withheld
   FROM event_occurrences o
   LEFT JOIN places p ON p.id = o.venue_id
  WHERE o.id = $1::uuid
@@ -450,26 +453,27 @@ type GetOccurrenceByIDParams struct {
 }
 
 type GetOccurrenceByIDRow struct {
-	ID            pgtype.UUID        `json:"id"`
-	EventID       pgtype.UUID        `json:"event_id"`
-	StartTime     pgtype.Timestamptz `json:"start_time"`
-	EndTime       pgtype.Timestamptz `json:"end_time"`
-	Timezone      string             `json:"timezone"`
-	DoorTime      pgtype.Timestamptz `json:"door_time"`
-	VenueID       pgtype.UUID        `json:"venue_id"`
-	VenueUlid     pgtype.Text        `json:"venue_ulid"`
-	VirtualUrl    pgtype.Text        `json:"virtual_url"`
-	TicketUrl     pgtype.Text        `json:"ticket_url"`
-	PriceMin      pgtype.Numeric     `json:"price_min"`
-	PriceMax      pgtype.Numeric     `json:"price_max"`
-	PriceCurrency pgtype.Text        `json:"price_currency"`
-	Availability  pgtype.Text        `json:"availability"`
-	IsAllDay      bool               `json:"is_all_day"`
-	LocalDate     pgtype.Date        `json:"local_date"`
-	LocalEndDate  pgtype.Date        `json:"local_end_date"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
-	VenueWithheld bool               `json:"venue_withheld"`
+	ID                      pgtype.UUID        `json:"id"`
+	EventID                 pgtype.UUID        `json:"event_id"`
+	StartTime               pgtype.Timestamptz `json:"start_time"`
+	EndTime                 pgtype.Timestamptz `json:"end_time"`
+	Timezone                string             `json:"timezone"`
+	DoorTime                pgtype.Timestamptz `json:"door_time"`
+	VenueID                 pgtype.UUID        `json:"venue_id"`
+	VenueUlid               pgtype.Text        `json:"venue_ulid"`
+	VirtualUrl              pgtype.Text        `json:"virtual_url"`
+	TicketUrl               pgtype.Text        `json:"ticket_url"`
+	PriceMin                pgtype.Numeric     `json:"price_min"`
+	PriceMax                pgtype.Numeric     `json:"price_max"`
+	PriceCurrency           pgtype.Text        `json:"price_currency"`
+	Availability            pgtype.Text        `json:"availability"`
+	IsAllDay                bool               `json:"is_all_day"`
+	LocalDate               pgtype.Date        `json:"local_date"`
+	LocalEndDate            pgtype.Date        `json:"local_end_date"`
+	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+	VenueWithheld           bool               `json:"venue_withheld"`
+	VirtualLocationWithheld bool               `json:"virtual_location_withheld"`
 }
 
 // Fetch a single occurrence row by its UUID, scoped to the given event.
@@ -497,6 +501,7 @@ func (q *Queries) GetOccurrenceByID(ctx context.Context, arg GetOccurrenceByIDPa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.VenueWithheld,
+		&i.VirtualLocationWithheld,
 	)
 	return i, err
 }
@@ -587,7 +592,8 @@ INSERT INTO event_occurrences (
     price_max,
     price_currency,
     availability,
-    is_all_day
+    is_all_day,
+    virtual_location_withheld
 ) VALUES (
     $1::uuid,
     $2,
@@ -601,52 +607,55 @@ INSERT INTO event_occurrences (
     $10,
     NULLIF($11, ''),
     NULLIF($12, ''),
-    $13
+    $13,
+    $14
 )
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at, venue_withheld,
+          created_at, updated_at, venue_withheld, virtual_location_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid
 `
 
 type InsertOccurrenceParams struct {
-	EventID       pgtype.UUID        `json:"event_id"`
-	StartTime     pgtype.Timestamptz `json:"start_time"`
-	EndTime       pgtype.Timestamptz `json:"end_time"`
-	Timezone      string             `json:"timezone"`
-	DoorTime      pgtype.Timestamptz `json:"door_time"`
-	VenueID       pgtype.UUID        `json:"venue_id"`
-	VirtualUrl    pgtype.Text        `json:"virtual_url"`
-	TicketUrl     pgtype.Text        `json:"ticket_url"`
-	PriceMin      pgtype.Numeric     `json:"price_min"`
-	PriceMax      pgtype.Numeric     `json:"price_max"`
-	PriceCurrency interface{}        `json:"price_currency"`
-	Availability  interface{}        `json:"availability"`
-	IsAllDay      bool               `json:"is_all_day"`
+	EventID                 pgtype.UUID        `json:"event_id"`
+	StartTime               pgtype.Timestamptz `json:"start_time"`
+	EndTime                 pgtype.Timestamptz `json:"end_time"`
+	Timezone                string             `json:"timezone"`
+	DoorTime                pgtype.Timestamptz `json:"door_time"`
+	VenueID                 pgtype.UUID        `json:"venue_id"`
+	VirtualUrl              pgtype.Text        `json:"virtual_url"`
+	TicketUrl               pgtype.Text        `json:"ticket_url"`
+	PriceMin                pgtype.Numeric     `json:"price_min"`
+	PriceMax                pgtype.Numeric     `json:"price_max"`
+	PriceCurrency           interface{}        `json:"price_currency"`
+	Availability            interface{}        `json:"availability"`
+	IsAllDay                bool               `json:"is_all_day"`
+	VirtualLocationWithheld bool               `json:"virtual_location_withheld"`
 }
 
 type InsertOccurrenceRow struct {
-	ID            pgtype.UUID        `json:"id"`
-	EventID       pgtype.UUID        `json:"event_id"`
-	StartTime     pgtype.Timestamptz `json:"start_time"`
-	EndTime       pgtype.Timestamptz `json:"end_time"`
-	Timezone      string             `json:"timezone"`
-	DoorTime      pgtype.Timestamptz `json:"door_time"`
-	VenueID       pgtype.UUID        `json:"venue_id"`
-	VirtualUrl    pgtype.Text        `json:"virtual_url"`
-	TicketUrl     pgtype.Text        `json:"ticket_url"`
-	PriceMin      pgtype.Numeric     `json:"price_min"`
-	PriceMax      pgtype.Numeric     `json:"price_max"`
-	PriceCurrency pgtype.Text        `json:"price_currency"`
-	Availability  pgtype.Text        `json:"availability"`
-	IsAllDay      bool               `json:"is_all_day"`
-	LocalDate     pgtype.Date        `json:"local_date"`
-	LocalEndDate  pgtype.Date        `json:"local_end_date"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
-	VenueWithheld bool               `json:"venue_withheld"`
-	VenueUlid     string             `json:"venue_ulid"`
+	ID                      pgtype.UUID        `json:"id"`
+	EventID                 pgtype.UUID        `json:"event_id"`
+	StartTime               pgtype.Timestamptz `json:"start_time"`
+	EndTime                 pgtype.Timestamptz `json:"end_time"`
+	Timezone                string             `json:"timezone"`
+	DoorTime                pgtype.Timestamptz `json:"door_time"`
+	VenueID                 pgtype.UUID        `json:"venue_id"`
+	VirtualUrl              pgtype.Text        `json:"virtual_url"`
+	TicketUrl               pgtype.Text        `json:"ticket_url"`
+	PriceMin                pgtype.Numeric     `json:"price_min"`
+	PriceMax                pgtype.Numeric     `json:"price_max"`
+	PriceCurrency           pgtype.Text        `json:"price_currency"`
+	Availability            pgtype.Text        `json:"availability"`
+	IsAllDay                bool               `json:"is_all_day"`
+	LocalDate               pgtype.Date        `json:"local_date"`
+	LocalEndDate            pgtype.Date        `json:"local_end_date"`
+	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+	VenueWithheld           bool               `json:"venue_withheld"`
+	VirtualLocationWithheld bool               `json:"virtual_location_withheld"`
+	VenueUlid               string             `json:"venue_ulid"`
 }
 
 // Insert a single occurrence and return the created row (including generated UUID).
@@ -665,6 +674,7 @@ func (q *Queries) InsertOccurrence(ctx context.Context, arg InsertOccurrencePara
 		arg.PriceCurrency,
 		arg.Availability,
 		arg.IsAllDay,
+		arg.VirtualLocationWithheld,
 	)
 	var i InsertOccurrenceRow
 	err := row.Scan(
@@ -687,6 +697,7 @@ func (q *Queries) InsertOccurrence(ctx context.Context, arg InsertOccurrencePara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.VenueWithheld,
+		&i.VirtualLocationWithheld,
 		&i.VenueUlid,
 	)
 	return i, err
@@ -901,7 +912,7 @@ UPDATE event_occurrences
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at, venue_withheld,
+          created_at, updated_at, venue_withheld, virtual_location_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid
 `
 
@@ -931,26 +942,27 @@ type UpdateOccurrenceByIDParams struct {
 }
 
 type UpdateOccurrenceByIDRow struct {
-	ID            pgtype.UUID        `json:"id"`
-	EventID       pgtype.UUID        `json:"event_id"`
-	StartTime     pgtype.Timestamptz `json:"start_time"`
-	EndTime       pgtype.Timestamptz `json:"end_time"`
-	Timezone      string             `json:"timezone"`
-	DoorTime      pgtype.Timestamptz `json:"door_time"`
-	VenueID       pgtype.UUID        `json:"venue_id"`
-	VirtualUrl    pgtype.Text        `json:"virtual_url"`
-	TicketUrl     pgtype.Text        `json:"ticket_url"`
-	PriceMin      pgtype.Numeric     `json:"price_min"`
-	PriceMax      pgtype.Numeric     `json:"price_max"`
-	PriceCurrency pgtype.Text        `json:"price_currency"`
-	Availability  pgtype.Text        `json:"availability"`
-	IsAllDay      bool               `json:"is_all_day"`
-	LocalDate     pgtype.Date        `json:"local_date"`
-	LocalEndDate  pgtype.Date        `json:"local_end_date"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
-	VenueWithheld bool               `json:"venue_withheld"`
-	VenueUlid     string             `json:"venue_ulid"`
+	ID                      pgtype.UUID        `json:"id"`
+	EventID                 pgtype.UUID        `json:"event_id"`
+	StartTime               pgtype.Timestamptz `json:"start_time"`
+	EndTime                 pgtype.Timestamptz `json:"end_time"`
+	Timezone                string             `json:"timezone"`
+	DoorTime                pgtype.Timestamptz `json:"door_time"`
+	VenueID                 pgtype.UUID        `json:"venue_id"`
+	VirtualUrl              pgtype.Text        `json:"virtual_url"`
+	TicketUrl               pgtype.Text        `json:"ticket_url"`
+	PriceMin                pgtype.Numeric     `json:"price_min"`
+	PriceMax                pgtype.Numeric     `json:"price_max"`
+	PriceCurrency           pgtype.Text        `json:"price_currency"`
+	Availability            pgtype.Text        `json:"availability"`
+	IsAllDay                bool               `json:"is_all_day"`
+	LocalDate               pgtype.Date        `json:"local_date"`
+	LocalEndDate            pgtype.Date        `json:"local_end_date"`
+	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+	VenueWithheld           bool               `json:"venue_withheld"`
+	VirtualLocationWithheld bool               `json:"virtual_location_withheld"`
+	VenueUlid               string             `json:"venue_ulid"`
 }
 
 // Partial-update a single occurrence row, scoped to the given event.
@@ -1002,6 +1014,7 @@ func (q *Queries) UpdateOccurrenceByID(ctx context.Context, arg UpdateOccurrence
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.VenueWithheld,
+		&i.VirtualLocationWithheld,
 		&i.VenueUlid,
 	)
 	return i, err

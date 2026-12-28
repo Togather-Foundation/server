@@ -93,13 +93,14 @@ func eventFields() map[string]outputSchema {
 		"startDate": textValue, "endDate": textValue, "allDay": boolValue,
 		"sel:synthetic": boolValue,
 		"license":       textValue, "sel:licenseStatus": textValue,
-		"sel:attributions":    arraySchema(attribution),
-		"sel:venueDisclosure": stringValue(events.VenueDisclosureRegistrationRequired),
-		"sel:publicLocality":  publicLocality,
-		"offers":              arraySchema(offer),
-		"eventAttendanceMode": textValue,
-		"location":            {"oneOf": []outputSchema{textValue, objectSchema(placeFields(), "@type", "name"), virtualLocation}},
-		"organizer":           {"oneOf": []outputSchema{textValue, embeddedOrganization}},
+		"sel:attributions":              arraySchema(attribution),
+		"sel:venueDisclosure":           stringValue(events.VenueDisclosureRegistrationRequired),
+		"sel:virtualLocationDisclosure": stringValue(events.VirtualLocationDisclosureRegistrationRequired),
+		"sel:publicLocality":            publicLocality,
+		"offers":                        arraySchema(offer),
+		"eventAttendanceMode":           textValue,
+		"location":                      {"oneOf": []outputSchema{textValue, objectSchema(placeFields(), "@type", "name"), virtualLocation}},
+		"organizer":                     {"oneOf": []outputSchema{textValue, embeddedOrganization}},
 	}
 }
 

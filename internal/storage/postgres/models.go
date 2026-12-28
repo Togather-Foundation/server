@@ -137,10 +137,11 @@ type Event struct {
 	MergedIntoID          pgtype.UUID        `json:"merged_into_id"`
 	DeletionReason        pgtype.Text        `json:"deletion_reason"`
 	// First time the event entered a public lifecycle state (NULL = never public). Maintained by trg_events_first_published_at; gates public tombstones and change-feed delete rows.
-	FirstPublishedAt    pgtype.Timestamptz `json:"first_published_at"`
-	Synthetic           bool               `json:"synthetic"`
-	LicenseAttributions []byte             `json:"license_attributions"`
-	PublicLocality      []byte             `json:"public_locality"`
+	FirstPublishedAt          pgtype.Timestamptz `json:"first_published_at"`
+	Synthetic                 bool               `json:"synthetic"`
+	LicenseAttributions       []byte             `json:"license_attributions"`
+	PublicLocality            []byte             `json:"public_locality"`
+	VirtualLocationDisclosure string             `json:"virtual_location_disclosure"`
 }
 
 type EventChange struct {
@@ -163,29 +164,30 @@ type EventNotDuplicate struct {
 }
 
 type EventOccurrence struct {
-	ID                 pgtype.UUID        `json:"id"`
-	EventID            pgtype.UUID        `json:"event_id"`
-	StartTime          pgtype.Timestamptz `json:"start_time"`
-	EndTime            pgtype.Timestamptz `json:"end_time"`
-	Timezone           string             `json:"timezone"`
-	DoorTime           pgtype.Timestamptz `json:"door_time"`
-	LocalDate          pgtype.Date        `json:"local_date"`
-	LocalStartTime     pgtype.Time        `json:"local_start_time"`
-	LocalDayOfWeek     pgtype.Int4        `json:"local_day_of_week"`
-	VenueID            pgtype.UUID        `json:"venue_id"`
-	VirtualUrl         pgtype.Text        `json:"virtual_url"`
-	StatusOverride     pgtype.Text        `json:"status_override"`
-	CancellationReason pgtype.Text        `json:"cancellation_reason"`
-	OccurrenceIndex    pgtype.Int4        `json:"occurrence_index"`
-	TicketUrl          pgtype.Text        `json:"ticket_url"`
-	PriceMin           pgtype.Numeric     `json:"price_min"`
-	PriceMax           pgtype.Numeric     `json:"price_max"`
-	PriceCurrency      pgtype.Text        `json:"price_currency"`
-	Availability       pgtype.Text        `json:"availability"`
-	CreatedAt          pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
-	IsAllDay           bool               `json:"is_all_day"`
-	VenueWithheld      bool               `json:"venue_withheld"`
+	ID                      pgtype.UUID        `json:"id"`
+	EventID                 pgtype.UUID        `json:"event_id"`
+	StartTime               pgtype.Timestamptz `json:"start_time"`
+	EndTime                 pgtype.Timestamptz `json:"end_time"`
+	Timezone                string             `json:"timezone"`
+	DoorTime                pgtype.Timestamptz `json:"door_time"`
+	LocalDate               pgtype.Date        `json:"local_date"`
+	LocalStartTime          pgtype.Time        `json:"local_start_time"`
+	LocalDayOfWeek          pgtype.Int4        `json:"local_day_of_week"`
+	VenueID                 pgtype.UUID        `json:"venue_id"`
+	VirtualUrl              pgtype.Text        `json:"virtual_url"`
+	StatusOverride          pgtype.Text        `json:"status_override"`
+	CancellationReason      pgtype.Text        `json:"cancellation_reason"`
+	OccurrenceIndex         pgtype.Int4        `json:"occurrence_index"`
+	TicketUrl               pgtype.Text        `json:"ticket_url"`
+	PriceMin                pgtype.Numeric     `json:"price_min"`
+	PriceMax                pgtype.Numeric     `json:"price_max"`
+	PriceCurrency           pgtype.Text        `json:"price_currency"`
+	Availability            pgtype.Text        `json:"availability"`
+	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+	IsAllDay                bool               `json:"is_all_day"`
+	VenueWithheld           bool               `json:"venue_withheld"`
+	VirtualLocationWithheld bool               `json:"virtual_location_withheld"`
 }
 
 type EventReviewQueue struct {

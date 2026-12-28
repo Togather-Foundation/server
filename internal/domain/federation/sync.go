@@ -530,6 +530,11 @@ func (s *SyncService) validateJSONLD(payload map[string]any) error {
 	if _, present := payload["sel:venueDisclosure"]; present {
 		return fmt.Errorf("%w: federation v1 does not support registration-gated physical venues", ErrInvalidJSONLD)
 	}
+	for _, key := range []string{"virtualLocationDisclosure", "sel:virtualLocationDisclosure", "https://schema.togather.foundation/ns#virtualLocationDisclosure"} {
+		if _, present := payload[key]; present {
+			return fmt.Errorf("%w: federation v1 does not support registration-gated online access", ErrInvalidJSONLD)
+		}
+	}
 	marker, present := payload["sel:synthetic"]
 	if _, isBoolean := marker.(bool); present && !isBoolean {
 		return fmt.Errorf("%w: sel:synthetic must be a boolean", ErrInvalidJSONLD)

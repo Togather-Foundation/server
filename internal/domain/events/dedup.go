@@ -48,6 +48,9 @@ func NormalizeVenueKey(input EventInput) string {
 	if input.VenueDisclosure == VenueDisclosureRegistrationRequired && input.PublicLocality != nil && input.Offers != nil {
 		return "registration:" + normalizeLocationName(input.PublicLocality.AddressLocality) + ":" + normalizeRegion(input.PublicLocality.AddressRegion) + ":" + strings.TrimSpace(input.Offers.URL)
 	}
+	if input.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired && input.Offers != nil {
+		return "online-registration:" + strings.TrimSpace(input.Offers.URL)
+	}
 	if input.VirtualLocation != nil {
 		return strings.TrimSpace(input.VirtualLocation.URL)
 	}

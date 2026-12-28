@@ -349,3 +349,25 @@ func TestNearDuplicateWarnings(t *testing.T) {
 		assert.Contains(t, warnings[0].Message, "This existing event")
 	})
 }
+
+func TestReconstructRegistrationGatedOnlinePayload(t *testing.T) {
+	const registration = "https://guild.host/register?event=1#signup"
+	event := &Event{
+		Name:                      "Online meetup",
+		AttendanceMode:            AttendanceModeOnline,
+		VirtualLocationDisclosure: VirtualLocationDisclosureRegistrationRequired,
+		Occurrences:               []Occurrence{{TicketURL: registration}},
+	}
+	data, err := reconstructPayloadFromEvent(event)
+	require.NoError(t, err)
+
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(data, &payload))
+	require.Equal(t, VirtualLocationDisclosureRegistrationRequired, payload["virtual_location_disclosure"])
+	require.NotContains(t, payload, "virtual_url")
+	occurrences := payload["occurrences"].([]any)
+	require.Len(t, occurrences, 1)
+	occurrence := occurrences[0].(map[string]any)
+	require.Equal(t, registration, occurrence["ticket_url"])
+	require.NotContains(t, occurrence, "virtual_url")
+}

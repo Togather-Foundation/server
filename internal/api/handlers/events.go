@@ -175,11 +175,12 @@ func (h *EventsHandler) list(w http.ResponseWriter, r *http.Request, asHTML bool
 		item.EventLicensing = schema.EventLicensingFromEvent(&event)
 		item.EventVenueDisclosure = schema.EventVenueDisclosureFromEvent(&event)
 		item.EventAttendanceMode = event.AttendanceMode
+		item.VirtualLocationDisclosure = event.VirtualLocationDisclosure
 
 		// Add startDate (required per Interop Profile §3.1)
 		if len(event.Occurrences) > 0 {
 			occ := event.Occurrences[0]
-			if item.VenueDisclosure != "" {
+			if item.VenueDisclosure != "" || item.VirtualLocationDisclosure != "" {
 				item.Offers = schema.OffersFromOccurrence(occ)
 			}
 			if occ.IsAllDay {
@@ -374,7 +375,6 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	location := createEventLocation(input)
 	event := schema.NewEvent(input.Name)
 	event.Context = loadDefaultContext()
 	event.ID = eventURI(h.BaseURL, result)
@@ -383,13 +383,18 @@ func (h *EventsHandler) Create(w http.ResponseWriter, r *http.Request) {
 		event.EventLicensing = schema.EventLicensingFromEvent(result.Event)
 		event.EventAttendanceMode = result.Event.AttendanceMode
 		event.EventVenueDisclosure = schema.EventVenueDisclosureFromEvent(result.Event)
-		if event.VenueDisclosure != "" && len(result.Event.Occurrences) > 0 {
-			event.Offers = schema.OffersFromOccurrence(result.Event.Occurrences[0])
-		} else if event.VenueDisclosure != "" && input.Offers != nil {
-			event.Offers = schema.OffersFromOccurrence(events.Occurrence{TicketURL: strings.TrimSpace(input.Offers.URL)})
+		event.VirtualLocationDisclosure = result.Event.VirtualLocationDisclosure
+		if event.VenueDisclosure != "" || event.VirtualLocationDisclosure != "" {
+			if len(result.Event.Occurrences) > 0 {
+				event.Offers = schema.OffersFromOccurrence(result.Event.Occurrences[0])
+			} else if input.Offers != nil {
+				event.Offers = schema.OffersFromOccurrence(events.Occurrence{TicketURL: strings.TrimSpace(input.Offers.URL)})
+			}
 		}
 	}
-	event.Location = location
+	if event.VirtualLocationDisclosure == "" {
+		event.Location = createEventLocation(input)
+	}
 
 	// Include lifecycle_state and warnings for events needing review
 	if result != nil && result.NeedsReview {
@@ -493,6 +498,7 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	event.EventStatus = item.EventStatus
 	event.EventAttendanceMode = item.AttendanceMode
 	event.EventVenueDisclosure = schema.EventVenueDisclosureFromEvent(item)
+	event.VirtualLocationDisclosure = item.VirtualLocationDisclosure
 
 	// Add startDate/endDate/doorTime from first occurrence (required per Interop Profile §3.1)
 	if len(item.Occurrences) > 0 {
@@ -577,13 +583,15 @@ func (h *EventsHandler) Get(w http.ResponseWriter, r *http.Request) {
 			//   2. Virtual URL is the fallback for virtual-only occurrences.
 			// This ensures admin detail shows occurrence-specific venue data rather
 			// than silently omitting it when it differs from the parent event location.
-			if occ.VenueULID != nil && *occ.VenueULID != "" {
+			if item.VirtualLocationDisclosure != "" {
+				sub.VirtualLocationDisclosure = item.VirtualLocationDisclosure
+			} else if occ.VenueULID != nil && *occ.VenueULID != "" {
 				sub.Location = h.resolveOccurrenceVenueLocation(r.Context(), h.BaseURL, *occ.VenueULID, h.PlaceResolver)
 			} else if occ.VirtualURL != nil && *occ.VirtualURL != "" {
 				sub.Location = schema.NewVirtualLocation(*occ.VirtualURL)
 			}
-			if occ.VenueWithheld {
-				sub.EventVenueDisclosure = schema.EventVenueDisclosureFromOccurrence(item, occ)
+			sub.EventVenueDisclosure = schema.EventVenueDisclosureFromOccurrence(item, occ)
+			if occ.VenueWithheld || sub.VirtualLocationDisclosure != "" {
 				sub.EventAttendanceMode = item.AttendanceMode
 				sub.Offers = schema.OffersFromOccurrence(occ)
 			}
@@ -708,6 +716,9 @@ func eventURI(baseURL string, result *events.IngestResult) string {
 // resolveEventLocation resolves the venue ULID to an embedded Place object.
 // Falls back to URI string if the resolver is nil or the lookup fails.
 func (h *EventsHandler) resolveEventLocation(ctx context.Context, baseURL string, event *events.Event, resolver EventPlaceResolver) any {
+	if event.VirtualLocationDisclosure != "" {
+		return nil
+	}
 	if event.VenueDisclosure == events.VenueDisclosureRegistrationRequired {
 		if len(event.Occurrences) > 0 {
 			if url := event.Occurrences[0].VirtualURL; url != nil && *url != "" {

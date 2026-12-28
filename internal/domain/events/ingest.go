@@ -246,14 +246,15 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 			}
 		}
 		occurrence := OccurrenceCreateParams{
-			EventID:       event.ID,
-			StartTime:     timing.StartTime,
-			EndTime:       timing.EndTime,
-			Timezone:      timing.Timezone,
-			IsAllDay:      timing.IsAllDay,
-			VenueID:       venueID,
-			VenueWithheld: input.VenueDisclosure == VenueDisclosureRegistrationRequired,
-			VirtualURL:    virtual,
+			EventID:                 event.ID,
+			StartTime:               timing.StartTime,
+			EndTime:                 timing.EndTime,
+			Timezone:                timing.Timezone,
+			IsAllDay:                timing.IsAllDay,
+			VenueID:                 venueID,
+			VenueWithheld:           input.VenueDisclosure == VenueDisclosureRegistrationRequired,
+			VirtualLocationWithheld: input.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired,
+			VirtualURL:              virtual,
 		}
 		if input.Offers != nil {
 			occurrence.TicketURL = nullableString(input.Offers.URL)
@@ -317,19 +318,20 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 		// Guard: DB requires venue_id OR virtual_url on every occurrence row.
 		// Validation should have caught this already, but defend here so a
 		// programming error or race doesn't produce a cryptic DB constraint failure.
-		if venueID == nil && virtual == nil && input.VenueDisclosure != VenueDisclosureRegistrationRequired {
+		if venueID == nil && virtual == nil && input.VenueDisclosure != VenueDisclosureRegistrationRequired && input.VirtualLocationDisclosure != VirtualLocationDisclosureRegistrationRequired {
 			return fmt.Errorf("create occurrence[%d]: no venue or virtual URL resolved (occurrence has no venueId/virtualUrl and parent event has no location)", i)
 		}
 		occurrence := OccurrenceCreateParams{
-			EventID:       event.ID,
-			StartTime:     timing.StartTime,
-			EndTime:       timing.EndTime,
-			Timezone:      timing.Timezone,
-			IsAllDay:      timing.IsAllDay,
-			DoorTime:      door,
-			VenueID:       venueID,
-			VenueWithheld: input.VenueDisclosure == VenueDisclosureRegistrationRequired,
-			VirtualURL:    virtual,
+			EventID:                 event.ID,
+			StartTime:               timing.StartTime,
+			EndTime:                 timing.EndTime,
+			Timezone:                timing.Timezone,
+			IsAllDay:                timing.IsAllDay,
+			DoorTime:                door,
+			VenueID:                 venueID,
+			VenueWithheld:           input.VenueDisclosure == VenueDisclosureRegistrationRequired,
+			VirtualLocationWithheld: input.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired,
+			VirtualURL:              virtual,
 		}
 		// Apply event-level offers to each occurrence as defaults
 		if input.Offers != nil {
@@ -964,6 +966,9 @@ func reconstructPayloadFromEvent(event *Event) ([]byte, error) {
 	}
 	if event.AttendanceMode != "" {
 		payload["attendance_mode"] = event.AttendanceMode
+	}
+	if event.VirtualLocationDisclosure != "" {
+		payload["virtual_location_disclosure"] = event.VirtualLocationDisclosure
 	}
 	if event.EventStatus != "" {
 		payload["event_status"] = event.EventStatus

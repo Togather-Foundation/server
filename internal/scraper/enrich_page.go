@@ -159,7 +159,7 @@ func readEnrichPageRecord(doc *goquery.Document, pageURL *url.URL, matchedURL st
 		}
 		record := enrichPageRecord{attendanceMode: attendanceMode, venueGated: venueGate.matches(doc)}
 		if !virtualGate.matches(doc) && attendanceMode != events.AttendanceModeOffline {
-			record.virtual = enrichPublicVirtualLocation(entry.Location, pageURL, allowedPath)
+			record.virtual = enrichPublicVirtualLocation(entry.Location, pageURL, allowedPath, "")
 		}
 		return record, nil
 	}
@@ -198,24 +198,23 @@ func applyEnrichPageRecord(row *RawEvent, source SourceConfig, cfg *EnrichConfig
 	return nil
 }
 
-func enrichPublicVirtualLocation(data json.RawMessage, pageURL *url.URL, allowedPath *regexp.Regexp) *events.VirtualLocationInput {
-	var locations []events.VirtualLocationInput
-	if err := json.Unmarshal(data, &locations); err != nil {
-		var location events.VirtualLocationInput
-		if json.Unmarshal(data, &location) != nil {
-			return nil
+func enrichPublicVirtualLocation(data json.RawMessage, pageURL *url.URL, allowedPath *regexp.Regexp, registration string) *events.VirtualLocationInput {
+	for _, raw := range jsonLDLocationEntries(data) {
+		var location struct {
+			Type json.RawMessage `json:"@type"`
+			URL  string          `json:"url"`
+			Name string          `json:"name"`
 		}
-		locations = append(locations, location)
-	}
-	for _, location := range locations {
-		if stripSchemaPrefix(location.Type) != "VirtualLocation" || !absoluteEnrichURL(location.URL) {
+		if json.Unmarshal(raw, &location) != nil || !hasJSONLDLocationType(location.Type, "VirtualLocation") ||
+			!absoluteEnrichURL(location.URL) {
 			continue
 		}
 		target, _ := url.Parse(location.URL)
-		if sameEnrichPage(target, pageURL) || (sameOrigin(pageURL, target) && allowedPath.MatchString(target.Path)) {
+		if sameEnrichPage(target, pageURL) || sameRegistrationLink(location.URL, registration) ||
+			(allowedPath != nil && sameOrigin(pageURL, target) && allowedPath.MatchString(target.Path)) {
 			continue
 		}
-		return &location
+		return &events.VirtualLocationInput{Type: "VirtualLocation", URL: location.URL, Name: location.Name}
 	}
 	return nil
 }

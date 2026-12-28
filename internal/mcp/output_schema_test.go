@@ -25,6 +25,7 @@ const (
 	schemaTestFallbackID = "01HYX3KQW7ERTV9XNBM2P8QJZH"
 	schemaTestGatedID    = "01HYX3KQW7ERTV9XNBM2P8QJZJ"
 	schemaTestStreamID   = "01HYX3KQW7ERTV9XNBM2P8QJZK"
+	schemaTestOnlineID   = "01HYX3KQW7ERTV9XNBM2P8QJZM"
 	schemaTestBase       = "https://test.example"
 	schemaRegistration   = "https://test.example/workshop/register"
 	schemaStream         = "https://test.example/watch/live"
@@ -84,6 +85,7 @@ func TestPublicToolOutputSchemas(t *testing.T) {
 			require.Contains(t, payload["location"], "geo")
 			require.Contains(t, payload["organizer"], "address")
 			require.NotContains(t, payload, "sel:venueDisclosure")
+			require.NotContains(t, payload, "sel:virtualLocationDisclosure")
 			require.NotContains(t, payload, "sel:publicLocality")
 			require.NotContains(t, payload, "offers")
 		}},
@@ -111,6 +113,12 @@ func TestPublicToolOutputSchemas(t *testing.T) {
 		{"gated event public stream", "events", map[string]any{"id": schemaTestStreamID}, func(t *testing.T, payload map[string]any) {
 			assertGatedEvent(t, payload)
 			require.Equal(t, map[string]any{"@type": "VirtualLocation", "url": schemaStream}, payload["location"])
+		}},
+		{"registration-gated online event detail", "events", map[string]any{"id": schemaTestOnlineID}, assertGatedOnlineEvent},
+		{"registration-gated online event list", "events", map[string]any{"query": "gated online"}, func(t *testing.T, payload map[string]any) {
+			items := payload["items"].([]any)
+			require.Len(t, items, 1)
+			assertGatedOnlineEvent(t, items[0].(map[string]any))
 		}},
 		{"event empty", "events", empty, assertEmptyPage},
 		{"event persisted tombstone", "events", deleted, assertTombstone},
@@ -151,6 +159,11 @@ func TestPublicToolOutputSchemas(t *testing.T) {
 			require.Equal(t, "event", item["type"])
 			assertGatedEvent(t, item)
 			require.NotContains(t, item, "location")
+		}},
+		{"search registration-gated online event", "search", map[string]any{"query": "gated online", "types": []string{"event"}}, func(t *testing.T, payload map[string]any) {
+			items := payload["items"].([]any)
+			require.Len(t, items, 1)
+			assertGatedOnlineEvent(t, items[0].(map[string]any))
 		}},
 		{"search empty", "search", empty, func(t *testing.T, payload map[string]any) {
 			require.Empty(t, payload["items"])
@@ -224,6 +237,16 @@ func assertGatedEvent(t *testing.T, payload map[string]any) {
 	require.Equal(t, []any{map[string]any{"@type": "Offer", "url": schemaRegistration}}, payload["offers"])
 }
 
+func assertGatedOnlineEvent(t *testing.T, payload map[string]any) {
+	t.Helper()
+	require.Equal(t, events.VirtualLocationDisclosureRegistrationRequired, payload["sel:virtualLocationDisclosure"])
+	require.Equal(t, events.AttendanceModeOnline, payload["eventAttendanceMode"])
+	require.Equal(t, []any{map[string]any{"@type": "Offer", "url": schemaRegistration}}, payload["offers"])
+	require.NotContains(t, payload, "location")
+	require.NotContains(t, payload, "sel:venueDisclosure")
+	require.NotContains(t, payload, "sel:publicLocality")
+}
+
 type schemaEventsRepo struct {
 	events.Repository
 	t *testing.T
@@ -246,12 +269,19 @@ func (r schemaEventsRepo) List(_ context.Context, filters events.Filters, _ even
 	if filters.Query == "gated" {
 		return events.ListResult{Events: []events.Event{schemaGatedEvent(schemaTestGatedID)}}, nil
 	}
+	if filters.Query == "gated online" {
+		return events.ListResult{Events: []events.Event{schemaGatedOnlineEvent()}}, nil
+	}
 	return events.ListResult{Events: []events.Event{schemaEvent()}, NextCursor: "more"}, nil
 }
 
 func (schemaEventsRepo) GetPublicByULID(_ context.Context, id string) (*events.Event, error) {
 	if id == schemaTestDeletedID {
 		return nil, events.ErrNotFound
+	}
+	if id == schemaTestOnlineID {
+		event := schemaGatedOnlineEvent()
+		return &event, nil
 	}
 	if id == schemaTestGatedID || id == schemaTestStreamID {
 		event := schemaGatedEvent(id)
@@ -263,6 +293,15 @@ func (schemaEventsRepo) GetPublicByULID(_ context.Context, id string) (*events.E
 		event.LifecycleState = "deleted"
 	}
 	return &event, nil
+}
+
+func schemaGatedOnlineEvent() events.Event {
+	event := schemaEvent()
+	event.ULID = schemaTestOnlineID
+	event.AttendanceMode = events.AttendanceModeOnline
+	event.VirtualLocationDisclosure = events.VirtualLocationDisclosureRegistrationRequired
+	event.Occurrences[0].TicketURL = schemaRegistration
+	return event
 }
 
 func schemaGatedEvent(id string) events.Event {

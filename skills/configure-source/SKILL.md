@@ -129,6 +129,14 @@ the public city and registration link during dry-run review. The
 describes the fields an extraction method must supply. Keep RSVP pages separate
 from any public online attendance URL.
 
+For Tier 0 events that explicitly advertise online-only attendance and require
+registration for access details, check the matching detail page for both the
+publisher's attendance notice and its public registration link. Use the
+[online attendance settings](../../docs/integration/scraper.md#online-attendance-from-tier-0-event-pages).
+In mixed feeds, inspect offline and hybrid events as controls. Verify that the
+result retains the listing identity, publishes the registration offer, and omits
+location while access details are withheld.
+
 ### Step 2b — Sitemap hint (optional)
 
 If the user mentions "sitemap" or the URL points to a sitemap XML, or you have prior

@@ -477,13 +477,30 @@ If the later address falls outside the node boundary, the configured boundary
 policy applies to the update. In review mode, the new venue is stored for
 review before it can appear in public listings.
 
+### Online attendance available after registration
+
+For an online-only event whose publisher shares attendance details with
+registrants, set `eventAttendanceMode` to
+`https://schema.org/OnlineEventAttendanceMode` and
+`virtualLocationDisclosure` to `registration_required`. Put the public
+registration link in `offers.url` and omit `location` and `virtualLocation`.
+Use `virtualLocation` for a published direct attendance URL. A missing venue,
+an event description page, or the presence of a registration link alone
+does not establish online attendance.
+
+Replay with the same feed URL and source event ID preserves the event and
+occurrence identifiers. Replaying an existing feed event does not convert a
+published attendance URL to registration-gated access or replace its
+registration link automatically.
+
 ### Validation Before Submission
 
 **Required Fields**:
 - `name` (string, 1-500 chars)
 - `startDate` (ISO8601 with timezone)
-- `location` (Place or VirtualLocation) or `virtualLocation` for a public venue
+- `location` (Place or VirtualLocation) or `virtualLocation` when attendance details are public
 - `publicLocality.addressLocality` and `offers.url` when `venueDisclosure` is `registration_required`
+- Online attendance mode and `offers.url` when `virtualLocationDisclosure` is `registration_required`
 
 **Validation Function**:
 
@@ -512,9 +529,21 @@ def validate_event(event):
     # Location validation
     location = event.get('location') or {}
     virtual = event.get('virtualLocation') or {}
+    if event.get('venueDisclosure') and event.get('virtualLocationDisclosure'):
+        errors.append("Use one registration disclosure field")
     if event.get('venueDisclosure') == 'registration_required':
         if not (event.get('publicLocality') or {}).get('addressLocality', '').strip():
             errors.append("publicLocality.addressLocality is required")
+        registration = urlsplit((event.get('offers') or {}).get('url', ''))
+        if registration.scheme not in ('http', 'https') or not registration.hostname:
+            errors.append("offers.url must be an absolute HTTP(S) registration URL")
+    elif event.get('virtualLocationDisclosure') == 'registration_required':
+        if event.get('eventAttendanceMode') != 'https://schema.org/OnlineEventAttendanceMode':
+            errors.append("Online attendance mode is required")
+        if location or virtual or event.get('publicLocality'):
+            errors.append("Location must be omitted for registration-gated online events")
+        if any(occ.get('venueId') or occ.get('virtualUrl') for occ in event.get('occurrences', [])):
+            errors.append("Occurrence locations must be omitted for registration-gated online events")
         registration = urlsplit((event.get('offers') or {}).get('url', ''))
         if registration.scheme not in ('http', 'https') or not registration.hostname:
             errors.append("offers.url must be an absolute HTTP(S) registration URL")

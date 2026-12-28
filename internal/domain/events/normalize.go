@@ -258,7 +258,7 @@ func NormalizeEventInput(input EventInput) EventInput {
 	}
 	if input.Offers != nil {
 		offer := normalizeOfferInput(*input.Offers)
-		if input.VenueDisclosure == VenueDisclosureRegistrationRequired {
+		if input.VenueDisclosure == VenueDisclosureRegistrationRequired || input.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired {
 			offer.URL = strings.TrimSpace(input.Offers.URL)
 		}
 		input.Offers = offer
@@ -267,7 +267,7 @@ func NormalizeEventInput(input EventInput) EventInput {
 		input.Source = normalizeSourceInput(*input.Source)
 	}
 	if len(input.Occurrences) > 0 {
-		input.Occurrences = normalizeOccurrences(input.Occurrences, input.VenueDisclosure == VenueDisclosureRegistrationRequired)
+		input.Occurrences = normalizeOccurrences(input.Occurrences, input.VenueDisclosure == VenueDisclosureRegistrationRequired || input.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired)
 	}
 
 	return input

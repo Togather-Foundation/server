@@ -57,6 +57,9 @@ var eventPublicTemplates = template.Must(template.New("events").Funcs(template.F
   {{if eq .VenueDisclosure "registration_required"}}
   <p>{{with .PublicLocality}}{{.AddressLocality}} · {{end}}Address available after registration</p>
   {{end}}
+  {{if eq .VirtualLocationDisclosure "registration_required"}}
+  <p>Online access available after registration</p>
+  {{end}}
   {{if .Offers}}
     {{with (index .Offers 0).URL}}<p><a href="{{.}}">Register</a></p>{{end}}
   {{end}}

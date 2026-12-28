@@ -54,6 +54,7 @@ type EventInput struct {
 	AllDay                        bool                  `json:"allDay,omitempty"`
 	EventDomain                   string                `json:"eventDomain,omitempty"`
 	AttendanceMode                string                `json:"eventAttendanceMode,omitempty"`
+	VirtualLocationDisclosure     string                `json:"virtualLocationDisclosure,omitempty"`
 	VenueDisclosure               string                `json:"venueDisclosure,omitempty"`
 	PublicLocality                *PublicLocality       `json:"publicLocality,omitempty"`
 	Location                      *PlaceInput           `json:"location,omitempty"`
@@ -334,7 +335,10 @@ func ValidateEventInputWithWarnings(input EventInput, nodeDomain string, origina
 	if err := validateVenueDisclosure(&input, cfg.AllowTestDomains); err != nil {
 		return nil, err
 	}
-	if input.Location == nil && input.VirtualLocation == nil && input.VenueDisclosure == "" {
+	if err := validateVirtualLocationDisclosure(input, cfg.AllowTestDomains); err != nil {
+		return nil, err
+	}
+	if input.Location == nil && input.VirtualLocation == nil && input.VenueDisclosure == "" && input.VirtualLocationDisclosure == "" {
 		return nil, ValidationError{Field: "location", Message: "location or virtualLocation required"}
 	}
 	if input.Location != nil {
@@ -608,6 +612,7 @@ func parentEventProvidesInheritableVenue(input EventInput) bool {
 		}
 	}
 	return input.VenueDisclosure == VenueDisclosureRegistrationRequired ||
+		input.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired ||
 		(input.VirtualLocation != nil && strings.TrimSpace(input.VirtualLocation.URL) != "")
 }
 

@@ -286,6 +286,12 @@ func (s *IngestService) createEventCore(
 					if err != nil {
 						return nil, fmt.Errorf("feed event-ID auto-merge update: %w", err)
 					}
+					if validated.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired {
+						existing, err = s.repo.GetByULID(ctx, existing.ULID)
+						if err != nil {
+							return nil, fmt.Errorf("load updated registration-gated event: %w", err)
+						}
+					}
 				}
 				if err := s.recordSourceForExisting(ctx, existing, validated, sourceID); err != nil {
 					s.logSourceAttributionError(existing, sourceID, err)
@@ -355,6 +361,12 @@ func (s *IngestService) createEventCore(
 					existing, err = s.repo.UpdateEvent(ctx, existing.ULID, updates)
 					if err != nil {
 						return nil, fmt.Errorf("auto-merge update: %w", err)
+					}
+				}
+				if validated.VirtualLocationDisclosure == VirtualLocationDisclosureRegistrationRequired {
+					existing, err = s.repo.GetByULID(ctx, existing.ULID)
+					if err != nil {
+						return nil, fmt.Errorf("load deduplicated registration-gated event: %w", err)
 					}
 				}
 				if sourceID != "" {
@@ -479,27 +491,28 @@ func (s *IngestService) createEventCore(
 	}
 	licenseStatus, canonicalLicenseURL := projectLicense(attributions)
 	params := EventCreateParams{
-		Synthetic:           validated.Synthetic,
-		ULID:                ulidValue,
-		Name:                validated.Name,
-		Description:         validated.Description,
-		LifecycleState:      lifecycleState,
-		EventDomain:         eventDomain,
-		AttendanceMode:      validated.AttendanceMode,
-		PublicLocality:      validated.PublicLocality,
-		OrganizerID:         nil,
-		PrimaryVenueID:      nil,
-		VirtualURL:          virtualURL(validated),
-		ImageURL:            validated.Image,
-		PublicURL:           validated.URL,
-		Keywords:            validated.Keywords,
-		InLanguage:          validated.InLanguage,
-		IsAccessibleForFree: validated.IsAccessibleForFree,
-		Attributions:        attributions,
-		LicenseURL:          canonicalLicenseURL,
-		LicenseStatus:       licenseStatus,
-		Confidence:          floatPtr(reviewConfidence(validated, len(warnings) > 0, s.validationConfig)),
-		OriginNodeID:        nil,
+		Synthetic:                 validated.Synthetic,
+		ULID:                      ulidValue,
+		Name:                      validated.Name,
+		Description:               validated.Description,
+		LifecycleState:            lifecycleState,
+		EventDomain:               eventDomain,
+		AttendanceMode:            validated.AttendanceMode,
+		VirtualLocationDisclosure: validated.VirtualLocationDisclosure,
+		PublicLocality:            validated.PublicLocality,
+		OrganizerID:               nil,
+		PrimaryVenueID:            nil,
+		VirtualURL:                virtualURL(validated),
+		ImageURL:                  validated.Image,
+		PublicURL:                 validated.URL,
+		Keywords:                  validated.Keywords,
+		InLanguage:                validated.InLanguage,
+		IsAccessibleForFree:       validated.IsAccessibleForFree,
+		Attributions:              attributions,
+		LicenseURL:                canonicalLicenseURL,
+		LicenseStatus:             licenseStatus,
+		Confidence:                floatPtr(reviewConfidence(validated, len(warnings) > 0, s.validationConfig)),
+		OriginNodeID:              nil,
 	}
 
 	// ── 7. Place resolution (Layer 1 + 2, optional Layer 3 fuzzy dedup) ──────

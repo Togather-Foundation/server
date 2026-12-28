@@ -28,7 +28,8 @@ SELECT e.id,
 -- name: FindEventByDedupHash :one
 SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
        e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
-       e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at
+       e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at,
+       e.virtual_location_disclosure
   FROM events e
  WHERE e.dedup_hash = sqlc.arg('dedup_hash')
    AND e.synthetic = sqlc.arg('synthetic')
@@ -265,7 +266,8 @@ INSERT INTO event_occurrences (
     price_max,
     price_currency,
     availability,
-    is_all_day
+    is_all_day,
+    virtual_location_withheld
 ) VALUES (
     sqlc.arg('event_id')::uuid,
     sqlc.arg('start_time'),
@@ -279,12 +281,13 @@ INSERT INTO event_occurrences (
     sqlc.narg('price_max'),
     NULLIF(sqlc.arg('price_currency'), ''),
     NULLIF(sqlc.arg('availability'), ''),
-    sqlc.arg('is_all_day')
+    sqlc.arg('is_all_day'),
+    sqlc.arg('virtual_location_withheld')
 )
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at, venue_withheld,
+          created_at, updated_at, venue_withheld, virtual_location_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid;
 
 -- name: GetOccurrenceByID :one
@@ -308,7 +311,7 @@ SELECT o.id,
        (o.end_time AT TIME ZONE o.timezone)::date AS local_end_date,
        o.created_at,
        o.updated_at,
-       o.venue_withheld
+       o.venue_withheld, o.virtual_location_withheld
   FROM event_occurrences o
   LEFT JOIN places p ON p.id = o.venue_id
  WHERE o.id = sqlc.arg('id')::uuid
@@ -338,7 +341,7 @@ UPDATE event_occurrences
 RETURNING id, event_id, start_time, end_time, timezone, door_time, venue_id, virtual_url,
           ticket_url, price_min, price_max, price_currency, availability, is_all_day,
           local_date, (end_time AT TIME ZONE timezone)::date AS local_end_date,
-          created_at, updated_at, venue_withheld,
+          created_at, updated_at, venue_withheld, virtual_location_withheld,
           COALESCE((SELECT p.ulid FROM places p WHERE p.id = event_occurrences.venue_id), '')::text AS venue_ulid;
 
 -- name: DeleteOccurrenceByID :one
