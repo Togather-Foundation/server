@@ -9,6 +9,8 @@ name: "aga-khan-museum"
 # start dates. This is acceptable as-is; see scraper-worker issues for potential
 # fixes (more flexible range regex, or detail-page scraping for dates).
 # Organization: Aga Khan Museum (museum, trust_level: 8)
+# The cards omit a venue; use the museum address when no event location is extracted.
+# Staging previously rejected 10/23 events for missing location (2026-12-17).
 url: "https://agakhanmuseum.org/whats-on/"
 tier: 1
 schedule: "daily"
@@ -17,6 +19,13 @@ license: "CC0-1.0"
 domain: arts
 enabled: true
 max_pages: 3
+default_location:
+  name: "Aga Khan Museum"
+  street_address: "77 Wynford Drive"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M3C 1K1"
+  address_country: "CA"
 selectors:
   event_list: "div.c-event-card__wrap"
   name: "h3.c-event-card__title"
