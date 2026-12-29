@@ -1601,6 +1601,7 @@ func TestMapToEventInputs_ICSGeographicEvidence(t *testing.T) {
 		wantRegion      string
 		wantName        string
 		outsideBoundary bool
+		unresolved      bool
 	}{
 		{
 			name:         "duplicate locality in publisher address",
@@ -1611,6 +1612,23 @@ func TestMapToEventInputs_ICSGeographicEvidence(t *testing.T) {
 			name:         "East York retained as explicit locality",
 			property:     `LOCATION:Leaside Memorial Arena\, 1073 Millwood Rd\, East York\, ON M4G 1X6\, Canada`,
 			wantLocality: "East York", wantRegion: "ON",
+		},
+		{
+			name:         "HTML meeting location survives parsing and validation",
+			property:     `DESCRIPTION:<header><h1><span>Meeting Location: 44 Beechwood Dr\, Toronto\, ON</span></h1></header><p>Details: Bring water.</p>`,
+			wantName:     "44 Beechwood Dr, Toronto, ON",
+			wantLocality: "Toronto", wantRegion: "ON",
+		},
+		{
+			name:         "explicit ICS location outranks plain text address",
+			property:     "LOCATION:44 Beechwood Dr, Toronto, ON\r\n" + `DESCRIPTION:Address:\n100 Main St\, Buffalo\, NY`,
+			wantName:     "44 Beechwood Dr, Toronto, ON",
+			wantLocality: "Toronto", wantRegion: "ON",
+		},
+		{
+			name:       "unlabelled HTML has no usable venue",
+			property:   `DESCRIPTION:<p>Join us for a walk.</p><p>Details: Bring water.</p>`,
+			unresolved: true,
 		},
 		{
 			name:     "named HTML venue retains unconfirmed geography",
@@ -1640,7 +1658,20 @@ func TestMapToEventInputs_ICSGeographicEvidence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(mapped) != 1 || mapped[0].Location == nil {
+			if len(mapped) != 1 {
+				t.Fatalf("expected one mapped event, got %v (%v)", mapped, warnings)
+			}
+			_, validationErr := events.ValidateEventInput(mapped[0], "example.com")
+			if tt.unresolved {
+				if mapped[0].Location != nil || validationErr == nil {
+					t.Fatalf("expected unresolved location to fail validation, got %v (%v)", mapped[0].Location, validationErr)
+				}
+				return
+			}
+			if validationErr != nil {
+				t.Fatal(validationErr)
+			}
+			if mapped[0].Location == nil {
 				t.Fatalf("expected one mapped physical event, got %v (%v)", mapped, warnings)
 			}
 			location := mapped[0].Location

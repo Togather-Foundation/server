@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~ics;event;feed;series;source;url;run;events
-lines:623
+lines:624
 nav[20]{s,n,name,about}:
-27,597,#ICS Feed Operations Runbook,~ics;event;feed;series;source
+27,598,#ICS Feed Operations Runbook,~ics;event;feed;series;source
 54,10,##Table of Contents,~checklist;checks;common;config;database
 64,81,##1. Source Config Setup,~ics;default;url;yaml;days>Toronto examples
 81,13,###Example YAML Config,~ics;yaml;america;cc0;com
@@ -12,16 +12,16 @@ nav[20]{s,n,name,about}:
 178,15,###Test before committing,~dry;run;source;verbose;bash
 217,50,##4. Diagnostics,~run;latest;admin;api;events>All-source diagnostics;Per-source diagnostics
 245,22,###Key response fields,~run;latest;events;failed;recent
-267,174,##5. Common Warning Types and Remediation,~location;event;boundary;venue;uid
-287,138,###Location Resolution Order,~location;boundary;fallback;venue;address
-425,16,###Virtual Signal Keywords,~keywords;meeting;teams;virtual;zoom
-441,64,##6. Recurrence Sanity Checks,~series;event;date;time;start>Check event_series rows
-455,50,###JSON-LD eventSchedule requirements,~series;event;date;time;end
-505,50,##7. Troubleshooting Checklist,~ics;series;url;admin;api
-555,64,##8. community-calendar: Reference & Troubleshooting Aid,~feed;toronto;calendar;community;github>Known discrepancies vs. our manifest;What it provides
-570,30,###When to use it,~toronto;feed;feeds;json;meetup
-606,13,###Cautionary notes,~actions;github;calendar;community;feed
-619,5,##See Also,~scraper;api;discovery;event;ics
+267,175,##5. Common Warning Types and Remediation,~location;event;venue;boundary;uid
+287,139,###Location Resolution Order,~location;boundary;venue;fallback;address
+426,16,###Virtual Signal Keywords,~keywords;meeting;teams;virtual;zoom
+442,64,##6. Recurrence Sanity Checks,~series;event;date;time;start>Check event_series rows
+456,50,###JSON-LD eventSchedule requirements,~series;event;date;time;end
+506,50,##7. Troubleshooting Checklist,~ics;series;url;admin;api
+556,64,##8. community-calendar: Reference & Troubleshooting Aid,~feed;toronto;calendar;community;github>Known discrepancies vs. our manifest;What it provides
+571,30,###When to use it,~toronto;feed;feeds;json;meetup
+607,13,###Cautionary notes,~actions;github;calendar;community;feed
+620,5,##See Also,~scraper;api;discovery;event;ics
 -->
 
 # ICS Feed Operations Runbook
@@ -300,8 +300,8 @@ through five stages, in priority order:
      `google meet`, `teams meeting`, or `zoom meeting`, the event's URL is mapped to
      `VirtualLocationInput`.
    - **Physical venue patterns**: If no virtual signals, the mapper looks for venue
-     labels such as `Meetup Location:`, `Meeting Spot:`, `Meeting Point:`,
-     `Location:`, `Venue:`, and `Address:`. The first match is used as the venue name.
+     labels such as `Meetup Location:`, `Meeting Location:`, `Meeting Spot:`,
+     `Meeting Point:`, `Location:`, `Venue:`, and `Address:`. The first match is used as the venue name.
 4. **DefaultLocation fallback** (step 4) — If `default_location` is configured in
    the source YAML, it is used as a copy of `PlaceInput`.
 5. **Rejection** (step 5) — If none of the above produce a location, both
@@ -315,8 +315,9 @@ The generic ICS location heuristics infer venue or online access from calendar
 text.
 
 For HTML descriptions, location extraction looks for a labelled venue or
-meeting point and stops at the end of the line or paragraph. Plain-text and
-single-line HTML descriptions also support the first-line fallback.
+meeting point and stops at the end of the line or paragraph. In plain text, a
+venue label can take its value from the next line. Plain-text and single-line
+HTML descriptions also support the first-line fallback.
 
 When a venue name is extracted from DESCRIPTION (step 3), the `DecomposeLocation`
 helper creates a `PlaceInput` with `Name` and `StreetAddress` both set to the

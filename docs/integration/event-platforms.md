@@ -1304,7 +1304,8 @@ DESCRIPTION-based location extraction for events with no `LOCATION` property:
 
 2. **Physical venue extraction**: If no virtual signals are found, the DESCRIPTION is
    scanned for venue labels such as `Location:`, `Venue:`,
-   `Meetup Location:`, `Meeting Spot:`, `Meeting Point:`, and `Address:`.
+   `Meetup Location:`, `Meeting Location:`, `Meeting Spot:`, `Meeting Point:`,
+   and `Address:`.
    The first match is used as the venue name in a `PlaceInput`, with optional
    address defaults filled from the source's `default_location` config.
 

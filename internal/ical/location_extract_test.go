@@ -163,6 +163,24 @@ func TestExtractLocationFromDescription(t *testing.T) {
 			desc: "<p><b>Location:</b></p><p><b>Details:</b> A walk on paved, fairly flat surfaces.</p>",
 		},
 		{
+			name:   "HTML meeting location uses one paragraph",
+			desc:   "<header><h1><span>Meeting Location: 44 Beechwood Dr, Toronto, ON</span></h1></header><p>Details: paved, fairly flat surfaces.</p>",
+			want:   "44 Beechwood Dr, Toronto, ON",
+			wantOK: true,
+		},
+		{
+			name:   "plain text Location value on next line",
+			desc:   "Join us!\nLocation:\n100 Main St, Toronto, ON\nDetails: Bring water.",
+			want:   "100 Main St, Toronto, ON",
+			wantOK: true,
+		},
+		{
+			name:   "plain text Address value after CRLF and indentation",
+			desc:   "Address:\r\n  Leaside Memorial Arena\r\nToronto, ON",
+			want:   "Leaside Memorial Arena",
+			wantOK: true,
+		},
+		{
 			name:   "first-line fallback",
 			desc:   "High Park Yoga\n**details**",
 			want:   "High Park Yoga",

@@ -33,7 +33,7 @@ deployment-testing.md,1059,deploy;server;togather;bash;deployment;ssh;slot;docke
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 api-guide.md,1394,event;api;events;url;https;json;name;source
-ics-feeds.md,623,ics;event;feed;series;source;url;run;events
+ics-feeds.md,624,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 mcp-server.md,788,mcp;key;api;tools;json;server;event;http
 scraper.md,2815,source;url;event;events;scrape;sources;server;scraper

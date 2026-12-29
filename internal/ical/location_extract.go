@@ -11,10 +11,11 @@ import (
 
 var (
 	canadianPostalLocality = regexp.MustCompile(`(?i)^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z][ \t]?[0-9][ABCEGHJ-NPRSTV-Z][0-9][ \t]+(.+)$`)
-	descriptionBlockTags   = regexp.MustCompile(`(?i)</?(?:address|blockquote|br|div|li|p|td|th|tr)(?:[ \t\r\n][^<>]*|/?)>`)
+	descriptionBlockTags   = regexp.MustCompile(`(?i)</?(?:address|blockquote|br|div|h[1-6]|li|p|td|th|tr)(?:[ \t\r\n][^<>]*|/?)>`)
 
 	defaultLocationPatternsOnce sync.Once
 	defaultLocationPatterns     []LocationPattern
+	plainTextLocationPatterns   []LocationPattern
 )
 
 // LocationPattern pairs a named regex with a human-readable label used for debugging
@@ -28,20 +29,25 @@ const firstLineLocationPattern = "first-line"
 
 func DefaultLocationPatterns() []LocationPattern {
 	defaultLocationPatternsOnce.Do(func() {
-		defaultLocationPatterns = []LocationPattern{
-			{Name: "meetup-location-label", Re: regexp.MustCompile(`(?i)meetup\s+location[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "meetup-point-label", Re: regexp.MustCompile(`(?i)meet\s*up\s+point[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "location-label", Re: regexp.MustCompile(`(?m)(?i)^location[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "venue-label", Re: regexp.MustCompile(`(?m)(?i)^venue[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "address-label", Re: regexp.MustCompile(`(?m)(?i)^address[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "meeting-point-label", Re: regexp.MustCompile(`(?mi)^meeting[ \t]+(?:spot|point)[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "meet-at-near", Re: regexp.MustCompile(`(?i)\bmeet\s+(?:at|near|in front of|outside|inside)\s+([^.\n\r]+)`)},
-			{Name: "starting-point", Re: regexp.MustCompile(`(?i)starting\s+point[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "start-location", Re: regexp.MustCompile(`(?i)start\s+location[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: firstLineLocationPattern, Re: regexp.MustCompile(`^([^\n\r]+)`)},
-		}
+		defaultLocationPatterns = locationPatterns(`[ \t]*`)
+		plainTextLocationPatterns = locationPatterns(`[ \t]*(?:\r?\n[ \t]*)?`)
 	})
 	return defaultLocationPatterns
+}
+
+func locationPatterns(valueGap string) []LocationPattern {
+	return []LocationPattern{
+		{Name: "meetup-location-label", Re: regexp.MustCompile(`(?i)meetup\s+location[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: "meetup-point-label", Re: regexp.MustCompile(`(?i)meet\s*up\s+point[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: "location-label", Re: regexp.MustCompile(`(?m)(?i)^location[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: "venue-label", Re: regexp.MustCompile(`(?m)(?i)^venue[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: "address-label", Re: regexp.MustCompile(`(?m)(?i)^address[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: "meeting-point-label", Re: regexp.MustCompile(`(?mi)^meeting[ \t]+(?:location|spot|point)[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: "meet-at-near", Re: regexp.MustCompile(`(?i)\bmeet\s+(?:at|near|in front of|outside|inside)\s+([^.\n\r]+)`)},
+		{Name: "starting-point", Re: regexp.MustCompile(`(?i)starting\s+point[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: "start-location", Re: regexp.MustCompile(`(?i)start\s+location[ \t]*:` + valueGap + `([^\n\r]+)`)},
+		{Name: firstLineLocationPattern, Re: regexp.MustCompile(`^([^\n\r]+)`)},
+	}
 }
 
 var virtualSignals = []string{
@@ -75,7 +81,7 @@ func IsVirtualDescription(desc string) bool {
 func ExtractLocationFromDescription(desc string) (string, bool) {
 	patterns := DefaultLocationPatterns()
 	if !descriptionBlockTags.MatchString(desc) {
-		return ExtractLocationWithPatterns(desc, patterns)
+		return ExtractLocationWithPatterns(desc, plainTextLocationPatterns)
 	}
 
 	// Calendar HTML can place several paragraphs on one source line. Preserve
