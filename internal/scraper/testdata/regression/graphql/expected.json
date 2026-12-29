@@ -1,0 +1,22 @@
+{
+  "tier": 3,
+  "events_found": 1,
+  "events_submitted": 1,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Paper Sculpture Workshop",
+      "startDate": "2026-02-08T13:00:00-05:00",
+      "location": {
+        "name": "Example Gallery"
+      },
+      "url": "https://gallery.example.org/programme/paper-sculpture",
+      "source": {
+        "url": "https://gallery.example.org/programme",
+        "eventId": "https://gallery.example.org/programme/paper-sculpture",
+        "name": "example-graphql"
+      }
+    }
+  ]
+}

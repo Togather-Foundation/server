@@ -1,0 +1,5 @@
+name: example-ics
+url: https://library.example.org/events.ics
+tier: 0
+extraction_method: ics
+timezone: America/Toronto

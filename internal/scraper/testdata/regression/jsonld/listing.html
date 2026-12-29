@@ -1,0 +1,38 @@
+<!doctype html>
+<title>Example museum events</title>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "ExhibitionEvent",
+      "name": "Winter Print Exhibition",
+      "startDate": "2026-02-14T10:00:00-05:00",
+      "endDate": "2026-02-14T17:00:00-05:00",
+      "url": "https://museum.example.org/events/winter-print-exhibition",
+      "description": "Relief prints from the community studio.",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "image": "https://museum.example.org/images/exhibition.jpg",
+      "location": {
+        "@type": "Place",
+        "name": "Example Museum",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "12 Example Avenue",
+          "addressLocality": "Toronto",
+          "addressRegion": "ON",
+          "addressCountry": "CA"
+        }
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Autumn Studio Tour",
+      "startDate": "2025-10-10T17:00:00-04:00",
+      "endDate": "2025-10-10T18:00:00-04:00",
+      "url": "https://museum.example.org/events/autumn-studio-tour",
+      "location": {"@type": "Place", "name": "Example Museum"}
+    }
+  ]
+}
+</script>

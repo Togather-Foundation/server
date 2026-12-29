@@ -1,0 +1,22 @@
+name: example-css-detail
+url: https://theatre.example.org/events/
+tier: 1
+timezone: America/Toronto
+max_pages: 1
+default_location:
+  name: Example Theatre
+  address_locality: Toronto
+  address_region: "ON"
+  address_country: CA
+selectors:
+  event_list: article.event
+  name: h2
+  url: a
+  description_selectors:
+    - .summary
+  detail_pages:
+    max_pages: 2
+    selectors:
+      event_list: main
+      name: h1
+      start_date: .showtime

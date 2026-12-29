@@ -1,0 +1,13 @@
+{
+  "results": [
+    {
+      "title": "Tool Repair Clinic",
+      "start": "2026-02-21T16:00:00-05:00",
+      "public_url": "https://centre.example.org/events/tool-repair-clinic",
+      "venue": {
+        "name": "Example Community Centre"
+      }
+    }
+  ],
+  "next_page": null
+}

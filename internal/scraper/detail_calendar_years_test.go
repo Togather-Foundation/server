@@ -27,7 +27,7 @@ func TestCalendarMonthYearsUsesPublishedDates(t *testing.T) {
 		{"conflicting interior year", "Sept. 20, 2026 – Oct. 25, 2028. Session 2: Jan. 31, 2027 – Mar. 7, 2027", nil},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			years, err := calendarMonthYears(test.text, time.UTC)
+			years, err := calendarMonthYears(test.text, time.UTC, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC))
 			if test.want == nil {
 				require.Error(t, err)
 				return

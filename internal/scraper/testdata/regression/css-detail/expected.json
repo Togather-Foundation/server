@@ -1,0 +1,28 @@
+{
+  "tier": 1,
+  "events_found": 1,
+  "events_submitted": 1,
+  "quality_warnings": [
+    "detail_pages_incomplete: 1 listing(s) could not be fetched or exceeded the detail cap"
+  ],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Winter Show",
+      "description": "An evening of original short plays.",
+      "startDate": "2026-02-21T19:30:00-05:00",
+      "location": {
+        "name": "Example Theatre",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA"
+      },
+      "url": "https://theatre.example.org/events/winter-show",
+      "source": {
+        "url": "https://theatre.example.org/events/",
+        "eventId": "https://theatre.example.org/events/winter-show",
+        "name": "example-css-detail"
+      }
+    }
+  ]
+}

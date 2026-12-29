@@ -48,13 +48,13 @@ func validateDetailCalendar(source SourceConfig) []string {
 	return errs
 }
 
-func extractDetailCalendar(doc *goquery.Document, cfg DetailCalendarConfig, timezone string) ([]RawEvent, error) {
+func extractDetailCalendar(doc *goquery.Document, cfg DetailCalendarConfig, timezone string, now time.Time) ([]RawEvent, error) {
 	rangeSelection := doc.Find(cfg.DateRange)
 	if rangeSelection.Length() != 1 {
 		return nil, fmt.Errorf("calendar date range selector must match one element")
 	}
 	loc := loadTimezone(timezone)
-	years, err := calendarMonthYears(calendarText(rangeSelection.Nodes[0].Descendants()), loc)
+	years, err := calendarMonthYears(calendarText(rangeSelection.Nodes[0].Descendants()), loc, now)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func calendarMonth(text string) time.Month {
 
 var calendarDate = regexp.MustCompile(`\b` + monthNamePattern.String() + `\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s+\d{4})?\b`)
 
-func calendarMonthYears(value string, loc *time.Location) (map[time.Month]int, error) {
+func calendarMonthYears(value string, loc *time.Location, now time.Time) (map[time.Month]int, error) {
 	parts := calendarDate.FindAllString(value, -1)
 	if len(parts) < 2 {
 		if compact := splitDateRange(value); len(compact) == 2 {
@@ -146,7 +146,6 @@ func calendarMonthYears(value string, loc *time.Location) (map[time.Month]int, e
 		return nil, fmt.Errorf("calendar requires a published date or date range")
 	}
 	dates := make([]parsedDate, 0, len(parts))
-	now := time.Now()
 	for _, part := range parts {
 		date, _, _ := parseFuzzy(calendarDate.FindString(part), loc, now)
 		if date == nil {

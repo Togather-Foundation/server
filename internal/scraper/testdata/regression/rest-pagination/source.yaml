@@ -1,0 +1,14 @@
+name: example-rest-pagination
+url: https://centre.example.org/events/
+tier: 3
+timezone: America/Toronto
+max_pages: 2
+rest:
+  endpoint: https://centre.example.org/api/events
+  results_field: results
+  next_field: next_page
+  field_map:
+    name: title
+    start_date: start
+    url: public_url
+    location: venue.name

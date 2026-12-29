@@ -43,6 +43,10 @@ func NewICSExtractor(client *http.Client, maxBodyBytes int64, insecureSkipVerify
 
 // Extract fetches the ICS feed and returns EventInputs.
 func (e *ICSExtractor) Extract(ctx context.Context, cfg SourceConfig, icsConfig config.ICSConfig) ([]events.EventInput, []string, error) {
+	return e.extract(ctx, cfg, icsConfig, nil)
+}
+
+func (e *ICSExtractor) extract(ctx context.Context, cfg SourceConfig, icsConfig config.ICSConfig, eventNow func() time.Time) ([]events.EventInput, []string, error) {
 	var allWarnings []string
 	rules, err := compileExclusionRules(cfg)
 	if err != nil {
@@ -103,6 +107,10 @@ func (e *ICSExtractor) Extract(ctx context.Context, cfg SourceConfig, icsConfig 
 
 	if opts.License == "" {
 		opts.License = "CC0-1.0"
+	}
+
+	if eventNow != nil {
+		opts.Now = eventNow()
 	}
 
 	// Apply ICS config defaults.
@@ -254,7 +262,7 @@ func (s *Scraper) scrapeICS(ctx context.Context, source SourceConfig, opts Scrap
 		}
 		extractor := NewICSExtractor(httpClient, maxBody, source.InsecureSkipVerify, s.logger)
 
-		eventInputs, warnings, err := extractor.Extract(ctx, source, s.icsConfig)
+		eventInputs, warnings, err := extractor.extract(ctx, source, s.icsConfig, s.eventNow)
 		if err != nil {
 			return 0, nil, warnings, err
 		}

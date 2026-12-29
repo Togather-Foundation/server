@@ -1,0 +1,13 @@
+name: example-graphql
+url: https://gallery.example.org/programme
+tier: 3
+timezone: America/Toronto
+graphql:
+  endpoint: https://gallery.example.org/graphql
+  query: 'query Events { shows { slug title when where { name } } }'
+  event_field: shows
+  field_map:
+    name: title
+    start_date: when
+    location: where.name
+  url_template: 'https://gallery.example.org/programme/{{.slug}}'

@@ -1,0 +1,13 @@
+{
+  "results": [
+    {
+      "title": "Seed Swap",
+      "start": "2026-02-20T16:00:00-05:00",
+      "public_url": "https://centre.example.org/events/seed-swap",
+      "venue": {
+        "name": "Example Community Centre"
+      }
+    }
+  ],
+  "next_page": "https://centre.example.org/api/events/?page=2"
+}

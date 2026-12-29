@@ -1,0 +1,70 @@
+{
+  "tier": 0,
+  "events_found": 2,
+  "events_submitted": 2,
+  "quality_warnings": [],
+  "events": [
+    {
+      "name": "Reading Circle",
+      "description": "Bring a book to discuss.",
+      "startDate": "2026-01-14T19:00:00-05:00",
+      "endDate": "2026-01-14T20:00:00-05:00",
+      "location": {
+        "name": "Example Library",
+        "streetAddress": "Example Library",
+        "addressCountry": "CA"
+      },
+      "url": "https://library.example.org/events/reading-circle",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://library.example.org/events.ics",
+        "eventId": "reading-circle@example.org:2026-01-14T19:00:00-05:00",
+        "name": "example-ics",
+        "license": "CC0-1.0"
+      },
+      "recurrence": {
+        "external_key": "example-ics:reading-circle@example.org",
+        "series_name": "Reading Circle",
+        "series_start": "2026-01-14T19:00:00-05:00",
+        "series_end": null,
+        "rrule": "FREQ=WEEKLY;COUNT=3",
+        "exdates": [
+          "2026-01-21T19:00:00-05:00"
+        ],
+        "rdates": null,
+        "tzid": "America/Toronto"
+      }
+    },
+    {
+      "name": "Reading Circle",
+      "description": "Bring a book to discuss.",
+      "startDate": "2026-01-28T19:00:00-05:00",
+      "endDate": "2026-01-28T20:00:00-05:00",
+      "location": {
+        "name": "Example Library",
+        "streetAddress": "Example Library",
+        "addressCountry": "CA"
+      },
+      "url": "https://library.example.org/events/reading-circle",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://library.example.org/events.ics",
+        "eventId": "reading-circle@example.org:2026-01-28T19:00:00-05:00",
+        "name": "example-ics",
+        "license": "CC0-1.0"
+      },
+      "recurrence": {
+        "external_key": "example-ics:reading-circle@example.org",
+        "series_name": "Reading Circle",
+        "series_start": "2026-01-14T19:00:00-05:00",
+        "series_end": null,
+        "rrule": "FREQ=WEEKLY;COUNT=3",
+        "exdates": [
+          "2026-01-21T19:00:00-05:00"
+        ],
+        "rdates": null,
+        "tzid": "America/Toronto"
+      }
+    }
+  ]
+}

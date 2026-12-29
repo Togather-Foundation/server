@@ -1,0 +1,12 @@
+{
+  "data": {
+    "shows": [
+      {
+        "slug": "paper-sculpture",
+        "title": "Paper Sculpture Workshop",
+        "when": "2026-02-08T13:00:00-05:00",
+        "where": {"name": "Example Gallery"}
+      }
+    ]
+  }
+}

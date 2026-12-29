@@ -1,0 +1,13 @@
+[
+  {
+    "method": "POST",
+    "url": "https://gallery.example.org/graphql",
+    "response_file": "response.json",
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "body_file": "query.json"
+  }
+]

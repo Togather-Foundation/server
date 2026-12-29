@@ -1,0 +1,31 @@
+{
+  "tier": 0,
+  "events_found": 2,
+  "events_submitted": 1,
+  "quality_warnings": [
+    "skipped 1 event(s) that already ended (grace 0s)"
+  ],
+  "events": [
+    {
+      "@type": "ExhibitionEvent",
+      "name": "Winter Print Exhibition",
+      "description": "Relief prints from the community studio.",
+      "startDate": "2026-02-14T10:00:00-05:00",
+      "endDate": "2026-02-14T17:00:00-05:00",
+      "location": {
+        "name": "Example Museum",
+        "streetAddress": "12 Example Avenue",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA"
+      },
+      "image": "https://museum.example.org/images/exhibition.jpg",
+      "url": "https://museum.example.org/events/winter-print-exhibition",
+      "source": {
+        "url": "https://museum.example.org/events/",
+        "eventId": "https://museum.example.org/events/winter-print-exhibition",
+        "name": "example-jsonld"
+      }
+    }
+  ]
+}

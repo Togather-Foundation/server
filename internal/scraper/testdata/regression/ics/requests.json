@@ -1,0 +1,12 @@
+[
+  {
+    "method": "GET",
+    "url": "https://library.example.org/events.ics",
+    "response_file": "feed.ics",
+    "headers": {
+      "Content-Type": [
+        "text/calendar; charset=utf-8"
+      ]
+    }
+  }
+]

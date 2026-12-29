@@ -1,0 +1,36 @@
+{
+  "tier": 3,
+  "events_found": 2,
+  "events_submitted": 2,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Seed Swap",
+      "startDate": "2026-02-20T16:00:00-05:00",
+      "location": {
+        "name": "Example Community Centre"
+      },
+      "url": "https://centre.example.org/events/seed-swap",
+      "source": {
+        "url": "https://centre.example.org/events/",
+        "eventId": "https://centre.example.org/events/seed-swap",
+        "name": "example-rest-pagination"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Tool Repair Clinic",
+      "startDate": "2026-02-21T16:00:00-05:00",
+      "location": {
+        "name": "Example Community Centre"
+      },
+      "url": "https://centre.example.org/events/tool-repair-clinic",
+      "source": {
+        "url": "https://centre.example.org/events/",
+        "eventId": "https://centre.example.org/events/tool-repair-clinic",
+        "name": "example-rest-pagination"
+      }
+    }
+  ]
+}

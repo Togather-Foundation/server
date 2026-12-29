@@ -71,7 +71,7 @@ func detailFetchOrigin(source SourceConfig) (*url.URL, error) {
 // fetchDetailDates loads dates and configured facts from organizer detail pages.
 // A failed or capped detail fetch drops the listing. The public event URL and
 // feed URL always remain the listing values.
-func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, opts ScrapeOptions, logger zerolog.Logger) ([]RawEvent, []string, error) {
+func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, opts ScrapeOptions, logger zerolog.Logger, now time.Time) ([]RawEvent, []string, error) {
 	cfg := source.Selectors.DetailPages
 	if cfg == nil {
 		return raw, nil, nil
@@ -172,7 +172,7 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			u.Host = canonical.Host
 			target, origin = u.String(), canonical
 		}
-		details, err := fetchEventDetails(requestCtx, source, target, origin, base, timeout, delay, addressPattern, logger)
+		details, err := fetchEventDetails(requestCtx, source, target, origin, base, timeout, delay, addressPattern, logger, now)
 		cancel()
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
@@ -242,14 +242,14 @@ func programDetailKey(u url.URL) string {
 
 // fetchEventDetails adapts the single-row detail contract and calendar rows to the
 // same origin, caching, fetch budget, and listing merge pipeline.
-func fetchEventDetails(ctx context.Context, source SourceConfig, target string, origin *url.URL, base http.RoundTripper, timeout, delay time.Duration, addressPattern *regexp.Regexp, logger zerolog.Logger) ([]RawEvent, error) {
+func fetchEventDetails(ctx context.Context, source SourceConfig, target string, origin *url.URL, base http.RoundTripper, timeout, delay time.Duration, addressPattern *regexp.Regexp, logger zerolog.Logger, now time.Time) ([]RawEvent, error) {
 	cfg := source.Selectors.DetailPages
 	if cfg.Calendar != nil {
 		doc, err := fetchLinkedDetailPage(ctx, &http.Client{Transport: base, Timeout: timeout}, origin, target, logger)
 		if err != nil {
 			return nil, err
 		}
-		rows, err := extractDetailCalendar(doc, *cfg.Calendar, source.GetTimezone())
+		rows, err := extractDetailCalendar(doc, *cfg.Calendar, source.GetTimezone(), now)
 		if err != nil {
 			return nil, err
 		}
@@ -264,13 +264,13 @@ func fetchEventDetails(ctx context.Context, source SourceConfig, target string, 
 		}
 		return rows, err
 	}
-	row, err := fetchEventDetail(ctx, source, target, origin, base, timeout, delay, addressPattern, logger)
+	row, err := fetchEventDetail(ctx, source, target, origin, base, timeout, delay, addressPattern, logger, now)
 	return []RawEvent{row}, err
 }
 
 // fetchEventDetail either reads a venue from the event page alone or applies the
 // configured event selectors and observes the same HTML for inline venues.
-func fetchEventDetail(ctx context.Context, source SourceConfig, target string, origin *url.URL, base http.RoundTripper, timeout, delay time.Duration, addressPattern *regexp.Regexp, logger zerolog.Logger) (RawEvent, error) {
+func fetchEventDetail(ctx context.Context, source SourceConfig, target string, origin *url.URL, base http.RoundTripper, timeout, delay time.Duration, addressPattern *regexp.Regexp, logger zerolog.Logger, now time.Time) (RawEvent, error) {
 	cfg := source.Selectors.DetailPages
 	if cfg.Selectors == nil {
 		if !cfg.Venue.inline() {
@@ -310,7 +310,7 @@ func fetchEventDetail(ctx context.Context, source SourceConfig, target string, o
 		return RawEvent{}, fmt.Errorf("expected one detail event, got %d", len(details))
 	}
 	detail := details[0]
-	start, _, _ := normalizeStartDate(detail, source.GetTimezone(), time.Now())
+	start, _, _ := normalizeStartDate(detail, source.GetTimezone(), now)
 	if start == "" {
 		return RawEvent{}, fmt.Errorf("detail event has no parseable date")
 	}

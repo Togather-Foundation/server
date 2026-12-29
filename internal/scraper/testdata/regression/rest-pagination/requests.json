@@ -1,0 +1,33 @@
+[
+  {
+    "method": "GET",
+    "url": "https://centre.example.org/api/events",
+    "status": 301,
+    "headers": {
+      "Location": [
+        "https://centre.example.org/api/events/?page=1"
+      ]
+    },
+    "response_file": "redirect.txt"
+  },
+  {
+    "method": "GET",
+    "url": "https://centre.example.org/api/events/?page=1",
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "response_file": "page1.json"
+  },
+  {
+    "method": "GET",
+    "url": "https://centre.example.org/api/events/?page=2",
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "response_file": "page2.json"
+  }
+]

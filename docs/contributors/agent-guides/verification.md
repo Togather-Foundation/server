@@ -1,11 +1,12 @@
 <!-- AGENT:NAV
 purpose:~run;agent;scripts;local;test;race;scraper;worktree
-lines:90
-nav[4]{s,n,name,about}:
-11,80,#Verification and worktree setup,~run;agent;scripts;local;test
-13,78,##Fast Path,~run;agent;scripts;local;test
-51,16,###Scraper-only verification,~run;scraper;affected;changes;full
-67,24,###Testing from temporary worktrees,~deploy;worktree;env;docker;local
+lines:133
+nav[5]{s,n,name,about}:
+12,122,#Verification and worktree setup,~run;agent;scripts;local;test
+14,120,##Fast Path,~run;agent;scripts;local;test
+52,16,###Scraper-only verification,~run;scraper;affected;changes;full
+68,25,###Testing from temporary worktrees,~deploy;worktree;env;docker;local
+93,41,###Offline scraper regression corpus,~scraper;offline;fixtures;replay;golden
 -->
 
 # Verification and worktree setup
@@ -88,3 +89,45 @@ The race suite includes tests that bind loopback HTTP listeners and use Docker.
 Run it in an environment that permits those operations. `operation not permitted`
 from a listener or Docker socket is a test-environment failure; inspect the log
 for `WARNING: DATA RACE` to identify an actual race-detector report.
+
+### Offline scraper regression corpus
+
+The corpus replays saved HTTP responses through the configured-source dry run
+and compares the normalized events, counts, and quality warnings against
+checked-in expectations. It needs no database, API credentials, browser, or
+live HTTP requests. Run it from the repository root:
+
+```bash
+scripts/agent-run.sh go test ./internal/scraper -run '^TestScraperRegressionCorpus$' -count=1
+```
+
+Add a directory under
+[the regression corpus](../../../internal/scraper/testdata/regression) for
+each scenario:
+
+- `source.yaml` contains the scraper configuration under test. Prefer small
+  synthetic fixtures or sanitized captures. Remove credentials and private
+  event details before saving files.
+- `requests.json` is an array of responses keyed by `method` and full `url`,
+  including its query string. Each entry names a `response_file` in the case
+  directory and can set `status` (defaults to 200), response `headers` (arrays
+  of strings), and a case-relative
+  `body_file` for an exact request-body match. Omit `body_file` for requests
+  with an empty body. Include every request, including redirects and detail
+  pages. Repeat entries for repeated identical requests. Unexpected requests
+  and unused responses fail the case.
+- Optional `clock.txt` sets the event clock for the case to an RFC 3339
+  timestamp. By default, replay uses January 1, 2026 at 00:00 UTC.
+- `expected.json` contains the expected output. To add it or intentionally
+  refresh it, review the resulting diff after running:
+
+  ```bash
+  UPDATE_SCRAPER_REGRESSION=1 scripts/agent-run.sh go test ./internal/scraper \
+    -run '^TestScraperRegressionCorpus$/^case-name$' -count=1
+  ```
+
+Use HTTP-based sources in the corpus. It rejects Rod browser routes and ICS
+configurations with
+`insecure_skip_verify: true`. Exercise Rod navigation and rendering with
+browser tests, and use live dry runs to verify current source markup and
+reachability.

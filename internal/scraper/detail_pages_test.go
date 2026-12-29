@@ -28,7 +28,7 @@ func TestDetailPagesUsesPublishedDateAndTime(t *testing.T) {
 	transport := &detailFixtureTransport{}
 	source := SourceConfig{URL: "https://venue.example/events", Timezone: "America/Toronto", Selectors: SelectorConfig{URL: "a", DetailPages: &DetailPagesConfig{MaxPages: 1, Selectors: &SelectorConfig{EventList: "article", Name: "h1", ExplicitDate: &ExplicitDateConfig{Date: DateFieldSelector{Selector: ".date", Pattern: `(December \d+, \d{4})`}, StartTime: DateFieldSelector{Selector: ".time"}}}}}}
 	listing := []RawEvent{{Name: "TORRE", URL: "https://venue.example/event/torre", StartDate: "2026-12-17T14:00:00-05:00"}, {Name: "Other", URL: "https://venue.example/event/other"}, {Name: "Outside", URL: "https://other.example/event"}}
-	result, warnings, err := fetchDetailDates(context.Background(), source, listing, ScrapeOptions{Transport: transport, RateLimitMs: 1}, zerolog.Nop())
+	result, warnings, err := fetchDetailDates(context.Background(), source, listing, ScrapeOptions{Transport: transport, RateLimitMs: 1}, zerolog.Nop(), time.Now())
 	require.NoError(t, err)
 	require.Len(t, result, 1)
 	require.Len(t, warnings, 1)
@@ -62,7 +62,7 @@ func TestDetailPagesCancelled(t *testing.T) {
 	cancel()
 	transport := &detailFixtureTransport{}
 	source := SourceConfig{URL: "https://venue.example/events", Selectors: SelectorConfig{DetailPages: &DetailPagesConfig{MaxPages: 1}}}
-	result, _, err := fetchDetailDates(ctx, source, []RawEvent{{URL: "https://venue.example/event"}}, ScrapeOptions{Transport: transport}, zerolog.Nop())
+	result, _, err := fetchDetailDates(ctx, source, []RawEvent{{URL: "https://venue.example/event"}}, ScrapeOptions{Transport: transport}, zerolog.Nop(), time.Now())
 	require.ErrorIs(t, err, context.Canceled)
 	require.Empty(t, result)
 	require.Empty(t, transport.calls)
@@ -132,7 +132,7 @@ func TestDetailPagesLoadsLinkedVenueAndPreservesPrimaryIdentity(t *testing.T) {
 		eventURL:                                `<article><h1>December meetup</h1><time datetime="2026-12-18"></time><a class="rsvp" href="` + registration + `">Register</a><a class="venue" href="/places/main">Public hall</a></article>`,
 		"https://publisher.example/places/main": `<article><h1>Public Hall</h1><p class="address">55 Example St, Toronto, ON A1A 1A1</p></article>`,
 	}
-	rows, warnings, err := fetchDetailDates(context.Background(), source, []RawEvent{{URL: eventURL, Name: "December meetup"}}, ScrapeOptions{Transport: transport, RateLimitMs: 1}, zerolog.Nop())
+	rows, warnings, err := fetchDetailDates(context.Background(), source, []RawEvent{{URL: eventURL, Name: "December meetup"}}, ScrapeOptions{Transport: transport, RateLimitMs: 1}, zerolog.Nop(), time.Now())
 	require.NoError(t, err)
 	require.Empty(t, warnings)
 	require.Len(t, rows, 1)
@@ -203,7 +203,7 @@ func TestDetailPagesInlineVenuePreservesListingFields(t *testing.T) {
 		{URL: missing, Name: "Missing", StartDate: "2026-12-22"},
 		{URL: malformed, Name: "Malformed", StartDate: "2026-12-22"},
 	}
-	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1}, zerolog.Nop())
+	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1}, zerolog.Nop(), time.Now())
 	require.NoError(t, err)
 	require.Len(t, rows, 3)
 	require.Len(t, warnings, 1)
@@ -254,7 +254,7 @@ func TestDetailPagesInlineVenueWithDetailDates(t *testing.T) {
 		{URL: eventURL, Name: "Show", StartDate: "2026-12-16"},
 		{URL: missingDate, Name: "Second Show", StartDate: "2026-12-16"},
 	}
-	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1}, zerolog.Nop())
+	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1}, zerolog.Nop(), time.Now())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Len(t, warnings, 1)
@@ -292,7 +292,7 @@ func TestDetailPagesInlineVenueCanonicalFetchOrigin(t *testing.T) {
 		{URL: eventURL, Name: "Show", StartDate: "2026-12-18", SourceEventID: "legacy-id"},
 		{URL: redirectURL, Name: "Second Show", StartDate: "2026-12-19"},
 	}
-	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1, RequestTimeout: 100 * time.Millisecond}, zerolog.Nop())
+	rows, warnings, err := fetchDetailDates(context.Background(), source, listings, ScrapeOptions{Transport: fixture, RateLimitMs: 1, RequestTimeout: 100 * time.Millisecond}, zerolog.Nop(), time.Now())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Len(t, warnings, 1)

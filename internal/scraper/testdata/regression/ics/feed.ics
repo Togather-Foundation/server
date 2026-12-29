@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example Library//Events//EN
+BEGIN:VEVENT
+UID:reading-circle@example.org
+DTSTAMP:20251215T150000Z
+DTSTART;TZID=America/Toronto:20260114T190000
+DTEND;TZID=America/Toronto:20260114T200000
+RRULE:FREQ=WEEKLY;COUNT=3
+EXDATE;TZID=America/Toronto:20260121T190000
+SUMMARY:Reading Circle
+DESCRIPTION:Bring a book to discuss.
+LOCATION:Example Library
+URL:https://library.example.org/events/reading-circle
+END:VEVENT
+END:VCALENDAR

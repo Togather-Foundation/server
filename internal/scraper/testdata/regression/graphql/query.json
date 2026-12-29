@@ -1,0 +1,1 @@
+{"query":"query Events { shows { slug title when where { name } } }"}

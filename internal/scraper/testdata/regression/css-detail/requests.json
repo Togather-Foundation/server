@@ -1,0 +1,33 @@
+[
+  {
+    "method": "GET",
+    "url": "https://theatre.example.org/events/",
+    "response_file": "listing.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://theatre.example.org/events/winter-show",
+    "response_file": "detail.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://theatre.example.org/events/unavailable",
+    "response_file": "unavailable.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    },
+    "status": 404
+  }
+]

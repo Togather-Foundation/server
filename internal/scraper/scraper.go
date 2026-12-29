@@ -181,7 +181,15 @@ type Scraper struct {
 	icsConfig       config.ICSConfig        // ICS feed extraction defaults
 	pastEventGrace  time.Duration           // events ended within this window are still ingested; 0 = strict
 	defaultLocation *time.Location          // timezone for date-only/offset-less dates; nil = time.Local
+	eventNow        func() time.Time        // nil uses the wall clock for event dates
 	bcPageDelay     *time.Duration          // pause between BiblioCommons RSS pages; nil = default (tests set 0)
+}
+
+func (s *Scraper) eventTime() time.Time {
+	if s.eventNow != nil {
+		return s.eventNow()
+	}
+	return time.Now()
 }
 
 // NewScraper constructs a Scraper. queries may be nil; DB run tracking is
@@ -694,8 +702,9 @@ func (s *Scraper) scrapeTier2(ctx context.Context, source SourceConfig, opts Scr
 // processSelectorRows applies the configured selector enrichments before
 // normalization derives identities, groups occurrences, and limits output.
 func (s *Scraper) processSelectorRows(ctx context.Context, source SourceConfig, opts ScrapeOptions, rows []RawEvent, firstProbes []DateSelectorProbe, tier int) (int, []events.EventInput, []string, error) {
+	now := s.eventTime()
 	warnings := checkDateSelectorQuality(rows, source, firstProbes)
-	rows, detailWarnings, err := fetchDetailDates(ctx, source, rows, opts, s.logger)
+	rows, detailWarnings, err := fetchDetailDates(ctx, source, rows, opts, s.logger, now)
 	if err != nil {
 		return 0, nil, warnings, err
 	}
@@ -703,7 +712,6 @@ func (s *Scraper) processSelectorRows(ctx context.Context, source SourceConfig, 
 
 	// Count rows after detail-page filtering and before the supplemental join.
 	found := len(rows)
-	now := time.Now()
 	if tier == 1 {
 		var enrichWarnings []string
 		rows, enrichWarnings, err = s.enrichRawEvents(ctx, source, rows, opts, now)
@@ -834,7 +842,7 @@ func (s *Scraper) scrapeTier3(ctx context.Context, source SourceConfig, opts Scr
 			return 0, nil, nil, err
 		}
 
-		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, time.Now())
+		validEvents, skipped := normalizeRawEvents(rawEvents, source, opts.Limit, s.logger, s.eventTime())
 		if skipped > 0 {
 			s.logger.Warn().Str("source", source.Name).Int("skipped", skipped).
 				Msg("scraper: tier 3 events skipped during normalisation")
@@ -1048,7 +1056,7 @@ func (s *Scraper) scrapeSitemapSelectorPage(
 	warnings = checkDateSelectorQuality(rawEvts, clone, probes)
 	// Pass limit=0; the global limit is enforced after pageEvents are
 	// appended to allEvents in scrapeSitemap.
-	valid, skipped := normalizeRawEvents(rawEvts, clone, 0, s.logger, time.Now())
+	valid, skipped := normalizeRawEvents(rawEvts, clone, 0, s.logger, s.eventTime())
 	if skipped > 0 {
 		s.logger.Warn().Str("source", clone.Name).Str("url", clone.URL).Int("skipped", skipped).
 			Msgf("scraper: sitemap %s events skipped during normalisation", tierLabel)
@@ -1252,7 +1260,7 @@ func (s *Scraper) runWithTracking(
 	// through runWithTracking.
 	if err == nil {
 		var skippedPast int
-		validEvents, skippedPast = filterPastEvents(validEvents, time.Now(), s.pastEventGrace, s.defaultLocation)
+		validEvents, skippedPast = filterPastEvents(validEvents, s.eventTime(), s.pastEventGrace, s.defaultLocation)
 		if skippedPast > 0 {
 			qualityWarnings = append(qualityWarnings,
 				fmt.Sprintf("skipped %d event(s) that already ended (grace %s)", skippedPast, s.pastEventGrace))
