@@ -1624,7 +1624,7 @@ func TestMapToEventInputs_ICSGeographicEvidence(t *testing.T) {
 		},
 		{
 			name:         "explicit HTML address retains outside geography",
-			property:     `DESCRIPTION:<p><b>Location:</b> Garden\, 100 Main St\, Buffalo\, NY 14201</p><p><b>Details:</b> Bring water.</p>`,
+			property:     `DESCRIPTION:<p><b>Location:</b> Garden\, 100 Main St\, Buffalo\, NY 14201</p><p><b>Meeting Spot:</b> Toronto station</p><p><b>Details:</b> Bring water.</p>`,
 			wantLocality: "Buffalo", wantRegion: "NY", outsideBoundary: true,
 		},
 	}

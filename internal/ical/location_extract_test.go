@@ -131,9 +131,9 @@ func TestExtractLocationFromDescription(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			name:   "HTML meeting spot precedes description locality",
-			desc:   "<p><b>Leader:</b> A guide</p><p><b>Location:</b> North York</p><p><b>Details:</b> A 2-hour, 2 km walk on paved, fairly flat surfaces.</p><p><b>Meeting Spot:</b> Leslie and Lawrence</p>",
-			want:   "Leslie and Lawrence",
+			name:   "HTML address label takes precedence over meeting spot",
+			desc:   "<p><b>Leader:</b> A guide</p><p><b>Location:</b> 100 Main St, Buffalo, NY 14201</p><p><b>Details:</b> A 2-hour, 2 km walk on paved, fairly flat surfaces.</p><p><b>Meeting Spot:</b> Leslie and Lawrence</p>",
+			want:   "100 Main St, Buffalo, NY 14201",
 			wantOK: true,
 		},
 		{

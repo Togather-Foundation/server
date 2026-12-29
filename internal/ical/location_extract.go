@@ -31,10 +31,10 @@ func DefaultLocationPatterns() []LocationPattern {
 		defaultLocationPatterns = []LocationPattern{
 			{Name: "meetup-location-label", Re: regexp.MustCompile(`(?i)meetup\s+location[ \t]*:[ \t]*([^\n\r]+)`)},
 			{Name: "meetup-point-label", Re: regexp.MustCompile(`(?i)meet\s*up\s+point[ \t]*:[ \t]*([^\n\r]+)`)},
-			{Name: "meeting-point-label", Re: regexp.MustCompile(`(?mi)^meeting[ \t]+(?:spot|point)[ \t]*:[ \t]*([^\n\r]+)`)},
 			{Name: "location-label", Re: regexp.MustCompile(`(?m)(?i)^location[ \t]*:[ \t]*([^\n\r]+)`)},
 			{Name: "venue-label", Re: regexp.MustCompile(`(?m)(?i)^venue[ \t]*:[ \t]*([^\n\r]+)`)},
 			{Name: "address-label", Re: regexp.MustCompile(`(?m)(?i)^address[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: "meeting-point-label", Re: regexp.MustCompile(`(?mi)^meeting[ \t]+(?:spot|point)[ \t]*:[ \t]*([^\n\r]+)`)},
 			{Name: "meet-at-near", Re: regexp.MustCompile(`(?i)\bmeet\s+(?:at|near|in front of|outside|inside)\s+([^.\n\r]+)`)},
 			{Name: "starting-point", Re: regexp.MustCompile(`(?i)starting\s+point[ \t]*:[ \t]*([^\n\r]+)`)},
 			{Name: "start-location", Re: regexp.MustCompile(`(?i)start\s+location[ \t]*:[ \t]*([^\n\r]+)`)},
