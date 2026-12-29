@@ -1,30 +1,30 @@
 <!-- AGENT:NAV
 purpose:~mcp;key;api;tools;json;server;event;http
-lines:781
+lines:788
 nav[23]{s,n,name,about}:
-30,755,#MCP Server Integration,~mcp;key;api;event;tools
+30,759,#MCP Server Integration,~mcp;key;api;event;tools
 34,28,##Overview,~key;mcp;server;tools;api
 62,22,##First read from a public node,~node;api;staging;togather;toronto
 84,11,##Configuration,~mcp;configuration;http;8080;enabled
 95,24,##Running the MCP Server,~mcp;server;http;port;transport
 119,35,##Authentication and Rate Limiting,~key;api;tool;developer;tools
-154,170,##Tools,~event;events;api;list;public
-170,35,###Submitting events with `add_event`,~ingest;dates;venue;schema;warnings
-205,58,###Public tool results,~event;list;object;count;events
-263,7,###Event text search,
-270,35,###Event proximity filters,
-305,19,###REST-style parameter aliases,
-324,10,##Resources,~context;json;sel;openapi;server
-334,8,##Prompts,~check;duplicate;event;venue;create
-342,15,##Claude Desktop Configuration,~claude;desktop;json;add;application
-357,71,##Troubleshooting,~key;api;developer;mcp;cause>Common Issues and Solutions
-428,165,##Testing with curl,~mcp;http;json;content;curl
-430,140,###HTTP Transport,~mcp;http;json;content;jsonrpc>List available tools;Read context resource;Get a specific event;Initialize MCP capabilities;Call the events tool
-570,15,###SSE Transport,~sse;mcp;stream;transport;http
-585,8,###stdio Transport,~echo;stdio;test;2024;bash
-593,39,##Log Samples,~06t10;2026;error;info;30z
-632,46,##Error Codes,~error;found;json;invalid;code
-678,107,##Testing Tips,~mcp;method;tools;jsonrpc;params>Verify MCP Server is Running;Monitor Logs;Test Rate Limiting;Test Each Tool;Test Resources;Validate Authentication;Debugging stdio Transport
+154,174,##Tools,~event;events;api;list;public
+170,39,###Submitting events with `add_event`,~event;location;name;url;api
+209,58,###Public tool results,~event;list;object;count;events
+267,7,###Event text search,
+274,35,###Event proximity filters,
+309,19,###REST-style parameter aliases,
+328,10,##Resources,~context;json;sel;openapi;server
+338,8,##Prompts,~check;duplicate;event;venue;create
+346,15,##Claude Desktop Configuration,~claude;desktop;json;add;application
+361,71,##Troubleshooting,~key;api;developer;mcp;cause>Common Issues and Solutions
+432,165,##Testing with curl,~mcp;http;json;content;curl
+434,140,###HTTP Transport,~mcp;http;json;content;jsonrpc>List available tools;Read context resource;Get a specific event;Initialize MCP capabilities;Call the events tool
+574,15,###SSE Transport,~sse;mcp;stream;transport;http
+589,8,###stdio Transport,~echo;stdio;test;2024;bash
+597,39,##Log Samples,~06t10;2026;error;info;30z
+636,46,##Error Codes,~error;found;json;invalid;code
+682,107,##Testing Tips,~mcp;method;tools;jsonrpc;params>Verify MCP Server is Running;Monitor Logs;Test Rate Limiting;Test Each Tool;Test Resources;Validate Authentication;Debugging stdio Transport
 -->
 
 # MCP Server Integration
@@ -189,7 +189,11 @@ Pass a Schema.org event in the `event` argument. The node publishes the
 
 For a single occurrence, supply `name`, `startDate` and a resolvable location.
 Use RFC 3339 with an offset for a timed event or `YYYY-MM-DD` for an all-day
-event. Use a place name or reference an existing local venue with
+event. A nonempty `occurrences` array can provide the schedule instead. Give
+each occurrence its own `startDate`. The optional `image` accepts a URL or an
+ImageObject with `url` or `contentUrl`.
+
+Use a place name or reference an existing local venue with
 `location.@id` set to its canonical place URL. A valid virtual location or
 registration-required venue can also satisfy the location requirement. When
 submitting listings from a source, include its `source` metadata and applicable

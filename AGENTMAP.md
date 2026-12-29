@@ -32,10 +32,10 @@ docs/deploy/
 deployment-testing.md,1059,deploy;server;togather;bash;deployment;ssh;slot;docker
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
-api-guide.md,1400,event;api;events;url;https;json;name;source
+api-guide.md,1394,event;api;events;url;https;json;name;source
 ics-feeds.md,618,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
-mcp-server.md,784,mcp;key;api;tools;json;server;event;http
+mcp-server.md,788,mcp;key;api;tools;json;server;event;http
 scraper.md,2815,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,204,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event

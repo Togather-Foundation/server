@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~event;api;events;url;https;json;name;source
-lines:1382
+lines:1394
 nav[46]{s,n,name,about}:
-53,1348,#SEL API Documentation,~event;api;events;url;https
+53,1342,#SEL API Documentation,~event;api;events;url;https
 63,17,##Table of Contents,~event;events;api;authentication;change
 80,19,##Overview,~data;api;json;content;detection
 84,9,###Key Features,
@@ -11,13 +11,13 @@ nav[46]{s,n,name,about}:
 151,39,##Authentication,~api;keys;key;admin;authentication
 153,37,###API Keys,
 190,45,##Rate Limiting,~bucket;ratelimit;limit;rate;requests
-235,274,##Event Submission,~event;ingest;dates;source;review
+235,274,##Event Submission,~source;event;url;https;name
 239,8,###Endpoint,~api;application;authorization;bearer;content
-247,163,###Request Body,~event;dates;venue;confidence;licence
-268,19,####Minimal Event,
-287,45,####Recommended Event,
-332,78,####Full Event Payload,
-410,61,###Field Reference,~source;event;url;string;license>Understanding the `source` Field
+247,164,###Request Body,~https;name;2026;event;comedy
+268,20,####Minimal Event,
+288,45,####Recommended Event,
+333,78,####Full Event Payload,
+411,60,###Field Reference,~source;event;url;string;license>Understanding the `source` Field
 471,38,###Response,~type;event;http;https;409
 509,186,##Event Retrieval,~events;event;public;state;returns
 511,101,###List Events,~events;state;date;returns;string>Response;Public visibility;Query Parameters
@@ -33,21 +33,21 @@ nav[46]{s,n,name,about}:
 938,30,###Public visibility,
 968,9,###Response shape,
 977,6,##Idempotency,~idempotency;creating;duplicates;header;key
-983,112,##Duplicate Detection,~source;event;name;url;events
-987,25,###1. Source URL Detection,
-1012,16,###2. Source-Based Detection with External IDs,
-1028,31,###3. Content Hash Detection,
-1059,22,###4. Handling 409 Responses,
-1081,14,###5. Disambiguation,
-1095,87,##Error Handling,~events;error;json;api;detail
-1104,12,###Error Response Format,
-1116,66,###Common Errors,~>401 Unauthorized;429 Too Many Requests;409 Conflict;400 Bad Request
-1182,197,##Examples,~event;response;url;2026;data
-1184,48,###Example 1: Minimal Scraper,~response;event;json;api;await
-1232,64,###Example 2: Scraper with Idempotency,~event;url;data;key;idempotency
-1296,41,###Example 3: Batch Submission with Rate Limiting,~results;event;print;created;duplicates
-1337,42,###Example 4: Recurring Event with Multiple Occurrences,~2026;startdate;toronto;america;enddate
-1379,22,##See Also,~foundation;togather;contributors;issues;security
+983,106,##Duplicate Detection,~source;name;event;events;night
+987,20,###1. Source URL Detection,
+1007,15,###2. Source-Based Detection with External IDs,
+1022,31,###3. Content Hash Detection,
+1053,22,###4. Handling 409 Responses,
+1075,14,###5. Disambiguation,
+1089,87,##Error Handling,~events;error;json;api;detail
+1098,12,###Error Response Format,
+1110,66,###Common Errors,~events;conflict;detail;https;invalid>401 Unauthorized;429 Too Many Requests;409 Conflict;400 Bad Request
+1176,197,##Examples,~event;response;url;2026;data
+1178,48,###Example 1: Minimal Scraper,~response;event;json;api;await
+1226,64,###Example 2: Scraper with Idempotency,~event;url;data;key;idempotency
+1290,41,###Example 3: Batch Submission with Rate Limiting,~results;event;print;created;duplicates
+1331,42,###Example 4: Recurring Event with Multiple Occurrences,~2026;startdate;toronto;america;enddate
+1373,22,##See Also,~foundation;togather;contributors;issues;security
 -->
 
 # SEL API Documentation
@@ -267,7 +267,7 @@ descriptions and reversed dates can also trigger review independently.
 
 #### Minimal Event (Simplest Scraper Submission)
 
-The absolute minimum required fields for a scraper:
+A small scraper submission with source provenance:
 
 ```json
 {
@@ -277,12 +277,13 @@ The absolute minimum required fields for a scraper:
     "name": "The Tranzac"
   },
   "source": {
-    "url": "https://thetranzac.com/events/comedy-night"
+    "url": "https://thetranzac.com/events/comedy-night",
+    "eventId": "comedy-night-2026-02-15"
   }
 }
 ```
 
-**Note:** The `source.url` is the URL you scraped from. This enables duplicate detection - if you submit the same URL twice, the system will recognize it as a duplicate (returning `409 Conflict` with the existing event).
+Use the source URL and a stable external event ID together. Submitting the same pair again lets the server identify the existing event.
 
 #### Recommended Event
 
@@ -431,7 +432,7 @@ All supported fields:
 | `attributionURL` | string | No | HTTP(S) link to the credited source. |
 | `source` | object | No | Provenance information (**recommended for scrapers**) |
 | `source.url` | string | No | URL where event was found (used for duplicate detection) |
-| `source.eventId` | string | No | External event ID from source system (optional, for advanced duplicate tracking) |
+| `source.eventId` | string | Required with `source.url` | Stable event ID within the source |
 | `source.name` | string | No | Human-readable scraper/source name |
 | `source.license` | string | No | License for scraped content (if different from event license) |
 | `occurrences` | array | No | Multiple date/time instances for recurring events |
@@ -452,21 +453,20 @@ registry workflow described in the [scraper guide](scraper.md).
 The `source` object provides **provenance tracking** - it records where the event data came from:
 
 - **`source.url`** (recommended): The URL you scraped. This is the most important field for scrapers:
-  - Used for duplicate detection: submitting the same URL twice returns `409 Conflict`
+  - Used with `source.eventId` to identify repeat submissions
   - Stored for provenance: users can see where data originated
   - Example: `"https://thetranzac.com/events/comedy-night"`
 
-- **`source.eventId`** (optional): Use this if the source system has its own event ID:
-  - Enables duplicate detection even if the URL changes
-  - Example: If EventBrite's event ID is `evt-123`, you can submit it
-  - Most scrapers don't need this - the URL is sufficient
+- **`source.eventId`** (required with `source.url`): Use the publisher's event ID
+  if available. Otherwise derive an ID that stays the same when you scrape the
+  same event again. The source URL and event ID together identify the event.
 
 - **`source.name`** (optional): Human-readable identifier for your scraper
   - Example: `"Tranzac Events Scraper"` or `"Toronto Arts Crawler"`
 
 - **`source.license`** (optional): License of the scraped content if different from the event license
 
-**For most scrapers:** Just provide `source.url` with the URL you scraped from. This is enough for duplicate detection and provenance tracking.
+For provenance and duplicate tracking, provide both `source.url` and `source.eventId`.
 
 ### Response
 
@@ -986,7 +986,8 @@ SEL automatically detects duplicate events using multiple strategies:
 
 ### 1. Source URL Detection (Simplest for Scrapers)
 
-If you provide `source.url`, duplicate submissions of the same URL are detected automatically:
+When you provide `source.url`, include a stable `source.eventId`. The server
+uses the pair to identify repeat submissions.
 
 ```json
 {
@@ -994,36 +995,29 @@ If you provide `source.url`, duplicate submissions of the same URL are detected 
   "startDate": "2026-02-15T20:00:00-05:00",
   "location": { "name": "The Tranzac" },
   "source": {
-    "url": "https://thetranzac.com/events/comedy-night"
+    "url": "https://thetranzac.com/events/comedy-night",
+    "eventId": "comedy-night-2026-02-15"
   }
 }
 ```
 
-**Behavior:**
-- First submission: Creates event, returns `201 Created`
-- Second submission of same URL: Returns existing event with `409 Conflict`
-- **Important:** `409` is not an error - it means the event already exists
-
-**Why this matters for scrapers:**
-- Run your scraper daily without worrying about duplicates
-- The system tracks which events came from which URLs
-- You can safely re-submit the same URL on subsequent scrapes
+A repeat submission identified as a duplicate returns HTTP `409 Conflict`
+with the existing event ID.
 
 ### 2. Source-Based Detection with External IDs (Advanced)
 
-If the source system has its own event IDs, you can use both `source.url` and `source.eventId`:
+For a feed that publishes many events, use the same feed URL for the source and
+each publisher-assigned event ID to distinguish its events.
 
 ```json
 {
   "source": {
-    "url": "https://eventbrite.com/event/123",
+    "url": "https://example.org/calendar",
     "eventId": "evt-123",
-    "name": "EventBrite Scraper"
+    "name": "Community Calendar"
   }
 }
 ```
-
-This enables duplicate detection even if the URL structure changes (e.g., EventBrite adds tracking parameters).
 
 ### 3. Content Hash Detection (Cross-Source)
 

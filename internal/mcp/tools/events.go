@@ -403,10 +403,44 @@ func (t *EventTools) AddEventTool() mcp.Tool {
 						"endDate":     map[string]interface{}{"type": "string", "description": "YYYY-MM-DD or RFC3339 date-time."},
 						"description": map[string]interface{}{"type": "string"},
 						"location":    map[string]interface{}{"type": []string{"string", "object"}, "description": "Place name string, or Place object. Use object @id for a canonical local place URI."},
-						"image":       map[string]interface{}{"description": "Image URL string or ImageObject with url or contentUrl."},
-						"occurrences": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "object"}},
+						"image": map[string]any{
+							"description": "Image URL string or ImageObject with url or contentUrl.",
+							"oneOf": []map[string]any{
+								{"type": "string", "format": "uri"},
+								{
+									"type": "object",
+									"properties": map[string]any{
+										"url":        map[string]any{"type": "string", "format": "uri"},
+										"contentUrl": map[string]any{"type": "string", "format": "uri"},
+									},
+									"anyOf": []map[string]any{
+										{"required": []string{"url"}},
+										{"required": []string{"contentUrl"}},
+									},
+								},
+							},
+						},
+						"occurrences": map[string]any{
+							"type": "array",
+							"items": map[string]any{
+								"type":     "object",
+								"required": []string{"startDate"},
+								"properties": map[string]any{
+									"startDate": map[string]any{"type": "string", "description": "YYYY-MM-DD or RFC3339 date-time."},
+								},
+							},
+						},
 					},
 					"required": []string{"name"},
+					"anyOf": []map[string]any{
+						{"required": []string{"startDate"}},
+						{
+							"required": []string{"occurrences"},
+							"properties": map[string]any{
+								"occurrences": map[string]any{"type": "array", "minItems": 1},
+							},
+						},
+					},
 				},
 			},
 			Required: []string{"event"},

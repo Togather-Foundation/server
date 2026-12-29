@@ -497,25 +497,27 @@ func TestMCPCreateEvent(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, result)
 
-		// Check if it's an error response first
-		textContent, isText := mcpTypes.AsTextContent(result.Content[0])
-		if isText && (strings.Contains(textContent.Text, "error") || strings.Contains(textContent.Text, "Error") || strings.Contains(textContent.Text, "failed")) {
-			t.Fatalf("Create event failed: %s", textContent.Text)
-		}
-
+		require.False(t, result.IsError)
 		payload := decodeToolText(t, result)
 		require.NotEmpty(t, payload["id"], "should return event ID")
+		require.Equal(t, false, payload["is_duplicate"])
+		require.Equal(t, true, payload["needs_review"])
 
-		// Handle both boolean and pointer boolean types
-		isDup := payload["is_duplicate"]
-		if isDup != nil {
-			switch v := isDup.(type) {
-			case bool:
-				require.False(t, v, "should not be duplicate")
-			default:
-				t.Logf("is_duplicate type: %T, value: %v", isDup, isDup)
+		warnings, ok := payload["warnings"].([]any)
+		require.True(t, ok, "successful review response should include warnings")
+		var descriptionWarning map[string]any
+		for _, entry := range warnings {
+			warning, ok := entry.(map[string]any)
+			require.True(t, ok)
+			require.NotContains(t, warning, "details")
+			if warning["code"] == "missing_description" {
+				descriptionWarning = warning
 			}
 		}
+		require.Equal(t, map[string]any{
+			"field": "description", "code": "missing_description",
+			"message": "Event is missing a description. A description helps users understand what the event is about.",
+		}, descriptionWarning)
 	})
 
 	t.Run("missing_event_param", func(t *testing.T) {

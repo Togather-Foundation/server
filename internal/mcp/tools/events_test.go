@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/Togather-Foundation/server/internal/domain/organizations"
 	"github.com/Togather-Foundation/server/internal/domain/places"
 	"github.com/rs/zerolog"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
 )
 
@@ -185,7 +187,47 @@ func TestAddEventToolSchemaDocumentsEventInput(t *testing.T) {
 	require.Contains(t, locationSchema["description"], "canonical local place URI")
 }
 
-func TestAddIngestWarningsIncludesWarningsInSuccessPayload(t *testing.T) {
+func TestAddEventInputSchema(t *testing.T) {
+	tool := NewEventTools(nil, nil, "").AddEventTool()
+	data, err := json.Marshal(tool.InputSchema)
+	require.NoError(t, err)
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
+	require.NoError(t, err)
+	compiler := jsonschema.NewCompiler()
+	const schemaURL = "https://test.example/add-event-schema"
+	require.NoError(t, compiler.AddResource(schemaURL, doc))
+	schema, err := compiler.Compile(schemaURL)
+	require.NoError(t, err)
+
+	date := "2027-01-01"
+	occurrences := []any{map[string]any{"startDate": date}}
+	for _, test := range []struct {
+		name  string
+		event map[string]any
+		valid bool
+	}{
+		{"date and image URL", map[string]any{"name": "Event", "startDate": date, "image": "https://example.org/image.png"}, true},
+		{"occurrences and image object", map[string]any{"name": "Event", "occurrences": occurrences, "image": map[string]any{"contentUrl": "https://example.org/image.png"}}, true},
+		{"date and occurrences", map[string]any{"name": "Event", "startDate": date, "occurrences": occurrences}, true},
+		{"date and empty occurrences", map[string]any{"name": "Event", "startDate": date, "occurrences": []any{}}, true},
+		{"missing schedule", map[string]any{"name": "Event"}, false},
+		{"empty schedule", map[string]any{"name": "Event", "occurrences": []any{}}, false},
+		{"missing occurrence date", map[string]any{"name": "Event", "occurrences": []any{map[string]any{}}}, false},
+		{"missing name", map[string]any{"startDate": date}, false},
+		{"numeric image", map[string]any{"name": "Event", "startDate": date, "image": 42}, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := schema.Validate(map[string]any{"event": test.event})
+			if test.valid {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestIngestWarningSummariesOmitsDetails(t *testing.T) {
 	warning := events.ValidationWarning{Field: "description", Code: "missing_description", Message: "description is missing"}
 	warnings := ingestWarningSummaries([]events.ValidationWarning{warning})
 	require.Equal(t, []map[string]string{{"field": "description", "code": "missing_description", "message": "description is missing"}}, warnings)
