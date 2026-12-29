@@ -117,7 +117,7 @@ func loadRegressionTransport(t *testing.T, root *os.Root) *regressionTransport {
 func (tr *regressionTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var body []byte
 	if req.Body != nil {
-		defer req.Body.Close()
+		defer func() { _ = req.Body.Close() }()
 		var err error
 		body, err = io.ReadAll(req.Body)
 		if err != nil {
@@ -191,7 +191,7 @@ func runRegressionCase(t *testing.T, dir string) {
 	t.Helper()
 	root, err := os.OpenRoot(dir)
 	require.NoError(t, err)
-	defer root.Close()
+	t.Cleanup(func() { require.NoError(t, root.Close()) })
 
 	sourcePath := filepath.Join(dir, "source.yaml")
 	logger := zerolog.Nop()
@@ -271,7 +271,7 @@ func TestRegressionTransport(t *testing.T) {
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
 	require.NoError(t, err)
-	defer root.Close()
+	t.Cleanup(func() { require.NoError(t, root.Close()) })
 
 	const endpoint = "https://calendar.example.org/graphql?page=2"
 	const requestBody = `{"query":"{ events { title } }"}`
@@ -293,7 +293,7 @@ func TestRegressionTransport(t *testing.T) {
 	}
 	first, err := post(requestBody)
 	require.NoError(t, err)
-	defer first.Body.Close()
+	t.Cleanup(func() { require.NoError(t, first.Body.Close()) })
 	require.Equal(t, http.StatusCreated, first.StatusCode)
 	require.Equal(t, []string{"first", "second"}, first.Header.Values("X-Result"))
 	body, err := io.ReadAll(first.Body)
@@ -304,7 +304,7 @@ func TestRegressionTransport(t *testing.T) {
 	require.ErrorContains(t, err, "no remaining regression response")
 	second, err := post(requestBody)
 	require.NoError(t, err)
-	defer second.Body.Close()
+	t.Cleanup(func() { require.NoError(t, second.Body.Close()) })
 	require.Equal(t, http.StatusOK, second.StatusCode)
 	_, err = post(requestBody)
 	require.ErrorContains(t, err, "no remaining regression response")
