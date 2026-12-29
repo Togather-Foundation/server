@@ -1,0 +1,218 @@
+{
+  "tier": 0,
+  "events_found": 6,
+  "events_submitted": 6,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "January Birding Walk with the High Park Nature Centre",
+      "startDate": "2027-01-10T10:00:00-05:00",
+      "endDate": "2027-01-10T12:00:00-05:00",
+      "eventDomain": "community",
+      "location": {
+        "name": "High Park Forest School",
+        "streetAddress": "375 Colborne Lodge Drive",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6P 3K8",
+        "addressCountry": "Canada"
+      },
+      "organizer": {
+        "name": "High Park Nature Centre",
+        "url": "https://highparknaturecentre.com/",
+        "email": "\u0026#105;n\u0026#102;\u0026#111;\u0026#64;hig\u0026#104;par\u0026#107;\u0026#110;\u0026#97;t\u0026#117;\u0026#114;\u0026#101;c\u0026#101;\u0026#110;t\u0026#114;e\u0026#46;\u0026#99;\u0026#111;m",
+        "telephone": "4163921748"
+      },
+      "image": "https://highparknaturecentre.com/wp-content/uploads/2026/11/jan-birding-featured.jpg",
+      "url": "https://highparknaturecentre.com/event/wi26-january-birding-walk-with-the-high-park-nature-centre/",
+      "offers": {
+        "url": "https://highparknaturecentre.com/event/wi26-january-birding-walk-with-the-high-park-nature-centre/",
+        "price": "PWYC",
+        "priceCurrency": "CAD"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://highparknaturecentre.com/events/",
+        "eventId": "https://highparknaturecentre.com/event/wi26-january-birding-walk-with-the-high-park-nature-centre/",
+        "name": "high-park-nature-centre",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Frosty Folklore Nature Walk in High Park",
+      "startDate": "2027-01-17T16:00:00-05:00",
+      "endDate": "2027-01-17T17:30:00-05:00",
+      "eventDomain": "community",
+      "location": {
+        "name": "High Park Nature Centre",
+        "streetAddress": "375 Colborne Lodge Dr",
+        "addressLocality": "Toronto",
+        "addressRegion": "Ontario",
+        "postalCode": "M6R 2Z3",
+        "addressCountry": "Canada"
+      },
+      "organizer": {
+        "name": "High Park Nature Centre",
+        "url": "https://highparknaturecentre.com/",
+        "email": "info\u0026#64;\u0026#104;i\u0026#103;\u0026#104;p\u0026#97;\u0026#114;k\u0026#110;\u0026#97;\u0026#116;\u0026#117;r\u0026#101;c\u0026#101;\u0026#110;\u0026#116;\u0026#114;\u0026#101;.\u0026#99;\u0026#111;m",
+        "telephone": "4163921748"
+      },
+      "image": "https://highparknaturecentre.com/wp-content/uploads/2026/11/frosty-folklore-banner.jpg",
+      "url": "https://highparknaturecentre.com/event/wi27-frosty-folklore-high-park/",
+      "offers": {
+        "url": "https://highparknaturecentre.com/event/wi27-frosty-folklore-high-park/",
+        "price": "PWYC",
+        "priceCurrency": "CAD"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://highparknaturecentre.com/events/",
+        "eventId": "https://highparknaturecentre.com/event/wi27-frosty-folklore-high-park/",
+        "name": "high-park-nature-centre",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Sustainable Stitches: Mitten Knitting Workshop and Conversations in High Park",
+      "startDate": "2027-01-20T18:00:00-05:00",
+      "endDate": "2027-01-20T20:00:00-05:00",
+      "eventDomain": "community",
+      "location": {
+        "name": "High Park Nature Centre",
+        "streetAddress": "375 Colborne Lodge Dr",
+        "addressLocality": "Toronto",
+        "addressRegion": "Ontario",
+        "postalCode": "M6R 2Z3",
+        "addressCountry": "Canada"
+      },
+      "organizer": {
+        "name": "High Park Nature Centre",
+        "url": "https://highparknaturecentre.com/",
+        "email": "in\u0026#102;o\u0026#64;\u0026#104;i\u0026#103;\u0026#104;\u0026#112;\u0026#97;\u0026#114;knat\u0026#117;re\u0026#99;ent\u0026#114;e\u0026#46;co\u0026#109;",
+        "telephone": "4163921748"
+      },
+      "image": "https://highparknaturecentre.com/wp-content/uploads/2026/11/sustainable-stitches-featured.jpg",
+      "url": "https://highparknaturecentre.com/event/wi27-mitten-knitting-workshop-high-park/",
+      "offers": {
+        "url": "https://highparknaturecentre.com/event/wi27-mitten-knitting-workshop-high-park/",
+        "price": "168",
+        "priceCurrency": "CAD"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://highparknaturecentre.com/events/",
+        "eventId": "https://highparknaturecentre.com/event/wi27-mitten-knitting-workshop-high-park/",
+        "name": "high-park-nature-centre",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "4-Part Introduction to Nature Drawing with Alan Li in High Park",
+      "startDate": "2027-01-21T13:00:00-05:00",
+      "endDate": "2027-01-21T15:00:00-05:00",
+      "eventDomain": "community",
+      "location": {
+        "name": "High Park Nature Centre",
+        "streetAddress": "375 Colborne Lodge Dr",
+        "addressLocality": "Toronto",
+        "addressRegion": "Ontario",
+        "postalCode": "M6R 2Z3",
+        "addressCountry": "Canada"
+      },
+      "organizer": {
+        "name": "High Park Nature Centre",
+        "url": "https://highparknaturecentre.com/",
+        "email": "info\u0026#64;h\u0026#105;g\u0026#104;pa\u0026#114;\u0026#107;n\u0026#97;turec\u0026#101;\u0026#110;tre\u0026#46;\u0026#99;\u0026#111;\u0026#109;",
+        "telephone": "4163921748"
+      },
+      "image": "https://highparknaturecentre.com/wp-content/uploads/2026/11/intro-to-drawaing-alan-li-featured.jpg",
+      "url": "https://highparknaturecentre.com/event/wi27-nature-drawing-workshop-with-alan-li-in-high-park/",
+      "offers": {
+        "url": "https://highparknaturecentre.com/event/wi27-nature-drawing-workshop-with-alan-li-in-high-park/",
+        "price": "150",
+        "priceCurrency": "CAD"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://highparknaturecentre.com/events/",
+        "eventId": "https://highparknaturecentre.com/event/wi27-nature-drawing-workshop-with-alan-li-in-high-park/",
+        "name": "high-park-nature-centre",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Groundhog Day: Rodents in High Park",
+      "startDate": "2027-01-31T10:00:00-05:00",
+      "endDate": "2027-01-31T11:30:00-05:00",
+      "eventDomain": "community",
+      "location": {
+        "name": "High Park Nature Centre",
+        "streetAddress": "375 Colborne Lodge Dr",
+        "addressLocality": "Toronto",
+        "addressRegion": "Ontario",
+        "postalCode": "M6R 2Z3",
+        "addressCountry": "Canada"
+      },
+      "organizer": {
+        "name": "High Park Nature Centre",
+        "url": "https://highparknaturecentre.com/",
+        "email": "\u0026#105;nf\u0026#111;\u0026#64;\u0026#104;\u0026#105;gh\u0026#112;\u0026#97;rkn\u0026#97;t\u0026#117;re\u0026#99;\u0026#101;n\u0026#116;r\u0026#101;.c\u0026#111;\u0026#109;",
+        "telephone": "4163921748"
+      },
+      "image": "https://highparknaturecentre.com/wp-content/uploads/2026/11/groundhog-day-featured.jpg",
+      "url": "https://highparknaturecentre.com/event/wi27-groundhog-day-high-park/",
+      "offers": {
+        "url": "https://highparknaturecentre.com/event/wi27-groundhog-day-high-park/",
+        "price": "PWYC",
+        "priceCurrency": "CAD"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://highparknaturecentre.com/events/",
+        "eventId": "https://highparknaturecentre.com/event/wi27-groundhog-day-high-park/",
+        "name": "high-park-nature-centre",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Nature-inspired Linocut Printed Notebook Workshop with Alan Li in High Park",
+      "startDate": "2027-01-31T13:00:00-05:00",
+      "endDate": "2027-01-31T16:00:00-05:00",
+      "eventDomain": "community",
+      "location": {
+        "name": "High Park Nature Centre",
+        "streetAddress": "375 Colborne Lodge Dr",
+        "addressLocality": "Toronto",
+        "addressRegion": "Ontario",
+        "postalCode": "M6R 2Z3",
+        "addressCountry": "Canada"
+      },
+      "organizer": {
+        "name": "High Park Nature Centre",
+        "url": "https://highparknaturecentre.com/",
+        "email": "\u0026#105;nfo\u0026#64;hi\u0026#103;\u0026#104;p\u0026#97;rk\u0026#110;at\u0026#117;recentre\u0026#46;c\u0026#111;m",
+        "telephone": "4163921748"
+      },
+      "image": "https://highparknaturecentre.com/wp-content/uploads/2026/11/linocut-notebook-alan-li-featured.jpg",
+      "url": "https://highparknaturecentre.com/event/wi27-linocut-printed-notebook-alan-li-high-park/",
+      "offers": {
+        "url": "https://highparknaturecentre.com/event/wi27-linocut-printed-notebook-alan-li-high-park/",
+        "price": "60",
+        "priceCurrency": "CAD"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://highparknaturecentre.com/events/",
+        "eventId": "https://highparknaturecentre.com/event/wi27-linocut-printed-notebook-alan-li-high-park/",
+        "name": "high-park-nature-centre",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

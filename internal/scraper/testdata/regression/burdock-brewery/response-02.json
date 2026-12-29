@@ -1,0 +1,26 @@
+{
+  "next": null,
+  "results": [
+    {
+      "name": "Burdock Presents: Piano Fest 2027 - Mighloe & Jesse Maxwell",
+      "slug": "burdock-presents-piano-fest-20-27-01-30-20-3739",
+      "starts_on": "2027-01-31T00:30:00Z",
+      "ends_on": "2027-01-31T02:30:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/4d7c3135-3db.png"
+    },
+    {
+      "name": "Burdock Presents: Piano Fest 2027 - Micaela Rae, Deanna Petcoff & Special Guest!",
+      "slug": "burdock-presents-piano-fest-20-27-01-31-19-8834",
+      "starts_on": "2027-02-01T00:30:00Z",
+      "ends_on": "2027-02-01T03:00:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/4d7c3135-3db.png"
+    },
+    {
+      "name": "Northcote - 'To Cherish' Eastern Canada Tour",
+      "slug": "northcote-to-cherish-eastern-canada-tour",
+      "starts_on": "2027-03-13T00:30:00Z",
+      "ends_on": "2027-03-13T03:00:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/224286f1-77c.png"
+    }
+  ]
+}

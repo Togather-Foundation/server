@@ -1,0 +1,22 @@
+[
+  {
+    "method": "GET",
+    "url": "https://highparknaturecentre.com/robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "response_file": "response-01.txt"
+  },
+  {
+    "method": "GET",
+    "url": "https://highparknaturecentre.com/events/",
+    "headers": {
+      "Content-Type": [
+        "text/html; charset=UTF-8"
+      ]
+    },
+    "response_file": "response-02.html"
+  }
+]

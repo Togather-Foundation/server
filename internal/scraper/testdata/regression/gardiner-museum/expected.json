@@ -1,0 +1,110 @@
+{
+  "tier": 1,
+  "events_found": 6,
+  "events_submitted": 4,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "After the Island: Caribbean Canadian Ceramics",
+      "description": "Spanning sculpture, painting, scent, and immersive installation, four Caribbean Canadian artists explore what our bodies",
+      "startDate": "2026-12-29T13:01:00-05:00",
+      "allDay": true,
+      "eventDomain": "arts",
+      "location": {
+        "name": "Gardiner Museum",
+        "streetAddress": "111 Queens Park",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5S 2C7",
+        "addressCountry": "CA"
+      },
+      "image": "https://www.gardinermuseum.on.ca/wp-content/uploads/After-the-Island-Thumbnail-retouched.jpg",
+      "url": "https://www.gardinermuseum.on.ca/event/after-the-island-caribbean-canadian-ceramics/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.gardinermuseum.on.ca/whats-on/",
+        "eventId": "https://www.gardinermuseum.on.ca/event/after-the-island-caribbean-canadian-ceramics/",
+        "name": "gardiner-museum",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "Adaptive Ceramic Histories",
+      "description": "Discover the fascinating histories of medical and adaptive ceramics created for sick or disabled users from the 17th cen",
+      "startDate": "2026-12-29T13:01:00-05:00",
+      "allDay": true,
+      "eventDomain": "arts",
+      "location": {
+        "name": "Gardiner Museum",
+        "streetAddress": "111 Queens Park",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5S 2C7",
+        "addressCountry": "CA"
+      },
+      "image": "https://www.gardinermuseum.on.ca/wp-content/uploads/Adaptive-Ceramic-Histories-thumbnail-2.jpg",
+      "url": "https://www.gardinermuseum.on.ca/event/adaptive-ceramic-histories/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.gardinermuseum.on.ca/whats-on/",
+        "eventId": "https://www.gardinermuseum.on.ca/event/adaptive-ceramic-histories/",
+        "name": "gardiner-museum",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "In Search of Imperfection",
+      "description": "Spanning the three levels of the Museum’s stairwell, explore Japanese and Japanese-inspired ceramics through the themes",
+      "startDate": "2026-12-29T13:01:00-05:00",
+      "allDay": true,
+      "eventDomain": "arts",
+      "location": {
+        "name": "Gardiner Museum",
+        "streetAddress": "111 Queens Park",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5S 2C7",
+        "addressCountry": "CA"
+      },
+      "image": "https://www.gardinermuseum.on.ca/wp-content/uploads/In-Search-of-Imperfection-Thumbnail-2.jpg",
+      "url": "https://www.gardinermuseum.on.ca/event/in-search-of-imperfection-the-macdonald-collection-of-japanese-and-japanese-inspired-ceramics/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.gardinermuseum.on.ca/whats-on/",
+        "eventId": "https://www.gardinermuseum.on.ca/event/in-search-of-imperfection-the-macdonald-collection-of-japanese-and-japanese-inspired-ceramics/",
+        "name": "gardiner-museum",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "Adaptive Ceramic Histories: Low-Sensory Curator Tour",
+      "description": "Join Alexandra Box, Gardiner Museum Curatorial Resident, for a low-sensory tour of the exhibition Adaptive Ceramic Histo",
+      "startDate": "2027-01-15T18:30:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Gardiner Museum",
+        "streetAddress": "111 Queens Park",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5S 2C7",
+        "addressCountry": "CA"
+      },
+      "image": "https://www.gardinermuseum.on.ca/wp-content/uploads/Low-Sensory-Tour-Thumbnail.jpg",
+      "url": "https://www.gardinermuseum.on.ca/event/adaptive-ceramic-histories-low-sensory-curator-tour/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.gardinermuseum.on.ca/whats-on/",
+        "eventId": "https://www.gardinermuseum.on.ca/event/adaptive-ceramic-histories-low-sensory-curator-tour/",
+        "name": "gardiner-museum",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

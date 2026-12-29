@@ -1,0 +1,25 @@
+name: "burdock-brewery"
+url: "https://burdockbrewery.com/pages/music-hall"
+tier: 3
+schedule: "weekly"
+trust_level: 6
+license: "CC0-1.0"
+domain: music
+enabled: true
+default_location:
+  name: "Burdock Music Hall"
+  street_address: "1184 Bloor St W"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M6H 1N2"
+  address_country: "CA"
+rest:
+  endpoint: "https://www.showpass.com/api/public/events/?venue=17330"
+  results_field: "results"
+  next_field: "next"
+  url_template: "https://www.showpass.com/{{.slug}}"
+  field_map:
+    name: "name"
+    start_date: "starts_on"
+    end_date: "ends_on"
+    image: "image"

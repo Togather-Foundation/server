@@ -1,0 +1,22 @@
+[
+  {
+    "method": "GET",
+    "url": "https://www.showpass.com/api/public/events/?venue=17330",
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "response_file": "response-01.json"
+  },
+  {
+    "method": "GET",
+    "url": "https://www.showpass.com/api/public/events/?page=2&venue=17330",
+    "headers": {
+      "Content-Type": [
+        "application/json"
+      ]
+    },
+    "response_file": "response-02.json"
+  }
+]

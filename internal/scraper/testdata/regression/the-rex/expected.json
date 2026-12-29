@@ -1,0 +1,192 @@
+{
+  "tier": 1,
+  "events_found": 9,
+  "events_submitted": 8,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Tim Derochie Quartet",
+      "startDate": "2026-12-29T17:00:00-05:00",
+      "endDate": "2026-12-29T19:00:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/tim-derochie-quartet",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/tim-derochie-quartet",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "CLASSIC REX JAZZ JAM",
+      "startDate": "2026-12-29T20:00:00-05:00",
+      "endDate": "2026-12-29T22:30:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/kjhjzpwwktph5p6-5s2t9-dsfga-3tkpm-xra9d-rs6pr-5t68s-b6bdl-rdnh9-5ydnb-ywppw-tpclj-g9lcn-9cs6p-6hgtn-2jmcc",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/kjhjzpwwktph5p6-5s2t9-dsfga-3tkpm-xra9d-rs6pr-5t68s-b6bdl-rdnh9-5ydnb-ywppw-tpclj-g9lcn-9cs6p-6hgtn-2jmcc",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Steve Koven Trio with special guest Alejandro Restrepo",
+      "startDate": "2026-12-30T17:00:00-05:00",
+      "endDate": "2026-12-30T19:00:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/steve-koven-trio-with-special-guest-alejandro-restrepo",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/steve-koven-trio-with-special-guest-alejandro-restrepo",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Andrew Boniwell and the Uncertainty Principle",
+      "startDate": "2026-12-30T20:00:00-05:00",
+      "endDate": "2026-12-30T22:30:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/andrew-boniwell-and-the-uncertainty-principle",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/andrew-boniwell-and-the-uncertainty-principle",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "New Year's Eve Bash with Grooveyard!",
+      "startDate": "2026-12-31T20:00:00-05:00",
+      "endDate": "2026-12-31T23:59:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/new-years-eve-bash-with-grooveyard-1",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/new-years-eve-bash-with-grooveyard-1",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Selena Savage Septet",
+      "startDate": "2027-01-02T14:00:00-05:00",
+      "endDate": "2027-01-02T16:00:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/selena-savage-septet-5",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/selena-savage-septet-5",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Brigadieros",
+      "startDate": "2027-01-02T17:00:00-05:00",
+      "endDate": "2027-01-02T19:00:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/brigadieros",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/brigadieros",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Mike Murley Quintet",
+      "startDate": "2027-01-02T20:00:00-05:00",
+      "endDate": "2027-01-02T22:30:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "The Rex Hotel Jazz and Blues Bar",
+        "streetAddress": "194 Queen St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5V 1Z1",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.therex.ca/events/mike-murley-quintet",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.therex.ca/events",
+        "eventId": "https://www.therex.ca/events/mike-murley-quintet",
+        "name": "the-rex",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

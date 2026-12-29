@@ -1,0 +1,40 @@
+{
+  "next": "https://www.showpass.com/api/public/events/?page=2&venue=17330",
+  "results": [
+    {
+      "name": "Ladybug, Jacob’s Ladder",
+      "slug": "ladybug-jacobs-ladder",
+      "starts_on": "2027-01-04T02:00:00Z",
+      "ends_on": "2027-01-04T04:00:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/6237b37b-3a8.jpg"
+    },
+    {
+      "name": "Aaron Blewett & Friends w/ Miles CK",
+      "slug": "aaron-blewett-friends-w-miles-ck",
+      "starts_on": "2027-01-07T01:00:00Z",
+      "ends_on": "2027-01-07T03:30:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/a3e3ae2a-578.png"
+    },
+    {
+      "name": "DAVID KRYSTAL in Concert",
+      "slug": "david-krystal-in-concert",
+      "starts_on": "2027-01-08T01:00:00Z",
+      "ends_on": "2027-01-08T03:00:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/f2da45a1-748.png"
+    },
+    {
+      "name": "Romeo Romeo & Friends",
+      "slug": "romeo-romeo-friends",
+      "starts_on": "2027-01-09T01:00:00Z",
+      "ends_on": "2027-01-09T03:30:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/ffba33a4-4d6.png"
+    },
+    {
+      "name": "PINER w/ Emma Worley and Ladybug",
+      "slug": "piner-emma-worley-ladybug",
+      "starts_on": "2027-01-10T01:00:00Z",
+      "ends_on": "2027-01-10T03:30:00Z",
+      "image": "https://doavub8d2uzrx.cloudfront.net/media/images/events/burdock-music-hall/images/704f7cf9-7b2.png"
+    }
+  ]
+}

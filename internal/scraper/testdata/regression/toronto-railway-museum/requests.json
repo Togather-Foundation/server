@@ -1,0 +1,42 @@
+[
+  {
+    "method": "GET",
+    "url": "https://torontorailwaymuseum.com/robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "response_file": "response-01.txt"
+  },
+  {
+    "method": "GET",
+    "url": "https://torontorailwaymuseum.com/events/list/",
+    "headers": {
+      "Content-Type": [
+        "text/html; charset=UTF-8"
+      ]
+    },
+    "response_file": "response-02.html"
+  },
+  {
+    "method": "GET",
+    "url": "https://torontorailwaymuseum.com/robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain; charset=utf-8"
+      ]
+    },
+    "response_file": "response-03.txt"
+  },
+  {
+    "method": "GET",
+    "url": "https://torontorailwaymuseum.com/event/second-tuesday-talk-the-halifax-explosion-and-the-role-of-the-railways/",
+    "headers": {
+      "Content-Type": [
+        "text/html; charset=UTF-8"
+      ]
+    },
+    "response_file": "response-04.html"
+  }
+]

@@ -1,0 +1,12 @@
+[
+  {
+    "method": "GET",
+    "url": "https://comedybar.ca/events/1",
+    "headers": {
+      "Content-Type": [
+        "text/html; charset=utf-8"
+      ]
+    },
+    "response_file": "response-01.html"
+  }
+]

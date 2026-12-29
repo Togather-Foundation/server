@@ -1,0 +1,12 @@
+[
+  {
+    "method": "GET",
+    "url": "https://repaircafetoronto.ca/events/?ical=1",
+    "headers": {
+      "Content-Type": [
+        "text/calendar;charset=UTF-8"
+      ]
+    },
+    "response_file": "response-01.ics"
+  }
+]

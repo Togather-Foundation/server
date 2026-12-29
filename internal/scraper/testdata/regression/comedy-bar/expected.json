@@ -1,0 +1,164 @@
+{
+  "tier": 1,
+  "events_found": 6,
+  "events_submitted": 6,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "SHOWCASE: PRO Stand-Up",
+      "description": "Our CB PRO PRO Stand-Up class is turning up the heat by serving up the funniest punchlines in town! ...",
+      "startDate": "2026-12-29T19:00:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Comedy Bar Bloor",
+        "streetAddress": "945 Bloor St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6H 1L5",
+        "addressCountry": "CA"
+      },
+      "url": "https://comedybar.ca/shows/showcase-pro-stand-up-bloor?ev=2026-12-29T19%3A00%3A00",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://comedybar.ca/events/1",
+        "eventId": "https://comedybar.ca/shows/showcase-pro-stand-up-bloor?ev=2026-12-29T19%3A00%3A00",
+        "name": "comedy-bar",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    },
+    {
+      "@type": "Event",
+      "name": "Hoodo Hersi: Extraordinary Alien (a pretty funny comedy show)",
+      "description": "Hoodo Hersi (as seen on Seth Meyers, Just for Laughs, Comedy Central, A24/Amazon’s #1 Happy Family U...",
+      "startDate": "2026-12-29T20:00:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Comedy Bar Bloor",
+        "streetAddress": "945 Bloor St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6H 1L5",
+        "addressCountry": "CA"
+      },
+      "url": "https://comedybar.ca/shows/Hoodo-Hersi-Extraordinary-Alien?ev=2026-12-29T20%3A00%3A00",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://comedybar.ca/events/1",
+        "eventId": "https://comedybar.ca/shows/Hoodo-Hersi-Extraordinary-Alien?ev=2026-12-29T20%3A00%3A00",
+        "name": "comedy-bar",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    },
+    {
+      "@type": "Event",
+      "name": "A Really Fun Show",
+      "description": "Neat!Cool! A very fun show! That's what all the people are saying about the new comedy variety show ...",
+      "startDate": "2026-12-29T21:30:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Comedy Bar Bloor",
+        "streetAddress": "945 Bloor St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6H 1L5",
+        "addressCountry": "CA"
+      },
+      "url": "https://comedybar.ca/shows/a-really-fun-show?ev=2026-12-29T21%3A30%3A00",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://comedybar.ca/events/1",
+        "eventId": "https://comedybar.ca/shows/a-really-fun-show?ev=2026-12-29T21%3A30%3A00",
+        "name": "comedy-bar",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    },
+    {
+      "@type": "Event",
+      "name": "COMEDY SLAM",
+      "description": "Comedy Slam: Toronto's Top Weekly Pro Comedy Show at Comedy BarGet ready to laugh every Tuesday nigh...",
+      "startDate": "2026-12-29T21:30:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Comedy Bar Bloor",
+        "streetAddress": "945 Bloor St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6H 1L5",
+        "addressCountry": "CA"
+      },
+      "url": "https://comedybar.ca/shows/COMEDY-SLAM?ev=2026-12-29T21%3A30%3A00",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://comedybar.ca/events/1",
+        "eventId": "https://comedybar.ca/shows/COMEDY-SLAM?ev=2026-12-29T21%3A30%3A00",
+        "name": "comedy-bar",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    },
+    {
+      "@type": "Event",
+      "name": "Open Mic: The Bucket Show",
+      "description": "Open Mic show Put your name in the bucket: 12 names get picked",
+      "startDate": "2026-12-29T23:00:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Comedy Bar Bloor",
+        "streetAddress": "945 Bloor St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6H 1L5",
+        "addressCountry": "CA"
+      },
+      "url": "https://comedybar.ca/shows/open-mic-the-bucket-show?ev=2026-12-29T23%3A00%3A00",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://comedybar.ca/events/1",
+        "eventId": "https://comedybar.ca/shows/open-mic-the-bucket-show?ev=2026-12-29T23%3A00%3A00",
+        "name": "comedy-bar",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    },
+    {
+      "@type": "Event",
+      "name": "Nice Time",
+      "description": "Toronto's best comedians improvise a brand new hour long show for you every week. Featuring Dan Beir...",
+      "startDate": "2026-12-30T20:00:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Comedy Bar Bloor",
+        "streetAddress": "945 Bloor St W",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6H 1L5",
+        "addressCountry": "CA"
+      },
+      "url": "https://comedybar.ca/shows/nice-time?ev=2026-12-30T20%3A00%3A00",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://comedybar.ca/events/1",
+        "eventId": "https://comedybar.ca/shows/nice-time?ev=2026-12-30T20%3A00%3A00",
+        "name": "comedy-bar",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    }
+  ]
+}

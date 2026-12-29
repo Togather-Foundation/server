@@ -1,0 +1,12 @@
+[
+  {
+    "method": "GET",
+    "url": "https://www.gardinermuseum.on.ca/whats-on/",
+    "headers": {
+      "Content-Type": [
+        "text/html; charset=UTF-8"
+      ]
+    },
+    "response_file": "response-01.html"
+  }
+]

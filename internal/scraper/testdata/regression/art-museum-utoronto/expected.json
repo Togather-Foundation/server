@@ -1,0 +1,28 @@
+{
+  "tier": 1,
+  "events_found": 7,
+  "events_submitted": 1,
+  "quality_warnings": [
+    "all_midnight: 7/7 events have T00:00:00 start times — possible time extraction failure",
+    "skipped 6 event(s) that already ended (grace 0s)"
+  ],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "The 25th Janet E. Hutchison Lecture with Christina Sharpe",
+      "startDate": "2027-01-15T00:00:00-05:00",
+      "allDay": true,
+      "eventDomain": "arts",
+      "image": "https://artmuseum.utoronto.ca/wp-content/uploads/2026/12/2027_sharpe_i.png",
+      "url": "https://artmuseum.utoronto.ca/program/the-25th-janet-e-hutchison-lecture-with-christina-sharpe/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://artmuseum.utoronto.ca/programs/",
+        "eventId": "https://artmuseum.utoronto.ca/program/the-25th-janet-e-hutchison-lecture-with-christina-sharpe/",
+        "name": "art-museum-utoronto",
+        "license": "CC0-1.0"
+      },
+      "skip_multi_session_check": true
+    }
+  ]
+}

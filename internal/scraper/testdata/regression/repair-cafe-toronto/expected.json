@@ -1,0 +1,186 @@
+{
+  "tier": 0,
+  "events_found": 8,
+  "events_submitted": 8,
+  "quality_warnings": [
+    "skipped event beyond the 120-day horizon (UID: a30258c7-a0ef-4a26-bbd2-daee2c3f1840)"
+  ],
+  "events": [
+    {
+      "name": "Karma Co-op's Fabric \u0026 Jewellery Repair Café",
+      "startDate": "2027-04-18T16:00:00Z",
+      "endDate": "2027-04-18T19:00:00Z",
+      "location": {
+        "name": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "streetAddress": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.6680914,
+        "longitude": -79.4145157
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/karma-co-op-mini-repair-cafe-3-2-2-2-2-2-2-3-3-2/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "2b1bb701-9609-43d2-b035-4c49b3e74882",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "Karma Co-op's Small Appliances \u0026 Home Electronics Repair",
+      "startDate": "2027-03-20T16:00:00Z",
+      "endDate": "2027-03-20T19:00:00Z",
+      "location": {
+        "name": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "streetAddress": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.6680914,
+        "longitude": -79.4145157
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/karma-co-op-mini-repair-cafe-3-2-2-3-2-2-2-2-3-2-2/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "656afcb5-ad6f-4306-a663-4346fc8cc4a3",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "Repair Café at St. Lawrence Market REmarket",
+      "startDate": "2027-02-25T16:00:00Z",
+      "endDate": "2027-02-25T20:00:00Z",
+      "location": {
+        "name": "St. Lawrence Market Tent – 125 The Esplanade, Toronto, ON M5E 1C3, Canada",
+        "streetAddress": "St. Lawrence Market Tent – 125 The Esplanade, Toronto, ON M5E 1C3, Canada",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.6479298,
+        "longitude": -79.3712535
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/repair-cafe-at-st-lawrence-market-tent-2-2-2-2-2-2-2/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "16efb906-673f-4252-a306-4c8e0cc23c14",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "Karma Co-op's Fabric \u0026 Darning Repair Café",
+      "startDate": "2027-02-21T17:00:00Z",
+      "endDate": "2027-02-21T20:00:00Z",
+      "location": {
+        "name": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "streetAddress": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.6680914,
+        "longitude": -79.4145157
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/karma-co-op-mini-repair-cafe-3-2-2-2-2-2-2-3-4/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "f7b004ac-64ba-4a7a-a95d-1c6398c428b4",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "LAMP Community Health Centre Repair Cafe",
+      "startDate": "2027-02-06T16:00:00Z",
+      "endDate": "2027-02-06T20:00:00Z",
+      "location": {
+        "name": "LAMP Community Health Centre – 185 Fifth St, Etobicoke, ON M8V 2Z5, Canada",
+        "streetAddress": "LAMP Community Health Centre – 185 Fifth St, Etobicoke, ON M8V 2Z5, Canada",
+        "addressLocality": "Etobicoke",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.603359,
+        "longitude": -79.5035547
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/lamp-community-health-centre-repair-cafe/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "afebc2e5-2098-422c-ac70-169d492a8180",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "LAMP Repair Café - Sewing Workshop",
+      "startDate": "2027-01-23T18:30:00Z",
+      "endDate": "2027-01-23T20:30:00Z",
+      "location": {
+        "name": "LAMP Community Health Centre – 185 Fifth St, Etobicoke, ON M8V 2Z5, Canada",
+        "streetAddress": "LAMP Community Health Centre – 185 Fifth St, Etobicoke, ON M8V 2Z5, Canada",
+        "addressLocality": "Etobicoke",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.603359,
+        "longitude": -79.5035547
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/lamp-repair-cafe-sewing-workshop-2/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "1b4e4107-4456-4b5c-982a-8954395be11d",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "Oakwood-Vaughan Community Hub Repair Café",
+      "startDate": "2027-01-22T17:00:00Z",
+      "endDate": "2027-01-22T20:00:00Z",
+      "location": {
+        "name": "Oakwood Vaughan Community Hub – 529 Vaughan Rd, Toronto, ON M6C 2R1, Canada",
+        "streetAddress": "Oakwood Vaughan Community Hub – 529 Vaughan Rd, Toronto, ON M6C 2R1, Canada",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.6908993,
+        "longitude": -79.4367957
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/oakwood-vaughan-community-hub-healthy-aging-program-2-2-2-2-2-2-2-2-2-2-2-2-2-3-2-2/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "257f7def-8c14-4c3d-b625-7cd6ab95af6f",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "Karma Co-op's Small Appliances \u0026 Home Electronics Repair",
+      "startDate": "2027-01-16T17:00:00Z",
+      "endDate": "2027-01-16T20:00:00Z",
+      "location": {
+        "name": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "streetAddress": "Karma Co-op Grocery Store – 739 Palmerston Avenue, Karma Ln, Toronto, ON M6G 2R3, Canada",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA",
+        "latitude": 43.6680914,
+        "longitude": -79.4145157
+      },
+      "url": "https://repaircafetoronto.ca/rc-events/karma-co-op-mini-repair-cafe-3-2-2-3-2-2-2-2-3-2/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://repaircafetoronto.ca/events/?ical=1",
+        "eventId": "57ae27d3-29d5-42f8-a716-fab2537ef7e5",
+        "name": "repair-cafe-toronto",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

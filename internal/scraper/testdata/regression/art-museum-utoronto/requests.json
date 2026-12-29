@@ -1,0 +1,12 @@
+[
+  {
+    "method": "GET",
+    "url": "https://artmuseum.utoronto.ca/programs/",
+    "headers": {
+      "Content-Type": [
+        "text/html; charset=UTF-8"
+      ]
+    },
+    "response_file": "response-01.html"
+  }
+]
