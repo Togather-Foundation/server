@@ -149,6 +149,12 @@ func TestExtractLocationFromDescription(t *testing.T) {
 			wantOK: true,
 		},
 		{
+			name:   "single HTML paragraph keeps first-line fallback",
+			desc:   "<p>Members only</p>",
+			want:   "Members only",
+			wantOK: true,
+		},
+		{
 			name: "HTML prose is not a first-line venue",
 			desc: "<p><b>Leader:</b> A guide</p><p><b>Details:</b> A 2-hour, 2 km walk on paved, fairly flat surfaces.</p>",
 		},

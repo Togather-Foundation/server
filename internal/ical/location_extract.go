@@ -80,8 +80,8 @@ func ExtractLocationFromDescription(desc string) (string, bool) {
 
 	// Calendar HTML can place several paragraphs on one source line. Preserve
 	// each block as a separate line so venue labels stop before unrelated prose.
-	desc = sanitize.Text(descriptionBlockTags.ReplaceAllString(desc, "\n"))
-	return extractLocationWithPatterns(desc, patterns, false)
+	desc = strings.TrimSpace(sanitize.Text(descriptionBlockTags.ReplaceAllString(desc, "\n")))
+	return extractLocationWithPatterns(desc, patterns, !strings.ContainsAny(desc, "\n\r"))
 }
 
 // ExtractLocationWithPatterns scans the description using the provided patterns

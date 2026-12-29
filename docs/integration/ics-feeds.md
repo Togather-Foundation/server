@@ -315,8 +315,8 @@ The generic ICS location heuristics infer venue or online access from calendar
 text.
 
 For HTML descriptions, location extraction looks for a labelled venue or
-meeting point and stops at the end of the line or paragraph. Plain-text
-descriptions also support the first-line fallback.
+meeting point and stops at the end of the line or paragraph. Plain-text and
+single-line HTML descriptions also support the first-line fallback.
 
 When a venue name is extracted from DESCRIPTION (step 3), the `DecomposeLocation`
 helper creates a `PlaceInput` with `Name` and `StreetAddress` both set to the
