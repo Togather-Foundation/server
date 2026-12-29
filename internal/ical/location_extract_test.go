@@ -131,6 +131,32 @@ func TestExtractLocationFromDescription(t *testing.T) {
 			wantOK: true,
 		},
 		{
+			name:   "HTML meeting spot precedes description locality",
+			desc:   "<p><b>Leader:</b> A guide</p><p><b>Location:</b> North York</p><p><b>Details:</b> A 2-hour, 2 km walk on paved, fairly flat surfaces.</p><p><b>Meeting Spot:</b> Leslie and Lawrence</p>",
+			want:   "Leslie and Lawrence",
+			wantOK: true,
+		},
+		{
+			name:   "HTML meeting point ends at block boundary",
+			desc:   "<table><tr><td><p dir=\"ltr\"><strong>Meeting Point:</strong> High Park Station<br>Wear sturdy shoes, fairly warm clothing recommended.</p></td></tr></table>",
+			want:   "High Park Station",
+			wantOK: true,
+		},
+		{
+			name:   "HTML address label retains out-of-boundary evidence",
+			desc:   "<p><strong>Location:</strong> 100 Main St, Buffalo, NY 14201</p><p>Join us for a walk.</p>",
+			want:   "100 Main St, Buffalo, NY 14201",
+			wantOK: true,
+		},
+		{
+			name: "HTML prose is not a first-line venue",
+			desc: "<p><b>Leader:</b> A guide</p><p><b>Details:</b> A 2-hour, 2 km walk on paved, fairly flat surfaces.</p>",
+		},
+		{
+			name: "empty HTML label does not read the next paragraph",
+			desc: "<p><b>Location:</b></p><p><b>Details:</b> A walk on paved, fairly flat surfaces.</p>",
+		},
+		{
 			name:   "first-line fallback",
 			desc:   "High Park Yoga\n**details**",
 			want:   "High Park Yoga",
@@ -471,6 +497,24 @@ func TestExtractAddressComponents(t *testing.T) {
 			wantRegion:   "ON",
 		},
 		{
+			name:         "duplicate city after a Canadian address with leading postal code",
+			raw:          `Arena\, 50 Bay Street\, Suite 500\, M5J 2L2 Toronto\, Ontario\, Canada\, Toronto`,
+			wantLocality: "Toronto",
+			wantRegion:   "Ontario",
+		},
+		{
+			name:         "duplicate city outside Toronto preserves its original province",
+			raw:          "Venue, 123 Main St, H2X 1Y4 Montréal, Quebec, Canada, Montréal",
+			wantLocality: "Montréal",
+			wantRegion:   "Quebec",
+		},
+		{
+			name:         "conflicting city suffix is not discarded",
+			raw:          "Venue, 123 Main St, H2X 1Y4 Montreal, Quebec, Canada, Toronto",
+			wantLocality: "Canada",
+			wantRegion:   "Toronto",
+		},
+		{
 			name:         "US country name",
 			raw:          "Venue, 123 Main St, Buffalo, NY 14201, United States",
 			wantLocality: "Buffalo",
@@ -538,8 +582,8 @@ func TestDefaultLocationPatterns(t *testing.T) {
 	t.Parallel()
 
 	patterns := DefaultLocationPatterns()
-	if len(patterns) != 9 {
-		t.Errorf("DefaultLocationPatterns length = %d, want 9", len(patterns))
+	if len(patterns) != 10 {
+		t.Errorf("DefaultLocationPatterns length = %d, want 10", len(patterns))
 	}
 
 	names := make(map[string]bool)
@@ -556,6 +600,7 @@ func TestDefaultLocationPatterns(t *testing.T) {
 	expectedNames := []string{
 		"meetup-location-label",
 		"meetup-point-label",
+		"meeting-point-label",
 		"location-label",
 		"venue-label",
 		"address-label",

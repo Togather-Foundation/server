@@ -1303,11 +1303,10 @@ DESCRIPTION-based location extraction for events with no `LOCATION` property:
    groups.
 
 2. **Physical venue extraction**: If no virtual signals are found, the DESCRIPTION is
-   scanned for venue labels using 8 regex patterns (`Location:`, `Venue:`,
-   `Meetup Location:`, `Meet up point:`, `Address:`, `Meet at/near/...`,
-   `Starting point:`, `Start location:`). The first match is used as the venue name
-   in a `PlaceInput`, with optional address defaults filled from the source's
-   `default_location` config.
+   scanned for venue labels such as `Location:`, `Venue:`,
+   `Meetup Location:`, `Meeting Spot:`, `Meeting Point:`, and `Address:`.
+   The first match is used as the venue name in a `PlaceInput`, with optional
+   address defaults filled from the source's `default_location` config.
 
 3. **`default_location` fallback**: If DESCRIPTION extraction produces nothing,
    the source's `default_location` config (if set) is used as a copy of `PlaceInput`.

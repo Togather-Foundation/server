@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
 )
 
@@ -1582,6 +1583,75 @@ func TestMapRealMeetupFixtures(t *testing.T) {
 			}
 			if ei.Location != nil && ei.Location.Name == "" {
 				t.Error("PlaceInput.Name is empty")
+			}
+		})
+	}
+}
+
+func TestMapToEventInputs_ICSGeographicEvidence(t *testing.T) {
+	t.Parallel()
+
+	boundary := config.GeographicBoundaryConfig{
+		Regions: []string{"Ontario"}, Localities: []string{"Toronto", "East York"},
+	}
+	tests := []struct {
+		name            string
+		property        string
+		wantLocality    string
+		wantRegion      string
+		wantName        string
+		outsideBoundary bool
+	}{
+		{
+			name:         "duplicate locality in publisher address",
+			property:     `LOCATION:Arena\, 50 Bay Street\, Suite 500\, M5J 2L2 Toronto\, Ontario\, Canada\, Toronto`,
+			wantLocality: "Toronto", wantRegion: "Ontario",
+		},
+		{
+			name:         "East York retained as explicit locality",
+			property:     `LOCATION:Leaside Memorial Arena\, 1073 Millwood Rd\, East York\, ON M4G 1X6\, Canada`,
+			wantLocality: "East York", wantRegion: "ON",
+		},
+		{
+			name:     "named HTML venue retains unconfirmed geography",
+			property: `DESCRIPTION:<p><b>Location:</b> Downsview Park</p><p><b>Details:</b> A walk on unpaved but even\, fairly flat surfaces.</p>`,
+			wantName: "Downsview Park",
+		},
+		{
+			name:         "unconfirmed route stays outside the boundary",
+			property:     `DESCRIPTION:<p><b>Location:</b> Carlton St\, Allan Gardens\, Cabbagetown\, Necropolis</p><p><b>Details:</b> A walk on paved\, fairly flat surfaces.</p>`,
+			wantLocality: "Cabbagetown", wantRegion: "Necropolis", outsideBoundary: true,
+		},
+		{
+			name:         "explicit HTML address retains outside geography",
+			property:     `DESCRIPTION:<p><b>Location:</b> Garden\, 100 Main St\, Buffalo\, NY 14201</p><p><b>Details:</b> Bring water.</p>`,
+			wantLocality: "Buffalo", wantRegion: "NY", outsideBoundary: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			data := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:geographic-evidence\r\nDTSTART:20260402T130000Z\r\nSUMMARY:Test event\r\n" + tt.property + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+			cal, err := Parse([]byte(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			mapped, warnings, err := MapToEventInputs(context.Background(), cal, defaultMapperOpts())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(mapped) != 1 || mapped[0].Location == nil {
+				t.Fatalf("expected one mapped physical event, got %v (%v)", mapped, warnings)
+			}
+			location := mapped[0].Location
+			if tt.wantName != "" && location.Name != tt.wantName {
+				t.Errorf("place name = %q, want %q", location.Name, tt.wantName)
+			}
+			if location.AddressLocality != tt.wantLocality || location.AddressRegion != tt.wantRegion {
+				t.Errorf("locality and region = %q, %q, want %q, %q", location.AddressLocality, location.AddressRegion, tt.wantLocality, tt.wantRegion)
+			}
+			if err := events.CheckGeographicBoundary(mapped[0], boundary); (err != nil) != tt.outsideBoundary {
+				t.Errorf("CheckGeographicBoundary() = %v, want outside = %v", err, tt.outsideBoundary)
 			}
 		})
 	}

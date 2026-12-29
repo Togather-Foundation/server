@@ -3,6 +3,7 @@ package config
 import (
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -527,6 +528,16 @@ func TestGeographicBoundaryConfig_LoadsFromYAML(t *testing.T) {
 	}
 	if len(boundary.Localities) != 2 || boundary.Localities[0] != "Toronto" || boundary.Localities[1] != "Montreal" {
 		t.Errorf("expected localities [Toronto Montreal], got %v", boundary.Localities)
+	}
+}
+
+func TestGeographicBoundaryConfig_DefaultIncludesEastYork(t *testing.T) {
+	boundary, err := loadGeographicBoundaryFile("../../configs/boundary.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(boundary.Localities, "East York") {
+		t.Errorf("default geographic boundary omits East York: %v", boundary.Localities)
 	}
 }
 

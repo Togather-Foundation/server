@@ -10,6 +10,9 @@ import (
 )
 
 var (
+	canadianPostalLocality = regexp.MustCompile(`(?i)^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z][ \t]?[0-9][ABCEGHJ-NPRSTV-Z][0-9][ \t]+(.+)$`)
+	descriptionBlockTags   = regexp.MustCompile(`(?i)</?(?:address|blockquote|br|div|li|p|td|th|tr)(?:[ \t\r\n][^<>]*|/?)>`)
+
 	defaultLocationPatternsOnce sync.Once
 	defaultLocationPatterns     []LocationPattern
 )
@@ -21,18 +24,21 @@ type LocationPattern struct {
 	Re   *regexp.Regexp
 }
 
+const firstLineLocationPattern = "first-line"
+
 func DefaultLocationPatterns() []LocationPattern {
 	defaultLocationPatternsOnce.Do(func() {
 		defaultLocationPatterns = []LocationPattern{
-			{Name: "meetup-location-label", Re: regexp.MustCompile(`(?i)meetup\s+location\s*:\s*([^\n\r]+)`)},
-			{Name: "meetup-point-label", Re: regexp.MustCompile(`(?i)meet\s*up\s+point\s*:\s*([^\n\r]+)`)},
-			{Name: "location-label", Re: regexp.MustCompile(`(?m)(?i)^location\s*:\s*([^\n\r]+)`)},
-			{Name: "venue-label", Re: regexp.MustCompile(`(?m)(?i)^venue\s*:\s*([^\n\r]+)`)},
-			{Name: "address-label", Re: regexp.MustCompile(`(?m)(?i)^address\s*:\s*([^\n\r]+)`)},
+			{Name: "meetup-location-label", Re: regexp.MustCompile(`(?i)meetup\s+location[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: "meetup-point-label", Re: regexp.MustCompile(`(?i)meet\s*up\s+point[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: "meeting-point-label", Re: regexp.MustCompile(`(?mi)^meeting[ \t]+(?:spot|point)[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: "location-label", Re: regexp.MustCompile(`(?m)(?i)^location[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: "venue-label", Re: regexp.MustCompile(`(?m)(?i)^venue[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: "address-label", Re: regexp.MustCompile(`(?m)(?i)^address[ \t]*:[ \t]*([^\n\r]+)`)},
 			{Name: "meet-at-near", Re: regexp.MustCompile(`(?i)\bmeet\s+(?:at|near|in front of|outside|inside)\s+([^.\n\r]+)`)},
-			{Name: "starting-point", Re: regexp.MustCompile(`(?i)starting\s+point\s*:\s*([^\n\r]+)`)},
-			{Name: "start-location", Re: regexp.MustCompile(`(?i)start\s+location\s*:\s*([^\n\r]+)`)},
-			{Name: "first-line", Re: regexp.MustCompile(`^([^\n\r]+)`)},
+			{Name: "starting-point", Re: regexp.MustCompile(`(?i)starting\s+point[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: "start-location", Re: regexp.MustCompile(`(?i)start\s+location[ \t]*:[ \t]*([^\n\r]+)`)},
+			{Name: firstLineLocationPattern, Re: regexp.MustCompile(`^([^\n\r]+)`)},
 		}
 	})
 	return defaultLocationPatterns
@@ -67,13 +73,28 @@ func IsVirtualDescription(desc string) bool {
 // ExtractLocationFromDescription scans the description using DefaultLocationPatterns
 // and returns the first match. Returns ("", false) if no pattern matches.
 func ExtractLocationFromDescription(desc string) (string, bool) {
-	return ExtractLocationWithPatterns(desc, DefaultLocationPatterns())
+	patterns := DefaultLocationPatterns()
+	if !descriptionBlockTags.MatchString(desc) {
+		return ExtractLocationWithPatterns(desc, patterns)
+	}
+
+	// Calendar HTML can place several paragraphs on one source line. Preserve
+	// each block as a separate line so venue labels stop before unrelated prose.
+	desc = sanitize.Text(descriptionBlockTags.ReplaceAllString(desc, "\n"))
+	return extractLocationWithPatterns(desc, patterns, false)
 }
 
 // ExtractLocationWithPatterns scans the description using the provided patterns
 // (in order) and returns the first match. Returns ("", false) if no pattern matches.
 func ExtractLocationWithPatterns(desc string, patterns []LocationPattern) (string, bool) {
+	return extractLocationWithPatterns(desc, patterns, true)
+}
+
+func extractLocationWithPatterns(desc string, patterns []LocationPattern, allowFirstLine bool) (string, bool) {
 	for _, p := range patterns {
+		if !allowFirstLine && p.Name == firstLineLocationPattern {
+			continue
+		}
 		match := p.Re.FindStringSubmatch(desc)
 		if len(match) > 1 {
 			extracted := strings.TrimSpace(match[1])
@@ -149,6 +170,16 @@ func DecomposeLocation(name string, opts DecomposeOpts) events.PlaceInput {
 // components are comma-separated, working from the end.
 func extractAddressComponents(raw string) (locality, region string) {
 	parts := splitAddressParts(raw)
+
+	// Some feeds append the city a second time after the country. Only
+	// remove the duplicate when a postcode-prefixed locality matches it.
+	if len(parts) >= 5 && strings.EqualFold(strings.TrimSpace(parts[len(parts)-2]), "Canada") {
+		matches := canadianPostalLocality.FindStringSubmatch(strings.TrimSpace(parts[len(parts)-4]))
+		region := strings.TrimSpace(parts[len(parts)-3])
+		if len(matches) == 2 && strings.EqualFold(matches[1], strings.TrimSpace(parts[len(parts)-1])) && extractRegionFromLastPart(region) != "" {
+			return sanitize.Text(matches[1]), sanitize.Text(region)
+		}
+	}
 
 	// Some feeds append the country: "Venue, 450 Dupont St, Toronto, ON M5R 3P3,
 	// Canada". Without this the last component is read as the region (yielding
