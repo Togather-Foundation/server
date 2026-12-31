@@ -10,7 +10,7 @@ README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
 admin-ui-overview.md,273,class;div;admin;page;api;nav;tabler;html
 docs/architecture/
-event-review-workflow.md,838,review;event;pending;admin;events;companion;duplicate;queue
+event-review-workflow.md,844,review;event;pending;admin;events;companion;duplicate;queue
 docs/contributing/
 commits.md,195,scope;change;changes;breaking;fix;add;commit;events
 docs/contributors/
@@ -32,7 +32,7 @@ docs/deploy/
 deployment-testing.md,1059,deploy;server;togather;bash;deployment;ssh;slot;docker
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
-api-guide.md,1394,event;api;events;url;https;json;name;source
+api-guide.md,1418,event;api;events;url;https;json;name;source
 ics-feeds.md,624,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 mcp-server.md,788,mcp;key;api;tools;json;server;event;http

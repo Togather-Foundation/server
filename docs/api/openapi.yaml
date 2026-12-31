@@ -304,9 +304,11 @@ paths:
         Newly created events with a physical place enqueue background geocoding.
         Pure virtual events do not enqueue geocoding jobs.
 
-        Events with ambiguous (inferred) years are validated against
-        VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS (default 60 days in the future);
-        those exceeding this threshold are sent to the review queue.
+        A schedule that exceeds the future horizon is sent to review. Each
+        explicit occurrence start is checked, or the top-level startDate when
+        the submission has no explicit occurrences. The horizon is configurable
+        via VALIDATION_MAX_FUTURE_DAYS (default 730) and, for starts with inferred
+        years, VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS (default 60).
 
         `suppress_review_warnings` may list only benign heuristic codes (see
         `EventInput`); other codes are rejected with a 400 validation error.
@@ -442,6 +444,11 @@ paths:
         
         Maximum batch size: 100 events. Each event in the batch is processed independently,
         with individual success/failure tracking.
+
+        Date plausibility checks apply to every event in the batch. The future
+        horizons are configurable via VALIDATION_MAX_FUTURE_DAYS (default 730)
+        and VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS (default 60 for inferred
+        years). See EventInput for how to mark inferred years in a schedule.
 
         Scraper sources may set `suppress_review_warnings` on an event to stop benign
         heuristic warning codes (e.g. `cross_week_series_companion`) from routing that
@@ -6058,10 +6065,6 @@ components:
           type: string
           enum: [available, sold_out, limited]
           description: Ticket availability status
-        yearWasInferred:
-          type: boolean
-          description: |
-            True when the occurrence date lacked an explicit year and the parser inferred it.
 
     OccurrenceResponse:
       type: object
@@ -6688,7 +6691,9 @@ components:
             local midnight in the occurrence/default timezone. On output, timed events
             are rendered in the node's local civil time with a DST-correct RFC3339 offset
             (configurable via DEFAULT_TIMEZONE, default America/Toronto); all-day events
-            are emitted as a date-only YYYY-MM-DD value.
+            are emitted as a date-only YYYY-MM-DD value. For submissions without
+            explicit occurrences, startDate beyond VALIDATION_MAX_FUTURE_DAYS
+            (default 730) triggers the too_far_future review warning.
         endDate:
           type: string
           description: |
@@ -6699,14 +6704,24 @@ components:
           format: date-time
         occurrences:
           type: array
-          description: Explicit schedule entries. A nonempty array can supply the schedule in place of a top-level startDate.
+          description: |
+            Explicit schedule entries. A nonempty array supplies the schedule
+            and takes precedence over the top-level startDate for future-date
+            review. A start beyond VALIDATION_MAX_FUTURE_DAYS (default 730)
+            triggers too_far_future. Each future-date warning code appears at
+            most once per event.
           items:
             type: object
             required: [startDate]
             properties:
               startDate:
                 type: string
-                description: RFC3339 date-time or YYYY-MM-DD.
+                description: |
+                  RFC3339 date-time or YYYY-MM-DD. The future horizon for
+                  all-day starts uses local calendar days in the occurrence
+                  timezone, falling back to the node default (configurable
+                  via DEFAULT_TIMEZONE, default America/Toronto). Timed starts
+                  use elapsed time.
               endDate:
                 type: string
                 description: RFC3339 date-time or YYYY-MM-DD.
@@ -6725,6 +6740,11 @@ components:
                 format: uri
               yearWasInferred:
                 type: boolean
+                description: |
+                  Set when the occurrence start lacked an explicit year and the
+                  source parser inferred it. A flagged start beyond
+                  VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS (default 60)
+                  triggers ambiguous_year_far_future.
         allDay:
           type: boolean
           description: |
@@ -6732,11 +6752,11 @@ components:
             treated (and emitted) as date-only YYYY-MM-DD values. Also set automatically
             when startDate is a bare YYYY-MM-DD date.
 
-            This is a statement about the event's OWN dates, which mirror the first
-            occurrence. It is not copied onto the other occurrences of a series: each
-            occurrence row carries its own all_day/marker and is anchored in its own
-            timezone (see the occurrence-level all_day). Review fixes address the
-            event's own dates and therefore correct only the occurrence they mirror.
+            An explicit top-level true marks every submitted occurrence as all-day.
+            A marker inferred from a bare top-level startDate applies to the event's
+            own dates. Each occurrence can independently declare allDay or supply
+            a bare start date and is anchored in its own timezone. Review fixes
+            address the event's own dates and correct only the occurrence they mirror.
         location:
           oneOf:
             - type: string
@@ -6831,9 +6851,11 @@ components:
         yearWasInferred:
           type: boolean
           description: |
-            True when the source date lacked an explicit year and the parser inferred it.
-            When true, events beyond VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS (default 60)
-            are sent to the review queue with an ambiguous_year_far_future warning.
+            Set when the top-level start lacked an explicit year and the source
+            parser inferred it. For a standalone startDate, a flagged date beyond
+            VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS (default 60) triggers
+            ambiguous_year_far_future. For an explicit schedule, set
+            yearWasInferred on each applicable occurrence.
         recurrence:
           $ref: '#/components/schemas/RecurrenceInput'
           description: |

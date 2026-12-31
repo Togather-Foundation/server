@@ -58,6 +58,7 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 		License                       string                `json:"license,omitempty"`
 		Source                        *SourceInput          `json:"source,omitempty"`
 		Occurrences                   []OccurrenceInput     `json:"occurrences,omitempty"`
+		YearWasInferred               bool                  `json:"yearWasInferred,omitempty"`
 		Recurrence                    *RecurrenceInput      `json:"recurrence,omitempty"`
 		LifecycleState                string                `json:"lifecycle_state,omitempty"`
 		SkipMultiSessionCheck         bool                  `json:"skip_multi_session_check,omitempty"`
@@ -120,6 +121,7 @@ func (e *EventInput) UnmarshalJSON(data []byte) error {
 	e.AttributionURL = raw.AttributionURL
 	e.Source = raw.Source
 	e.Occurrences = raw.Occurrences
+	e.YearWasInferred = raw.YearWasInferred
 	e.Recurrence = raw.Recurrence
 	e.LifecycleState = raw.LifecycleState
 	e.SkipMultiSessionCheck = raw.SkipMultiSessionCheck

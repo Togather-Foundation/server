@@ -66,6 +66,10 @@ var openapiConfigEntries = []struct {
 		wantSubstr: "GEOGRAPHIC_BOUNDARY_MODE",
 	},
 	{
+		envVar:     "VALIDATION_MAX_FUTURE_DAYS",
+		wantSubstr: "VALIDATION_MAX_FUTURE_DAYS (default 730)",
+	},
+	{
 		envVar:     "VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS",
 		wantSubstr: "VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS",
 	},

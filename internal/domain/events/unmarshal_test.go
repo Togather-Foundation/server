@@ -820,7 +820,8 @@ func TestEventInput_JSONRoundTrip_AllFields(t *testing.T) {
 		SameAs:                []string{"https://external.com/e/123"},
 		License:               "CC0-1.0",
 		Source:                &SourceInput{URL: "https://example.com", EventID: "ext-123", Name: "example"},
-		Occurrences:           []OccurrenceInput{{StartDate: "2026-07-08T19:00:00-04:00", EndDate: "2026-07-08T21:00:00-04:00"}},
+		Occurrences:           []OccurrenceInput{{StartDate: "2026-07-08T19:00:00-04:00", EndDate: "2026-07-08T21:00:00-04:00", YearWasInferred: true}},
+		YearWasInferred:       true,
 		Recurrence:            recurrence,
 		LifecycleState:        "pending_review",
 		SkipMultiSessionCheck: true,
@@ -863,7 +864,8 @@ func TestEventInput_JSONRoundTrip_AllFields(t *testing.T) {
 	assert.Equal(t, original.License, decoded.License, "License")
 	assert.NotNil(t, decoded.Source, "Source should not be nil")
 	assert.Equal(t, "ext-123", decoded.Source.EventID, "Source.EventID")
-	assert.Len(t, decoded.Occurrences, 1, "Occurrences")
+	assert.Equal(t, original.Occurrences, decoded.Occurrences, "Occurrences")
+	assert.True(t, decoded.YearWasInferred, "YearWasInferred")
 	assert.Equal(t, original.LifecycleState, decoded.LifecycleState, "LifecycleState")
 	assert.True(t, decoded.SkipMultiSessionCheck, "SkipMultiSessionCheck")
 	assert.Equal(t, original.SuppressReviewWarnings, decoded.SuppressReviewWarnings, "SuppressReviewWarnings")

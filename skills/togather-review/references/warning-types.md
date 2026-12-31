@@ -26,6 +26,14 @@ Consolidation honors `cross_week_series_companion` suppression independently for
 event when every attributed source suppresses the code. Clear items already queued
 for that source through the normal review actions.
 
+## `too_far_future` and `ambiguous_year_far_future`
+
+Ingest checks every explicit occurrence start, or the top-level start
+for a standalone event. A warning may identify a later occurrence in a series.
+Check that occurrence's date and year against the source. An all-day start uses
+calendar days in the occurrence or node time zone. See [Warning Codes](https://github.com/Togather-Foundation/server/blob/main/docs/architecture/event-review-workflow.md#warning-codes)
+for the configured horizons.
+
 ## `missing_description`
 
 **Suppressible** (benign content heuristic).

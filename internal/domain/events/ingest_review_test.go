@@ -1,10 +1,13 @@
 package events
 
 import (
-	"github.com/Togather-Foundation/server/internal/config"
-	"github.com/rs/zerolog"
+	"context"
+	"math"
 	"testing"
 	"time"
+
+	"github.com/Togather-Foundation/server/internal/config"
+	"github.com/rs/zerolog"
 )
 
 func TestNeedsReview(t *testing.T) {
@@ -100,9 +103,9 @@ func TestNeedsReview(t *testing.T) {
 				cfg = config.ValidationConfig{}.WithDefaults() // zero-value config with RequireImage: false
 			}
 
-			result := eventNeedsReview(tt.input, tt.linkStatuses, cfg)
+			result := qualityNeedsReviewForTest(tt.input, tt.linkStatuses, cfg)
 			if result != tt.expected {
-				t.Errorf("eventNeedsReview() = %v, want %v", result, tt.expected)
+				t.Errorf("qualityNeedsReviewForTest() = %v, want %v", result, tt.expected)
 			}
 		})
 	}
@@ -217,11 +220,11 @@ func TestReviewConfidence(t *testing.T) {
 				cfg = config.ValidationConfig{}.WithDefaults() // zero-value config with RequireImage: false
 			}
 
-			result := reviewConfidence(tt.input, tt.flagged, cfg)
+			result := reviewConfidenceForTest(tt.input, tt.flagged, cfg)
 			// Use epsilon for floating point comparison
 			epsilon := 0.0001
 			if result < tt.expected-epsilon || result > tt.expected+epsilon {
-				t.Errorf("reviewConfidence() = %v, want %v", result, tt.expected)
+				t.Errorf("reviewConfidenceForTest() = %v, want %v", result, tt.expected)
 			}
 		})
 	}
@@ -293,9 +296,9 @@ func TestNeedsReview_AmbiguousYear(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := config.ValidationConfig{RequireImage: true}.WithDefaults()
-			result := eventNeedsReview(tt.input, nil, cfg)
+			result := qualityNeedsReviewForTest(tt.input, nil, cfg)
 			if result != tt.expected {
-				t.Errorf("eventNeedsReview() = %v, want %v", result, tt.expected)
+				t.Errorf("qualityNeedsReviewForTest() = %v, want %v", result, tt.expected)
 			}
 		})
 	}
@@ -349,10 +352,10 @@ func TestReviewConfidence_AmbiguousYear(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := config.ValidationConfig{RequireImage: true}.WithDefaults()
-			result := reviewConfidence(tt.input, tt.flagged, cfg)
+			result := reviewConfidenceForTest(tt.input, tt.flagged, cfg)
 			epsilon := 0.0001
 			if result < tt.expected-epsilon || result > tt.expected+epsilon {
-				t.Errorf("reviewConfidence() = %v, want %v", result, tt.expected)
+				t.Errorf("reviewConfidenceForTest() = %v, want %v", result, tt.expected)
 			}
 		})
 	}
@@ -404,7 +407,7 @@ func TestAppendQualityWarnings_AmbiguousYear(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := config.ValidationConfig{RequireImage: true}.WithDefaults()
-			warnings := appendQualityWarnings([]ValidationWarning{}, tt.input, nil, cfg, zerolog.Nop())
+			warnings := qualityWarningsForTest([]ValidationWarning{}, tt.input, nil, cfg, zerolog.Nop())
 
 			found := false
 			for _, w := range warnings {
@@ -428,7 +431,7 @@ func TestAppendQualityWarnings_AmbiguousYear(t *testing.T) {
 	}
 }
 
-func TestIsTooFarFuture(t *testing.T) {
+func TestTimedStartDateReviewBoundaries(t *testing.T) {
 	now := time.Now()
 
 	tests := []struct {
@@ -489,9 +492,10 @@ func TestIsTooFarFuture(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := isTooFarFuture(tt.startDate, tt.days)
+			ahead, err := startDateLeadTime(tt.startDate, "UTC", false, now)
+			result := err == nil && ahead > time.Duration(tt.days)*24*time.Hour
 			if result != tt.expected {
-				t.Errorf("isTooFarFuture() = %v, want %v", result, tt.expected)
+				t.Errorf("beyond horizon = %v, want %v", result, tt.expected)
 			}
 		})
 	}
@@ -616,5 +620,148 @@ func TestNewIngestService(t *testing.T) {
 
 	if service.defaultTZ != "America/Toronto" {
 		t.Errorf("NewIngestService() defaultTZ = %v, want America/Toronto", service.defaultTZ)
+	}
+}
+
+func TestIngestService_DateReviewSchedule(t *testing.T) {
+	now := time.Now().UTC()
+	civil := func(days int) string { return now.AddDate(0, 0, days).Format(time.DateOnly) }
+	timed := func(days int) string { return now.AddDate(0, 0, days).Format(time.RFC3339) }
+
+	tests := []struct {
+		name        string
+		start       string
+		inferred    bool
+		occurrences []OccurrenceInput
+		warningCode string
+		field       string
+		confidence  float64
+	}{
+		{name: "historical all-day", start: civil(-120), confidence: 0.9},
+		{name: "standalone all-day inside the horizon", start: civil(10), confidence: 0.9},
+		{name: "standalone all-day outside the horizon", start: civil(120), warningCode: "too_far_future", field: "startDate", confidence: 0.6},
+		{name: "standalone inferred all-day", start: civil(60), inferred: true, warningCode: "ambiguous_year_far_future", field: "startDate", confidence: 0.65},
+		{
+			name:        "occurrence-only all-day inside the horizon",
+			occurrences: []OccurrenceInput{{StartDate: civil(10), Timezone: "Pacific/Auckland"}},
+			confidence:  0.9,
+		},
+		{
+			name:        "occurrence-only all-day outside the horizon",
+			occurrences: []OccurrenceInput{{StartDate: civil(120), EndDate: civil(122), Timezone: "Pacific/Auckland"}},
+			warningCode: "too_far_future", field: "occurrences[0].startDate", confidence: 0.6,
+		},
+		{
+			name:        "later timed occurrences exceed the horizon once",
+			start:       timed(5),
+			occurrences: []OccurrenceInput{{StartDate: timed(5)}, {StartDate: timed(120)}, {StartDate: timed(130)}},
+			warningCode: "too_far_future", field: "occurrences[1].startDate", confidence: 0.6,
+		},
+		{
+			name:  "only inferred occurrences use the shorter horizon",
+			start: timed(50), inferred: true,
+			occurrences: []OccurrenceInput{{StartDate: timed(50)}, {StartDate: timed(10), YearWasInferred: true}, {StartDate: timed(11), YearWasInferred: true}},
+			confidence:  0.75,
+		},
+		{
+			name:        "later inferred occurrence exceeds the shorter horizon",
+			occurrences: []OccurrenceInput{{StartDate: timed(5)}, {StartDate: civil(50), YearWasInferred: true}},
+			warningCode: "ambiguous_year_far_future", field: "occurrences[1].startDate", confidence: 0.65,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := NewMockRepository()
+			cfg := config.ValidationConfig{MaxFutureDays: 90, AmbiguousDateMaxFutureDays: 30, ReviewConfidenceThreshold: 0.1}
+			svc := NewIngestService(repo, "https://example.org", "America/Toronto", cfg, zerolog.Nop())
+			input := EventInput{
+				Name: "Schedule under review", Description: "A complete description", StartDate: tt.start,
+				YearWasInferred: tt.inferred, Occurrences: tt.occurrences,
+				Location: &PlaceInput{Name: "Centennial Park", AddressLocality: "Toronto", AddressRegion: "ON"},
+			}
+
+			result, err := svc.Ingest(ctx, input)
+			if err != nil {
+				t.Fatalf("Ingest() error = %v", err)
+			}
+			if result.NeedsReview != (tt.warningCode != "") {
+				t.Errorf("NeedsReview = %v, warnings = %+v", result.NeedsReview, result.Warnings)
+			}
+			if result.Event.Confidence == nil {
+				t.Fatal("event has no confidence score")
+			}
+			if got := *result.Event.Confidence; math.Abs(got-tt.confidence) > 1e-9 {
+				t.Errorf("confidence = %v, want %v", got, tt.confidence)
+			}
+
+			if tt.warningCode == "" {
+				if len(result.Warnings) != 0 {
+					t.Errorf("warnings = %+v, want none", result.Warnings)
+				}
+				return
+			}
+			if len(result.Warnings) != 1 || result.Warnings[0].Code != tt.warningCode || result.Warnings[0].Field != tt.field {
+				t.Fatalf("warnings = %+v, want %s on %s", result.Warnings, tt.warningCode, tt.field)
+			}
+			if tt.start == "" {
+				review, err := repo.GetPendingReviewByEventUlid(ctx, result.Event.ULID)
+				if review == nil || err != nil {
+					t.Fatalf("GetPendingReviewByEventUlid() = %v, %v, want a pending review", review, err)
+				}
+				first := repo.occurrences[result.Event.ID][0]
+				if !review.EventStartTime.Equal(first.StartTime) || !sameInstant(review.EventEndTime, first.EndTime) || review.EventAllDay != first.IsAllDay {
+					t.Errorf("review snapshot = (%v, %v, all-day %v), want first occurrence (%v, %v, all-day %v)",
+						review.EventStartTime, review.EventEndTime, review.EventAllDay, first.StartTime, first.EndTime, first.IsAllDay)
+				}
+			}
+		})
+	}
+}
+
+func qualityWarningsForTest(warnings []ValidationWarning, input EventInput, links map[string]int, cfg config.ValidationConfig, logger zerolog.Logger) []ValidationWarning {
+	dates := reviewEventDates(input, "UTC", time.Now(), cfg)
+	return appendQualityWarnings(warnings, input, dates, links, cfg, logger)
+}
+
+func qualityNeedsReviewForTest(input EventInput, links map[string]int, cfg config.ValidationConfig) bool {
+	warnings := qualityWarningsForTest(nil, input, links, cfg, zerolog.Nop())
+	return warningsRequireReview(warnings, suppressedWarningSet(input.SuppressReviewWarnings))
+}
+
+func reviewConfidenceForTest(input EventInput, flagged bool, cfg config.ValidationConfig) float64 {
+	dates := reviewEventDates(input, "UTC", time.Now(), cfg)
+	return reviewConfidence(input, dates, flagged, cfg)
+}
+
+func TestCivilStartDateReviewBoundaries(t *testing.T) {
+	// UTC is already April 1, Auckland is April 1, Toronto is still March 31.
+	now := time.Date(2026, time.April, 1, 1, 0, 0, 0, time.UTC)
+	cfg := config.ValidationConfig{MaxFutureDays: 10}
+
+	tests := []struct {
+		name  string
+		input EventInput
+		want  string
+	}{
+		{name: "node zone finds bare date beyond horizon", input: EventInput{StartDate: "2026-04-11"}, want: "startDate"},
+		{name: "explicit occurrence inherits node zone", input: EventInput{Occurrences: []OccurrenceInput{{StartDate: "2026-04-11"}}}, want: "occurrences[0].startDate"},
+		{name: "padded occurrence timezone finds date beyond horizon", input: EventInput{Occurrences: []OccurrenceInput{{StartDate: "2026-04-11", Timezone: " America/Toronto "}}}, want: "occurrences[0].startDate"},
+		{name: "occurrence civil date exactly at horizon", input: EventInput{Occurrences: []OccurrenceInput{{StartDate: "2026-04-11", Timezone: "Pacific/Auckland"}}}},
+		{name: "marked all-day timestamp uses its written date", input: EventInput{StartDate: "2026-04-11T00:15:00+14:00", AllDay: true}, want: "startDate"},
+		{name: "timed timestamp uses its offset instant", input: EventInput{StartDate: "2026-04-11T00:15:00+14:00"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dates := reviewEventDates(tt.input, "America/Toronto", now, cfg)
+			got := ""
+			if dates.farFuture != nil {
+				got = dates.farFuture.field
+			}
+			if got != tt.want {
+				t.Errorf("far-future field = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

@@ -663,52 +663,71 @@ func parsePrice(s string) (*float64, error) {
 	return &v, nil
 }
 
-func eventNeedsReview(input EventInput, linkStatuses map[string]int, validationConfig config.ValidationConfig) bool {
-	// Use zero-value defaults if config is uninitialized (RequireImage defaults to false)
-	// This should never happen in practice since all callers pass initialized config,
-	// but defensive check prevents potential panics.
-	//
-	// A warning code the source has listed in suppress_review_warnings does not
-	// gate review here either — this function mirrors the review triggers that
-	// appendQualityWarnings turns into warnings.
-	suppressed := suppressedWarningSet(input.SuppressReviewWarnings)
-
-	if warningRequiresReview("low_confidence", suppressed) &&
-		reviewConfidence(input, false, validationConfig) < validationConfig.ReviewConfidenceThreshold {
-		return true
-	}
-	if warningRequiresReview("missing_description", suppressed) &&
-		strings.TrimSpace(input.Description) == "" {
-		return true
-	}
-	if warningRequiresReview("missing_image", suppressed) &&
-		validationConfig.RequireImage && strings.TrimSpace(input.Image) == "" {
-		return true
-	}
-	if warningRequiresReview("ambiguous_year_far_future", suppressed) &&
-		input.YearWasInferred && isTooFarFuture(input.StartDate, validationConfig.AmbiguousDateMaxFutureDays) {
-		return true
-	}
-	if warningRequiresReview("too_far_future", suppressed) &&
-		isTooFarFuture(input.StartDate, validationConfig.MaxFutureDays) {
-		return true
-	}
-	if warningRequiresReview("multi_session_likely", suppressed) && !input.SkipMultiSessionCheck {
-		if isMulti, _ := IsMultiSessionEvent(input); isMulti {
-			return true
-		}
-	}
-	if warningRequiresReview("link_check_failed", suppressed) {
-		for _, code := range linkStatuses {
-			if code >= 400 {
-				return true
-			}
-		}
-	}
-	return false
+type futureStart struct {
+	field     string
+	date      string
+	daysAhead int
 }
 
-func reviewConfidence(input EventInput, flagged bool, validationConfig config.ValidationConfig) float64 {
+type eventDateReview struct {
+	farFuture       *futureStart
+	ambiguousFuture *futureStart
+	inferredYear    bool
+}
+
+// reviewEventDates evaluates the schedule used for occurrence creation. When
+// explicit occurrences are present, only their dates and inference flags
+// describe the schedule. Each warning points to the first offending start.
+func reviewEventDates(input EventInput, defaultTZ string, now time.Time, cfg config.ValidationConfig) eventDateReview {
+	var result eventDateReview
+	checkStart := func(field, date, timezone string, allDay, inferred bool) {
+		result.inferredYear = result.inferredYear || inferred
+		ahead, err := startDateLeadTime(date, timezone, allDay, now)
+		if err != nil {
+			return // Structural date errors are handled by validation.
+		}
+		if result.farFuture == nil && ahead > time.Duration(cfg.MaxFutureDays)*24*time.Hour {
+			result.farFuture = &futureStart{field: field, date: date, daysAhead: int(ahead / (24 * time.Hour))}
+		}
+		if inferred && result.ambiguousFuture == nil && ahead > time.Duration(cfg.AmbiguousDateMaxFutureDays)*24*time.Hour {
+			result.ambiguousFuture = &futureStart{field: field, date: date, daysAhead: int(ahead / (24 * time.Hour))}
+		}
+	}
+
+	if len(input.Occurrences) == 0 {
+		checkStart("startDate", input.StartDate, defaultTZ, input.AllDay, input.YearWasInferred)
+		return result
+	}
+	for i, occ := range input.Occurrences {
+		timezone := strings.TrimSpace(occ.Timezone)
+		if timezone == "" {
+			timezone = defaultTZ
+		}
+		checkStart(fmt.Sprintf("occurrences[%d].startDate", i), occ.StartDate, timezone, occ.AllDay, occ.YearWasInferred)
+	}
+	return result
+}
+
+func startDateLeadTime(raw, timezone string, allDay bool, now time.Time) (time.Duration, error) {
+	if allDay || isDateOnly(raw) {
+		// Compare calendar days in the occurrence's zone, independent of DST
+		// or the time of day at which the submission was received.
+		date, err := parseAllDayCivilDate(raw)
+		if err != nil {
+			return 0, err
+		}
+		today := civilDateUTC(now.In(locationOrUTC(timezone)))
+		return date.Sub(today), nil
+	}
+
+	date, err := parseEventStartDate(raw, nil)
+	if err != nil {
+		return 0, err
+	}
+	return date.Sub(now), nil
+}
+
+func reviewConfidence(input EventInput, dates eventDateReview, flagged bool, validationConfig config.ValidationConfig) float64 {
 	confidence := 0.9
 	if strings.TrimSpace(input.Description) == "" {
 		confidence -= 0.2
@@ -716,10 +735,10 @@ func reviewConfidence(input EventInput, flagged bool, validationConfig config.Va
 	if validationConfig.RequireImage && strings.TrimSpace(input.Image) == "" {
 		confidence -= 0.2
 	}
-	if isTooFarFuture(input.StartDate, validationConfig.MaxFutureDays) {
+	if dates.farFuture != nil {
 		confidence -= 0.2
 	}
-	if input.YearWasInferred {
+	if dates.inferredYear {
 		confidence -= 0.15
 	}
 	if flagged {
@@ -729,18 +748,6 @@ func reviewConfidence(input EventInput, flagged bool, validationConfig config.Va
 		confidence = 0
 	}
 	return confidence
-}
-
-func isTooFarFuture(startDate string, days int) bool {
-	trimmed := strings.TrimSpace(startDate)
-	if trimmed == "" {
-		return false
-	}
-	parsed, err := time.Parse(time.RFC3339, trimmed)
-	if err != nil {
-		return false
-	}
-	return parsed.After(time.Now().Add(time.Duration(days) * 24 * time.Hour))
 }
 
 func floatPtr(value float64) *float64 {
@@ -761,7 +768,7 @@ func float64PtrNonZero(value float64) *float64 {
 // appendQualityWarnings adds synthetic validation warnings for quality issues
 // that trigger review but aren't structural validation errors.
 // This ensures admins can see WHY an event was flagged for review.
-func appendQualityWarnings(warnings []ValidationWarning, input EventInput, linkStatuses map[string]int, validationConfig config.ValidationConfig, logger zerolog.Logger) []ValidationWarning {
+func appendQualityWarnings(warnings []ValidationWarning, input EventInput, dates eventDateReview, linkStatuses map[string]int, validationConfig config.ValidationConfig, logger zerolog.Logger) []ValidationWarning {
 	logger.Debug().
 		Str("event_name", input.Name).
 		Int("initial_warnings", len(warnings)).
@@ -795,33 +802,29 @@ func appendQualityWarnings(warnings []ValidationWarning, input EventInput, linkS
 		})
 	}
 
-	// Check for too far in future (> MaxFutureDays)
-	if isTooFarFuture(input.StartDate, validationConfig.MaxFutureDays) {
+	if future := dates.farFuture; future != nil {
 		result = append(result, ValidationWarning{
-			Field:   "startDate",
-			Message: "Event is scheduled more than 2 years in the future. This may indicate a data quality issue.",
+			Field:   future.field,
+			Message: fmt.Sprintf("Event start date %s is more than %d days in the future. This may indicate a data quality issue.", future.date, validationConfig.MaxFutureDays),
 			Code:    "too_far_future",
 		})
 	}
 
-	// Check for ambiguous-year dates that fall too far in the future
-	if input.YearWasInferred && isTooFarFuture(input.StartDate, validationConfig.AmbiguousDateMaxFutureDays) {
-		parsed, _ := time.Parse(time.RFC3339, strings.TrimSpace(input.StartDate))
-		daysAhead := int(time.Until(parsed).Hours() / 24)
+	if future := dates.ambiguousFuture; future != nil {
 		result = append(result, ValidationWarning{
-			Field:   "startDate",
-			Message: fmt.Sprintf("Event date has an inferred year (no explicit year in source) and falls %d days in the future (threshold: %d days). Review needed to confirm correct year.", daysAhead, validationConfig.AmbiguousDateMaxFutureDays),
+			Field:   future.field,
+			Message: fmt.Sprintf("Event date %s has an inferred year (no explicit year in source) and falls %d days in the future (threshold: %d days). Review needed to confirm correct year.", future.date, future.daysAhead, validationConfig.AmbiguousDateMaxFutureDays),
 			Code:    "ambiguous_year_far_future",
 			Details: map[string]any{
-				"days_ahead":    daysAhead,
+				"days_ahead":    future.daysAhead,
 				"threshold":     validationConfig.AmbiguousDateMaxFutureDays,
-				"inferred_date": input.StartDate,
+				"inferred_date": future.date,
 			},
 		})
 	}
 
 	// Check for low confidence score
-	confidence := reviewConfidence(input, false, validationConfig)
+	confidence := reviewConfidence(input, dates, false, validationConfig)
 	if confidence < validationConfig.ReviewConfidenceThreshold {
 		result = append(result, ValidationWarning{
 			Field:   "event",
@@ -1187,35 +1190,39 @@ func parseAllDayEndCivilDate(raw string) (*time.Time, error) {
 	return &t, nil
 }
 
-// parseEventTimes extracts start and end times from validated event input.
-// All-day inputs are anchored through the same AllDayAnchorer the occurrence
-// writer uses, so the review queue snapshot's event_start_time matches the
-// stored occurrence instant, even for allDay:true + RFC 3339 input, and neither
-// side depends on the host's tzdata.
-func (s *IngestService) parseEventTimes(ctx context.Context, anchorer AllDayAnchorer, input EventInput) (time.Time, *time.Time, error) {
-	loc := locationOrUTC(s.defaultTZ)
+// reviewSnapshotSchedule uses the top-level dates when supplied and falls back
+// to the first explicit occurrence when the schedule has no top-level start.
+func reviewSnapshotSchedule(input EventInput) OccurrenceInput {
+	if input.StartDate == "" && len(input.Occurrences) > 0 {
+		return input.Occurrences[0]
+	}
+	return OccurrenceInput{StartDate: input.StartDate, EndDate: input.EndDate, AllDay: input.AllDay}
+}
 
-	if input.AllDay {
-		startDate, err := parseAllDayCivilDate(input.StartDate)
+// parseEventTimes uses the same all-day anchoring authority as the occurrence writer.
+func (s *IngestService) parseEventTimes(ctx context.Context, anchorer AllDayAnchorer, schedule OccurrenceInput) (time.Time, *time.Time, error) {
+	loc := occurrenceZone(strings.TrimSpace(schedule.Timezone), "", s.defaultTZ)
+	if schedule.AllDay {
+		startDate, err := parseAllDayCivilDate(schedule.StartDate)
 		if err != nil {
 			return time.Time{}, nil, fmt.Errorf("parse all-day startDate for review queue: %w", err)
 		}
-		endDate, err := parseAllDayEndCivilDate(input.EndDate)
+		endDate, err := parseAllDayEndCivilDate(schedule.EndDate)
 		if err != nil {
 			return time.Time{}, nil, fmt.Errorf("parse all-day endDate for review queue: %w", err)
 		}
-		start, end, err := NormalizeOccurrenceAllDay(ctx, anchorer, startDate, endDate, true, occurrenceZoneName("", "", s.defaultTZ))
+		start, end, err := NormalizeOccurrenceAllDay(ctx, anchorer, startDate, endDate, true, loc.String())
 		if err != nil {
 			return time.Time{}, nil, fmt.Errorf("anchor all-day review queue dates: %w", err)
 		}
 		return start, end, nil
 	}
 
-	start, err := parseEventStartDate(input.StartDate, loc)
+	start, err := parseEventStartDate(schedule.StartDate, loc)
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("parse startDate for review queue: %w", err)
 	}
-	end, err := parseEventEndDate(input.EndDate, loc)
+	end, err := parseEventEndDate(schedule.EndDate, loc)
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("parse endDate for review queue: %w", err)
 	}

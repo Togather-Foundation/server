@@ -149,21 +149,21 @@ func TestEventNeedsReview_SuppressReviewWarnings(t *testing.T) {
 		License:     "CC0-1.0",
 	}
 
-	if !eventNeedsReview(base, nil, cfg) {
-		t.Fatal("eventNeedsReview() = false for multi-session event, want true")
+	if !qualityNeedsReviewForTest(base, nil, cfg) {
+		t.Fatal("qualityNeedsReviewForTest() = false for multi-session event, want true")
 	}
 
 	suppressed := base
 	suppressed.SuppressReviewWarnings = []string{"multi_session_likely"}
-	if eventNeedsReview(suppressed, nil, cfg) {
-		t.Error("eventNeedsReview() = true when multi_session_likely is suppressed, want false")
+	if qualityNeedsReviewForTest(suppressed, nil, cfg) {
+		t.Error("qualityNeedsReviewForTest() = true when multi_session_likely is suppressed, want false")
 	}
 
 	// Suppressing an unrelated code must not silence the multi-session gate.
 	unrelated := base
 	unrelated.SuppressReviewWarnings = []string{"missing_image"}
-	if !eventNeedsReview(unrelated, nil, cfg) {
-		t.Error("eventNeedsReview() = false when only an unrelated code is suppressed, want true")
+	if !qualityNeedsReviewForTest(unrelated, nil, cfg) {
+		t.Error("qualityNeedsReviewForTest() = false when only an unrelated code is suppressed, want true")
 	}
 
 	// missing_description is also gated through this helper, not just via the
@@ -174,12 +174,12 @@ func TestEventNeedsReview_SuppressReviewWarnings(t *testing.T) {
 		EndDate:   "2026-12-01T21:00:00Z",
 		License:   "CC0-1.0",
 	}
-	if !eventNeedsReview(noDescription, nil, cfg) {
-		t.Fatal("eventNeedsReview() = false for missing description, want true")
+	if !qualityNeedsReviewForTest(noDescription, nil, cfg) {
+		t.Fatal("qualityNeedsReviewForTest() = false for missing description, want true")
 	}
 	noDescription.SuppressReviewWarnings = []string{"missing_description"}
-	if eventNeedsReview(noDescription, nil, cfg) {
-		t.Error("eventNeedsReview() = true when missing_description is suppressed, want false")
+	if qualityNeedsReviewForTest(noDescription, nil, cfg) {
+		t.Error("qualityNeedsReviewForTest() = true when missing_description is suppressed, want false")
 	}
 }
 

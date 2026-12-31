@@ -652,7 +652,8 @@ curl -s -X POST -H "Authorization: Bearer $JWT" -H "Content-Type: application/js
 |------|--------|-------------|
 | `missing_description` | `appendQualityWarnings` | No description |
 | `missing_image` | `appendQualityWarnings` | No image (if RequireImage=true) |
-| `too_far_future` | `appendQualityWarnings` | Start date >2 years ahead |
+| `too_far_future` | `appendQualityWarnings` | Any schedule start beyond `VALIDATION_MAX_FUTURE_DAYS` (default 730) |
+| `ambiguous_year_far_future` | `appendQualityWarnings` | Any inferred-year schedule start beyond `VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS` (default 60) |
 | `low_confidence` | `appendQualityWarnings` | Quality score <60% |
 | `link_check_failed` | `appendQualityWarnings` | HTTP 400+ on URL check |
 | `potential_duplicate` | Near-duplicate (L2) | Similar event at same venue+date |

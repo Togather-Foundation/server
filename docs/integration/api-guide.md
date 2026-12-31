@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~event;api;events;url;https;json;name;source
-lines:1394
+lines:1418
 nav[46]{s,n,name,about}:
-53,1342,#SEL API Documentation,~event;api;events;url;https
+53,1366,#SEL API Documentation,~event;api;events;url;json
 63,17,##Table of Contents,~event;events;api;authentication;change
 80,19,##Overview,~data;api;json;content;detection
 84,9,###Key Features,
@@ -11,43 +11,43 @@ nav[46]{s,n,name,about}:
 151,39,##Authentication,~api;keys;key;admin;authentication
 153,37,###API Keys,
 190,45,##Rate Limiting,~bucket;ratelimit;limit;rate;requests
-235,274,##Event Submission,~source;event;url;https;name
+235,298,##Event Submission,~source;event;name;url;https
 239,8,###Endpoint,~api;application;authorization;bearer;content
-247,164,###Request Body,~https;name;2026;event;comedy
-268,20,####Minimal Event,
-288,45,####Recommended Event,
-333,78,####Full Event Payload,
-411,60,###Field Reference,~source;event;url;string;license>Understanding the `source` Field
-471,38,###Response,~type;event;http;https;409
-509,186,##Event Retrieval,~events;event;public;state;returns
-511,101,###List Events,~events;state;date;returns;string>Response;Public visibility;Query Parameters
-612,83,###Get Single Event,~events;event;deleted;public;https>Response;Deleted Events
-695,200,##Developer Endpoints,~api;dev;developer;keys;key
-699,92,###Developer Authentication,~dev;invitation;alice;api;developer>POST /api/v1/dev/logout;POST /api/v1/dev/accept-invitation;POST /api/v1/dev/login
-791,91,###API Key Management,~api;keys;key;dev;json>DELETE /api/v1/dev/api-keys/{id};GET /api/v1/dev/api-keys;POST /api/v1/dev/api-keys
-882,13,###Developer Portal Routes,~dev;developer;accept;api;dashboard
-895,82,##Change Feed,~event;cursor;events;feed;public
-904,7,###Why use the change feed instead of GET /api/v1/events?,
-911,18,###Daily-sync pattern,
-929,9,###Query parameters,
-938,30,###Public visibility,
-968,9,###Response shape,
-977,6,##Idempotency,~idempotency;creating;duplicates;header;key
-983,106,##Duplicate Detection,~source;name;event;events;night
-987,20,###1. Source URL Detection,
-1007,15,###2. Source-Based Detection with External IDs,
-1022,31,###3. Content Hash Detection,
-1053,22,###4. Handling 409 Responses,
-1075,14,###5. Disambiguation,
-1089,87,##Error Handling,~events;error;json;api;detail
-1098,12,###Error Response Format,
-1110,66,###Common Errors,~events;conflict;detail;https;invalid>401 Unauthorized;429 Too Many Requests;409 Conflict;400 Bad Request
-1176,197,##Examples,~event;response;url;2026;data
-1178,48,###Example 1: Minimal Scraper,~response;event;json;api;await
-1226,64,###Example 2: Scraper with Idempotency,~event;url;data;key;idempotency
-1290,41,###Example 3: Batch Submission with Rate Limiting,~results;event;print;created;duplicates
-1331,42,###Example 4: Recurring Event with Multiple Occurrences,~2026;startdate;toronto;america;enddate
-1373,22,##See Also,~foundation;togather;contributors;issues;security
+247,188,###Request Body,~https;name;2026;event;comedy
+292,20,####Minimal Event,
+312,45,####Recommended Event,
+357,78,####Full Event Payload,
+435,60,###Field Reference,~source;event;url;string;license>Understanding the `source` Field
+495,38,###Response,~type;event;http;https;409
+533,186,##Event Retrieval,~events;event;public;state;returns
+535,101,###List Events,~events;state;date;returns;string>Response;Public visibility;Query Parameters
+636,83,###Get Single Event,~events;event;deleted;public;https>Response;Deleted Events
+719,200,##Developer Endpoints,~api;dev;developer;keys;key
+723,92,###Developer Authentication,~dev;invitation;alice;api;developer>POST /api/v1/dev/logout;POST /api/v1/dev/accept-invitation;POST /api/v1/dev/login
+815,91,###API Key Management,~api;keys;key;dev;json>DELETE /api/v1/dev/api-keys/{id};GET /api/v1/dev/api-keys;POST /api/v1/dev/api-keys
+906,13,###Developer Portal Routes,~dev;developer;accept;api;dashboard
+919,82,##Change Feed,~event;cursor;events;feed;public
+928,7,###Why use the change feed instead of GET /api/v1/events?,
+935,18,###Daily-sync pattern,
+953,9,###Query parameters,
+962,30,###Public visibility,
+992,9,###Response shape,
+1001,6,##Idempotency,~idempotency;creating;duplicates;header;key
+1007,106,##Duplicate Detection,~source;name;event;events;night
+1011,20,###1. Source URL Detection,
+1031,15,###2. Source-Based Detection with External IDs,
+1046,31,###3. Content Hash Detection,
+1077,22,###4. Handling 409 Responses,
+1099,14,###5. Disambiguation,
+1113,87,##Error Handling,~events;error;json;api;detail
+1122,12,###Error Response Format,
+1134,66,###Common Errors,~events;conflict;detail;https;invalid>401 Unauthorized;429 Too Many Requests;409 Conflict;400 Bad Request
+1200,197,##Examples,~event;response;url;2026;data
+1202,48,###Example 1: Minimal Scraper,~response;event;json;api;await
+1250,64,###Example 2: Scraper with Idempotency,~event;url;data;key;idempotency
+1314,41,###Example 3: Batch Submission with Rate Limiting,~results;event;print;created;duplicates
+1355,42,###Example 4: Recurring Event with Multiple Occurrences,~2026;startdate;toronto;america;enddate
+1397,22,##See Also,~foundation;togather;contributors;issues;security
 -->
 
 # SEL API Documentation
@@ -264,6 +264,30 @@ descriptions, missing images when images are required, far-future dates and
 inferred years. The node can configure the review threshold with
 `VALIDATION_REVIEW_CONFIDENCE_THRESHOLD` (default `0.6`). Warnings for missing
 descriptions and reversed dates can also trigger review independently.
+
+A start beyond `VALIDATION_MAX_FUTURE_DAYS` (default 730) triggers
+`too_far_future`. Ingest checks every explicit occurrence start, or the
+top-level start if there are no explicit occurrences. All-day starts use
+local calendar days in the occurrence or node time zone. Timed starts use
+elapsed time. If the source omits the year, set `yearWasInferred` on the
+standalone event or on each applicable occurrence in an explicit schedule.
+An inferred start beyond `VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS` (default
+60) triggers `ambiguous_year_far_future`. Each warning code appears once per
+event.
+
+For example, these all-day sessions supply the entire schedule. The source
+gave an explicit year for the first date and omitted the year for the second.
+
+```json
+{
+  "name": "Open Studio Weekend",
+  "location": {"name": "The Cameron House", "addressLocality": "Toronto"},
+  "occurrences": [
+    {"startDate": "2026-05-02", "timezone": "America/Toronto"},
+    {"startDate": "2026-05-03", "timezone": "America/Toronto", "yearWasInferred": true}
+  ]
+}
+```
 
 #### Minimal Event (Simplest Scraper Submission)
 

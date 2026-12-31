@@ -128,7 +128,8 @@ func (s *IngestService) createEventCore(
 	}
 
 	// ── 2. Quality warnings ──────────────────────────────────────────────────
-	warnings = appendQualityWarnings(warnings, validated, nil, s.validationConfig, s.logger)
+	dateReview := reviewEventDates(validated, s.defaultTZ, time.Now(), s.validationConfig)
+	warnings = appendQualityWarnings(warnings, validated, dateReview, nil, s.validationConfig, s.logger)
 
 	s.logger.Debug().
 		Str("event_name", validated.Name).
@@ -139,7 +140,7 @@ func (s *IngestService) createEventCore(
 	// cross_week_series_companion for legitimate recurring programmes) are
 	// ignored for gating but still kept in the warnings slice and returned.
 	suppressedWarnings := suppressedWarningSet(validated.SuppressReviewWarnings)
-	needsReview := warningsRequireReview(warnings, suppressedWarnings) || eventNeedsReview(validated, nil, s.validationConfig)
+	needsReview := warningsRequireReview(warnings, suppressedWarnings)
 
 	// Honour scraper-set lifecycle hint
 	if input.LifecycleState == "review" {
@@ -457,11 +458,12 @@ func (s *IngestService) createEventCore(
 				if err != nil {
 					return nil, fmt.Errorf("marshal warnings for update: %w", err)
 				}
+				snapshot := reviewSnapshotSchedule(validated)
 				_, err = s.repo.UpdateReviewQueueEntry(ctx, existingReview.ID, ReviewQueueUpdateParams{
 					OriginalPayload:   &originalJSON,
 					NormalizedPayload: &normalizedJSON,
 					Warnings:          &warningsJSON,
-					EventAllDay:       &validated.AllDay,
+					EventAllDay:       &snapshot.AllDay,
 				})
 				if err != nil {
 					return nil, fmt.Errorf("update review queue entry: %w", err)
@@ -511,7 +513,7 @@ func (s *IngestService) createEventCore(
 		Attributions:              attributions,
 		LicenseURL:                canonicalLicenseURL,
 		LicenseStatus:             licenseStatus,
-		Confidence:                floatPtr(reviewConfidence(validated, len(warnings) > 0, s.validationConfig)),
+		Confidence:                floatPtr(reviewConfidence(validated, dateReview, len(warnings) > 0, s.validationConfig)),
 		OriginNodeID:              nil,
 	}
 
@@ -907,7 +909,8 @@ func (s *IngestService) createEventCore(
 			sourceIDPtr = &sourceID
 		}
 
-		startTime, endTime, err := s.parseEventTimes(ctx, dbRepo, validated)
+		snapshot := reviewSnapshotSchedule(validated)
+		startTime, endTime, err := s.parseEventTimes(ctx, dbRepo, snapshot)
 		if err != nil {
 			return nil, fmt.Errorf("review queue dates: %w", err)
 		}
@@ -921,7 +924,7 @@ func (s *IngestService) createEventCore(
 			DedupHash:          dedupHashPtr,
 			EventStartTime:     startTime,
 			EventEndTime:       endTime,
-			EventAllDay:        validated.AllDay,
+			EventAllDay:        snapshot.AllDay,
 			DuplicateOfEventID: nearDuplicateOfID,
 			WarningMode:        ReviewWarningReplace,
 			Promotion:          ReviewPromotionNone,

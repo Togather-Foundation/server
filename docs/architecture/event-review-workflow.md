@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~review;event;pending;admin;events;companion;duplicate;queue
-lines:838
+lines:844
 nav[21]{s,n,name,about}:
-28,811,#Event Review Workflow,~review;event;pending;admin;events
+28,817,#Event Review Workflow,~review;event;pending;admin;events
 30,4,##Overview,~review;admin;queue;approval;auditable
 34,14,##Problem Statement,~local;event;events;venue;calendar
 48,88,##Design Rationale,~event;review;decision;events;auto>Why No Auto-Merge for Consolidated Events?;Why Expire Reviews After Event Passes?;Why Two Warning Codes (Not Three)?;Why Hybrid Status (pending_review + queue)?;Why Compare Original vs Normalized in Validation?;Why Always Auto-Fix Reversed Dates?;Why Track Rejection History?;Why Store in Both `events` and `event_review_queue`?
@@ -15,14 +15,14 @@ nav[21]{s,n,name,about}:
 477,63,##6. Known Gaps and Technical Debt,~companion;admin;event;status;service>G5: OpenAPI Spec Now Includes `dismissed`;G8: Reject Leaves Companion Reviews Orphaned;G2: Recompute Logic Centralised;G6: All Warning Types Now Handled by Atomic SQL;G7: Approve Companion Strip is Now Atomic;G4: Consolidate Now Recomputes;G1: `dismissed` Status Not Covered by CleanupArchivedReviews;G3: Companion Dismissal Duplicated 4+ Times;G9: Series-Candidate Clusters Use Unguarded Transitive Closure
 540,39,##7. Lifecycle State Transitions,~pending;review;admin;deleted;cleanup
 579,58,##Database Schema,review;queue;pending;decided;dedup_hash>`events` Lifecycle State;`event_review_queue` Table
-637,17,##Warning Codes,~event;review;duplicate;venue;year
-654,17,##Feed Schedule Changes,~feed;proposal;pending;review;event
-671,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
-684,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
-708,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
-798,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
-814,7,##Implementation Tasks,~implementation;work;change;completed;configured
-821,18,##Related Documentation,~review;internal;events;queue;api
+637,23,##Warning Codes,~event;future;review;date;days
+660,17,##Feed Schedule Changes,~feed;proposal;pending;review;event
+677,13,##Near-Duplicate Cross-Linking,~event;duplicate;review;existing;row
+690,24,##Ingestion Workflow,~review;boundary;insert;pending;reject
+714,90,##Admin Review API,~review;events;admin;event;occurrence>POST /api/v1/admin/review-queue/:id/reject;GET /api/v1/admin/review-queue;POST /api/v1/admin/events/consolidate;GET /api/v1/admin/review-queue/:id;POST /api/v1/admin/review-queue/:id/fix;POST /api/v1/admin/review-queue/:id/approve;GET /api/v1/admin/events/series-candidates
+804,16,##Cleanup & Maintenance,~event;review;delete;queue;cleanup
+820,7,##Implementation Tasks,~implementation;work;change;completed;configured
+827,18,##Related Documentation,~review;internal;events;queue;api
 -->
 
 # Event Review Workflow
@@ -647,7 +647,13 @@ ALTER TABLE events ADD CONSTRAINT events_lifecycle_state_check
 | `cross_week_series_companion` | — | Same venue, same name, 7-21 local calendar days apart, same local time-of-day (within 30 min). |
 | `exact_duplicate` | — | Layer 1 dedup hash match (generated during consolidate create path only). |
 | `outside_geo_boundary` | — | Event location (region or locality) is outside the configured geographic boundary. In `reject` mode this is a hard error (400); in `review` mode it is a warning that routes the event to the review queue. |
-| `ambiguous_year_far_future` | — | Event date has an inferred year (no explicit year in source) and falls beyond `VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS` (default 60). Routes the event to review to confirm the correct year. |
+| `too_far_future` | — | A schedule start falls beyond `VALIDATION_MAX_FUTURE_DAYS` (default 730). |
+| `ambiguous_year_far_future` | — | A schedule start has an inferred year and falls beyond `VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS` (default 60). Routes the event to review to confirm the correct year. |
+
+Date plausibility uses every explicit occurrence start, or the event's
+top-level start for a standalone schedule. All-day starts use calendar days
+in the occurrence or node time zone. Timed starts use elapsed time.
+Each future-date warning code is emitted once per event.
 
 ---
 
