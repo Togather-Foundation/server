@@ -59,7 +59,10 @@ func (s *IngestService) checkResolvedVenueBoundary(ctx context.Context, input Ev
 		}
 		place, err := s.resolveCanonicalEventPlace(ctx, s.repo, PlaceInput{ID: occurrence.VenueID})
 		if err != nil {
-			return err
+			// A missing or malformed occurrence venue is reported by the normal
+			// occurrence writer with its index. Feed-ID dedup historically skips
+			// occurrence writes, so do not make that path fail early.
+			continue
 		}
 		if boundaryErr := checkPlaceBoundary(place, s.geoBoundaryConfig); boundaryErr != nil {
 			return boundaryErr

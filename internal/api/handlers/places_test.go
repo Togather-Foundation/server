@@ -6,8 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/places"
 	domainScraper "github.com/Togather-Foundation/server/internal/domain/scraper"
 	"github.com/stretchr/testify/require"
@@ -16,6 +18,7 @@ import (
 type stubPlacesRepo struct {
 	listFn      func(filters places.Filters, pagination places.Pagination) (places.ListResult, error)
 	getFn       func(ulid string) (*places.Place, error)
+	updateFn    func(ulid string, params places.UpdatePlaceParams) (*places.Place, error)
 	tombstoneFn func(ulid string) (*places.Tombstone, error)
 }
 
@@ -42,8 +45,47 @@ func (s stubPlacesRepo) GetTombstoneByULID(_ context.Context, ulid string) (*pla
 	return s.tombstoneFn(ulid)
 }
 
-func (s stubPlacesRepo) Update(_ context.Context, _ string, _ places.UpdatePlaceParams) (*places.Place, error) {
+func (s stubPlacesRepo) Update(_ context.Context, ulid string, params places.UpdatePlaceParams) (*places.Place, error) {
+	if s.updateFn != nil {
+		return s.updateFn(ulid, params)
+	}
 	return nil, errors.New("not implemented")
+}
+
+func TestAdminUpdatePlaceRejectsOutsideAddress(t *testing.T) {
+	const ulid = "01HTEST0000000000000000001"
+	for _, mode := range []string{"reject", "review"} {
+		t.Run(mode, func(t *testing.T) {
+			updateCalls := 0
+			repo := stubPlacesRepo{
+				getFn: func(string) (*places.Place, error) {
+					return &places.Place{ULID: ulid}, nil
+				},
+				updateFn: func(string, places.UpdatePlaceParams) (*places.Place, error) {
+					updateCalls++
+					return nil, errors.New("outside update reached storage")
+				},
+			}
+			h := NewAdminHandler(nil, nil, places.NewService(repo).WithGeographicBoundaryConfig(config.GeographicBoundaryConfig{
+				Localities: []string{"Toronto"}, Mode: mode,
+			}), nil, nil, nil, "test", "https://example.org")
+			path := "/api/v1/admin/places/" + ulid
+			req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(`{"city":"Montreal"}`))
+			req.SetPathValue("id", ulid)
+			res := httptest.NewRecorder()
+			h.UpdatePlace(res, req)
+			require.Equal(t, http.StatusBadRequest, res.Code)
+			require.Equal(t, "application/problem+json", res.Header().Get("Content-Type"))
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body))
+			require.Equal(t, "https://sel.events/problems/validation-error", body["type"])
+			require.Equal(t, "Place address outside geographic boundary", body["title"])
+			require.Equal(t, float64(http.StatusBadRequest), body["status"])
+			require.Equal(t, path, body["instance"])
+			require.Contains(t, body["detail"], "outside geographic boundary")
+			require.Zero(t, updateCalls)
+		})
+	}
 }
 
 func (s stubPlacesRepo) MarkEnriched(_ context.Context, _ string) error {

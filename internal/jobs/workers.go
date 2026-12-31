@@ -292,6 +292,7 @@ var _ IdentityRecorder = (*identity.Store)(nil)
 type PlaceUpdater interface {
 	GetByULID(ctx context.Context, ulid string) (*places.Place, error)
 	Update(ctx context.Context, ulid string, params places.UpdatePlaceParams) (*places.Place, error)
+	ValidateAddress(city, region string) error
 	MarkEnriched(ctx context.Context, ulid string) error
 }
 
@@ -508,22 +509,54 @@ func (w EnrichmentWorker) Work(ctx context.Context, job *river.Job[EnrichmentArg
 		params.Region = setIfEmpty(current.Region, region)
 		params.PostalCode = setIfEmpty(current.PostalCode, postalCode)
 		params.Country = setIfEmpty(current.Country, country)
+		if city != "" || region != "" {
+			if err := w.PlaceService.ValidateAddress(city, region); err != nil {
+				logger.Warn("skipping out-of-boundary place address from enrichment",
+					"entity_id", args.EntityID,
+					"identifier_uri", args.IdentifierURI,
+					"error", err,
+				)
+				params.StreetAddress, params.City, params.Region = nil, nil, nil
+				params.PostalCode, params.Country = nil, nil
+			}
+		}
 
 		if params.Description == nil && params.URL == nil && params.StreetAddress == nil &&
 			params.City == nil && params.Region == nil && params.PostalCode == nil && params.Country == nil {
-			logger.Info("no new place fields to update (all already populated)",
+			logger.Info("no eligible place fields to update",
 				"entity_id", args.EntityID,
 				"identifier_uri", args.IdentifierURI,
 			)
 			break
 		}
 
-		if _, err := w.PlaceService.Update(ctx, args.EntityID, params); err != nil {
+		_, err = w.PlaceService.Update(ctx, args.EntityID, params)
+		updated := err == nil
+		var outside *events.ErrOutsideGeographicBoundary
+		if errors.As(err, &outside) {
+			// Artsdata may describe an out-of-scope venue. Keep independent
+			// description and URL enrichment while refusing its address.
+			logger.Warn("skipping out-of-boundary place address from enrichment",
+				"entity_id", args.EntityID,
+				"identifier_uri", args.IdentifierURI,
+				"error", err,
+			)
+			params.StreetAddress, params.City, params.Region = nil, nil, nil
+			params.PostalCode, params.Country = nil, nil
+			if params.Description != nil || params.URL != nil {
+				_, err = w.PlaceService.Update(ctx, args.EntityID, params)
+				updated = err == nil
+			} else {
+				err = nil
+				updated = false
+			}
+		}
+		if err != nil {
 			logger.Warn("failed to update place from enrichment",
 				"entity_id", args.EntityID,
 				"error", err,
 			)
-		} else {
+		} else if updated {
 			logger.Info("place updated from enrichment",
 				"entity_id", args.EntityID,
 			)

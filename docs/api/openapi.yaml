@@ -4870,6 +4870,10 @@ paths:
     put:
       operationId: adminUpdatePlace
       summary: Update a place (admin)
+      description: |
+        Address edits are checked against the node's configured geographic boundary
+        using the resulting locality and region. An out-of-boundary edit returns 400 in both
+        event boundary modes. The event review queue applies to event submissions.
       tags: [Admin]
       x-internal: true
       security:

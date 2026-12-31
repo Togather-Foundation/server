@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,6 +120,159 @@ func TestIngestService_GeographicBoundaryMode(t *testing.T) {
 
 			if result.NeedsReview != tt.wantNeedsReview {
 				t.Errorf("NeedsReview = %v, want %v", result.NeedsReview, tt.wantNeedsReview)
+			}
+		})
+	}
+}
+
+type resolvedVenueTransaction struct {
+	Repository
+	place      *PlaceRecord
+	rolledBack bool
+	committed  bool
+}
+
+func (r *resolvedVenueTransaction) UpsertPlace(context.Context, PlaceCreateParams) (*PlaceRecord, error) {
+	return r.place, nil
+}
+func (r *resolvedVenueTransaction) Commit(context.Context) error   { r.committed = true; return nil }
+func (r *resolvedVenueTransaction) Rollback(context.Context) error { r.rolledBack = true; return nil }
+
+type resolvedVenueRepository struct {
+	Repository
+	transactions []*resolvedVenueTransaction
+	place        *PlaceRecord
+}
+
+func (r *resolvedVenueRepository) BeginTx(context.Context) (Repository, TxCommitter, error) {
+	tx := &resolvedVenueTransaction{Repository: r.Repository, place: r.place}
+	r.transactions = append(r.transactions, tx)
+	return tx, tx, nil
+}
+
+func TestIngestService_PostResolutionBoundaryRollsBack(t *testing.T) {
+	for _, mode := range []string{"reject", "review"} {
+		t.Run(mode, func(t *testing.T) {
+			base := NewMockRepository()
+			repo := &resolvedVenueRepository{Repository: base, place: &PlaceRecord{ID: "resolved-id", ULID: "01ARZ3NDEKTSV4RRFFQ69G5FAV", Name: "Unexpected venue", AddressLocality: "Laval", AddressRegion: "QC"}}
+			service := NewIngestService(repo, "https://test.com", "America/Toronto", config.ValidationConfig{AllowTestDomains: true}, zerolog.Nop())
+			service.WithGeographicBoundaryConfig(config.GeographicBoundaryConfig{Regions: []string{"ON"}, Mode: mode})
+			input := EventInput{Name: "Post resolution venue", StartDate: time.Now().Add(24 * time.Hour).Format(time.RFC3339), License: "CC0-1.0", Location: &PlaceInput{Name: "Unexpected venue"}}
+			result, err := service.Ingest(context.Background(), input)
+			if len(repo.transactions) == 0 {
+				t.Fatal("place resolution did not use a transaction")
+			}
+			if mode == "reject" {
+				if err == nil {
+					t.Fatal("resolved outside venue passed")
+				}
+				if !repo.transactions[0].rolledBack || repo.transactions[0].committed {
+					t.Fatal("rejected place transaction was not rolled back")
+				}
+				if len(base.events) != 0 {
+					t.Fatal("event was created")
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !repo.transactions[0].committed || result.Event.LifecycleState != "pending_review" {
+					t.Fatal("review venue was published or place not committed")
+				}
+			}
+		})
+	}
+}
+
+func TestIngestService_FuzzyVenueBoundaryBeforeInsert(t *testing.T) {
+	for _, mode := range []string{"reject", "review"} {
+		t.Run(mode, func(t *testing.T) {
+			repo := NewMockRepository()
+			city, region := "Laval", "QC"
+			repo.SetSimilarPlaces([]SimilarPlaceCandidate{{ID: "existing-id", ULID: "01ARZ3NDEKTSV4RRFFQ69G5FAV", Name: "Similar venue", Similarity: 0.99, AddressLocality: &city, AddressRegion: &region}})
+			service := NewIngestService(repo, "https://test.com", "America/Toronto", config.ValidationConfig{AllowTestDomains: true}, zerolog.Nop())
+			service.WithGeographicBoundaryConfig(config.GeographicBoundaryConfig{Regions: []string{"ON"}, Mode: mode})
+			service.WithDedupConfig(config.DedupConfig{PlaceReviewThreshold: 0.6, PlaceAutoMergeThreshold: 0.95})
+			input := EventInput{Name: "Fuzzy venue event", StartDate: time.Now().Add(24 * time.Hour).Format(time.RFC3339), License: "CC0-1.0", Location: &PlaceInput{Name: "New venue"}}
+			result, err := service.Ingest(context.Background(), input)
+			if mode == "reject" {
+				if err == nil {
+					t.Fatal("fuzzy outside venue passed")
+				}
+				if len(repo.placeParams) != 0 || len(repo.events) != 0 {
+					t.Fatal("rejection left a place or event row")
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if result.Event.LifecycleState != "pending_review" {
+					t.Fatal("fuzzy outside venue published")
+				}
+			}
+		})
+	}
+}
+
+func TestIngestService_OccurrenceVenueErrorAfterDedup(t *testing.T) {
+	repo := NewMockRepository()
+	service := NewIngestService(repo, "https://test.com", "America/Toronto", config.ValidationConfig{AllowTestDomains: true}, zerolog.Nop())
+	service.WithGeographicBoundaryConfig(config.GeographicBoundaryConfig{Regions: []string{"ON"}, Mode: "reject"})
+	input := EventInput{Name: "Occurrence error", StartDate: time.Now().Add(24 * time.Hour).Format(time.RFC3339), License: "CC0-1.0", VirtualLocation: &VirtualLocationInput{URL: "https://example.com/watch"}, Occurrences: []OccurrenceInput{{StartDate: time.Now().Add(24 * time.Hour).Format(time.RFC3339), VenueID: "https://test.com/places/01ARZ3NDEKTSV4RRFFQ69G5FAV"}}}
+	_, err := service.Ingest(context.Background(), input)
+	if err == nil || !strings.Contains(err.Error(), "create occurrence[0]") {
+		t.Fatalf("want indexed occurrence error, got %v", err)
+	}
+	// A feed-ID match returns the existing event before occurrence creation.
+	// A stale venue reference in a later scrape must retain that behavior.
+	valid := input
+	valid.Occurrences = []OccurrenceInput{{StartDate: input.StartDate}}
+	valid.Source = &SourceInput{URL: "https://example.com/feed", EventID: "occurrence-1"}
+	first, err := service.Ingest(context.Background(), valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate := input
+	duplicate.Source = valid.Source
+	second, err := service.Ingest(context.Background(), duplicate)
+	if err != nil || !second.IsDuplicate || second.Event.ULID != first.Event.ULID {
+		t.Fatalf("stale duplicate venue must return existing event: result=%+v err=%v", second, err)
+	}
+}
+
+func TestPublishWithheldVenueResolvedBoundary(t *testing.T) {
+	for _, mode := range []string{"reject", "review"} {
+		t.Run(mode, func(t *testing.T) {
+			repo := NewMockRepository()
+			const ulid = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+			place := &PlaceRecord{ID: "place-id", ULID: ulid, Name: "Reveal venue", AddressLocality: "Laval", AddressRegion: "QC"}
+			repo.mu.Lock()
+			repo.places["Reveal venue"] = place
+			repo.mu.Unlock()
+			start := time.Now().Add(24 * time.Hour).UTC().Truncate(time.Second)
+			existing := &Event{ID: "event-id", ULID: "01ARZ3NDEKTSV4RRFFQ69G5FAA", Name: "Withheld event", LifecycleState: "published", PublicLocality: &PublicLocality{AddressLocality: "Toronto", AddressRegion: "ON"}, Occurrences: []Occurrence{{ID: "occ-id", StartTime: start, VenueWithheld: true}}}
+			repo.AddExistingEvent("https://example.com/feed", "event-1", "source-id", existing)
+			service := NewIngestService(repo, "https://test.com", "America/Toronto", config.ValidationConfig{AllowTestDomains: true}, zerolog.Nop())
+			service.WithGeographicBoundaryConfig(config.GeographicBoundaryConfig{Regions: []string{"ON"}, Mode: mode})
+			input := EventInput{Name: existing.Name, StartDate: start.Format(time.RFC3339), Location: &PlaceInput{Name: place.Name}, Source: &SourceInput{URL: "https://example.com/feed", EventID: "event-1"}}
+			published, _, err := service.publishWithheldVenues(context.Background(), existing, input, UpdateEventParams{}, "source-id", "", withheldVenueReview{original: input})
+			if mode == "reject" {
+				if err == nil || published != nil {
+					t.Fatalf("outside withheld venue was revealed: %v", err)
+				}
+				if existing.LifecycleState != "published" {
+					t.Fatal("rejected reveal changed event")
+				}
+			} else {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if published == nil || published.LifecycleState != "pending_review" {
+					t.Fatal("outside withheld venue was published")
+				}
+				if len(repo.reviewQueue) == 0 {
+					t.Fatal("missing review row")
+				}
 			}
 		})
 	}

@@ -422,7 +422,7 @@ The Artsdata reconciliation adapter is implemented in the following locations:
 4. Raw Artsdata scores (unbounded, e.g. 1247 for exact match) are normalized to 0.0-1.0 via `normalizeArtsdataScore()` — `match=true` → 0.99, others → `score/15.0` capped at 0.95
 5. Results classified by confidence: >=0.95 with `match=true` → `auto_high`, >=0.80 → `auto_low`, <0.80 → rejected
 6. Matches stored in `entity_identifiers`, results cached in `reconciliation_cache` (both positive and negative)
-7. High-confidence matches enqueue `EnrichmentArgs` job → `EnrichmentWorker` dereferences the Artsdata URI, extracts `sameAs` links (stored as additional `entity_identifiers`), and conservatively fills empty fields on the local place/org (description, URL, address components)
+7. High-confidence matches enqueue `EnrichmentArgs` job → `EnrichmentWorker` dereferences the Artsdata URI, extracts `sameAs` links (stored as additional `entity_identifiers`), and conservatively fills empty fields on the local place/org (description, URL, address components). When a candidate place address falls outside the node boundary, the worker skips those address fields and continues with independent description and URL updates.
 8. On a successful dereference `EnrichmentWorker` sets `places.enriched_at` / `organizations.enriched_at = now()`. Before dereferencing, it skips entities whose `enriched_at` is within `ARTSDATA_ENRICH_REFRESH_DAYS` (default 30) — avoiding repeat dereference GETs for busy venues — while entities with `enriched_at` NULL always enrich.
 
 ### Bulk Reconciliation

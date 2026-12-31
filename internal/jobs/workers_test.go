@@ -588,12 +588,20 @@ func (m *mockIdentityRecorder) RecordObservation(ctx context.Context, ref identi
 }
 
 type mockPlaceUpdater struct {
-	getFunc     func(ctx context.Context, ulid string) (*places.Place, error)
-	updateFunc  func(ctx context.Context, ulid string, params places.UpdatePlaceParams) (*places.Place, error)
-	markFunc    func(ctx context.Context, ulid string) error
-	getCalls    int
-	updateCalls int
-	markCalls   int
+	getFunc             func(ctx context.Context, ulid string) (*places.Place, error)
+	updateFunc          func(ctx context.Context, ulid string, params places.UpdatePlaceParams) (*places.Place, error)
+	validateAddressFunc func(city, region string) error
+	markFunc            func(ctx context.Context, ulid string) error
+	getCalls            int
+	updateCalls         int
+	markCalls           int
+}
+
+func (m *mockPlaceUpdater) ValidateAddress(city, region string) error {
+	if m.validateAddressFunc != nil {
+		return m.validateAddressFunc(city, region)
+	}
+	return nil
 }
 
 func (m *mockPlaceUpdater) GetByULID(ctx context.Context, ulid string) (*places.Place, error) {
@@ -618,6 +626,85 @@ func (m *mockPlaceUpdater) MarkEnriched(ctx context.Context, ulid string) error 
 		return m.markFunc(ctx, ulid)
 	}
 	return nil
+}
+
+func TestEnrichmentWorker_OutsidePlaceAddressKeepsNonGeographicFields(t *testing.T) {
+	entity := &artsdata.EntityData{
+		ID:          "http://kg.artsdata.ca/resource/K-outside",
+		Description: "Venue description",
+		Address: &artsdata.Address{
+			StreetAddress:   "1 Outside Street",
+			AddressLocality: "Montreal",
+			AddressRegion:   "QC",
+			PostalCode:      "H1A 1A1",
+			AddressCountry:  "CA",
+		},
+	}
+	deref := &mockEntityDereferencer{dereferenceFunc: func(context.Context, string) (*artsdata.EntityData, error) {
+		return entity, nil
+	}}
+	var got places.UpdatePlaceParams
+	placeService := &mockPlaceUpdater{
+		getFunc: func(context.Context, string) (*places.Place, error) {
+			return &places.Place{ULID: "01P", City: "Toronto", Region: "ON"}, nil
+		},
+		validateAddressFunc: func(city, region string) error {
+			return events.CheckGeographicBoundary(events.EventInput{Location: &events.PlaceInput{
+				AddressLocality: city, AddressRegion: region,
+			}}, config.GeographicBoundaryConfig{Localities: []string{"Toronto"}, Regions: []string{"ON"}})
+		},
+		updateFunc: func(_ context.Context, _ string, params places.UpdatePlaceParams) (*places.Place, error) {
+			got = params
+			return &places.Place{ULID: "01P"}, nil
+		},
+	}
+	worker := EnrichmentWorker{
+		Pool: fakePool(), ReconciliationService: deref,
+		IdentifierStore: &mockIdentityRecorder{}, PlaceService: placeService,
+	}
+	if err := worker.Work(context.Background(), makeEnrichmentJob("place", "01P", entity.ID)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if placeService.updateCalls != 1 || got.Description == nil || *got.Description != entity.Description {
+		t.Fatalf("non-geographic enrichment not preserved: calls=%d params=%+v", placeService.updateCalls, got)
+	}
+	if got.StreetAddress != nil || got.City != nil || got.Region != nil || got.PostalCode != nil || got.Country != nil {
+		t.Fatalf("outside address fields reached place update: %+v", got)
+	}
+}
+
+func TestEnrichmentWorker_OutsideStoredPlaceAddressRetriesDescriptionOnly(t *testing.T) {
+	entity := &artsdata.EntityData{
+		ID: "http://kg.artsdata.ca/resource/K-outside-stored", Description: "Venue description",
+		Address: &artsdata.Address{StreetAddress: "1 Outside Street"},
+	}
+	deref := &mockEntityDereferencer{dereferenceFunc: func(context.Context, string) (*artsdata.EntityData, error) {
+		return entity, nil
+	}}
+	placeService := &mockPlaceUpdater{
+		getFunc: func(context.Context, string) (*places.Place, error) {
+			return &places.Place{ULID: "01P", City: "Montreal", Region: "QC"}, nil
+		},
+		updateFunc: func(_ context.Context, _ string, params places.UpdatePlaceParams) (*places.Place, error) {
+			if params.StreetAddress != nil {
+				return nil, &events.ErrOutsideGeographicBoundary{Field: "region", Value: "QC", AllowedList: []string{"ON"}}
+			}
+			if params.Description == nil || *params.Description != entity.Description {
+				t.Fatalf("description lost on address rejection: %+v", params)
+			}
+			return &places.Place{ULID: "01P"}, nil
+		},
+	}
+	worker := EnrichmentWorker{
+		Pool: fakePool(), ReconciliationService: deref,
+		IdentifierStore: &mockIdentityRecorder{}, PlaceService: placeService,
+	}
+	if err := worker.Work(context.Background(), makeEnrichmentJob("place", "01P", entity.ID)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if placeService.updateCalls != 2 {
+		t.Fatalf("expected address rejection then description retry, got %d updates", placeService.updateCalls)
+	}
 }
 
 type mockOrgUpdater struct {

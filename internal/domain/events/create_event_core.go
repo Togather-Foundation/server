@@ -528,17 +528,58 @@ func (s *IngestService) createEventCore(
 
 	// ── 7. Place resolution (Layer 1 + 2, optional Layer 3 fuzzy dedup) ──────
 	if validated.Location != nil {
-		writeRepo := s.repo
-		if opts.TxRepo != nil {
-			writeRepo = opts.TxRepo
+		// Check fuzzy targets before inserting a new place. A reject-mode
+		// boundary failure must not commit an orphan place row.
+		var similar []SimilarPlaceCandidate
+		if locationID(validated.Location) == "" && strings.TrimSpace(validated.Location.Name) != "" && s.dedupConfig.PlaceReviewThreshold > 0 {
+			exact, _, lookupErr := s.resolvePrimaryEventPlace(ctx, s.repo, nil, *validated.Location)
+			if lookupErr != nil && !errors.Is(lookupErr, ErrNotFound) {
+				return nil, lookupErr
+			}
+			if exact == nil {
+				similar, err = s.findSimilarEventPlaces(ctx, s.repo, *validated.Location, "")
+				if err != nil {
+					s.logger.Warn().Err(err).Str("place_name", validated.Location.Name).Msg("Place similarity check failed, continuing")
+					similar = nil
+				} else if len(similar) > 0 && similar[0].Similarity >= s.dedupConfig.PlaceAutoMergeThreshold {
+					best := similar[0]
+					mergeTarget := &PlaceRecord{AddressLocality: derefString(best.AddressLocality), AddressRegion: derefString(best.AddressRegion)}
+					if boundaryError := checkPlaceBoundary(mergeTarget, s.geoBoundaryConfig); boundaryError != nil {
+						if s.geoBoundaryConfig.Mode != "review" {
+							return nil, boundaryError
+						}
+						if boundaryErr == nil && resolvedBoundaryErr == nil {
+							warnings = append(warnings, boundaryWarning(boundaryError, s.geoBoundaryConfig.Mode))
+						}
+						needsReview = true
+					}
+				}
+			}
 		}
-		place, generatedPlaceULID, err := s.resolvePrimaryEventPlace(ctx, s.repo, writeRepo, *validated.Location)
+
+		// The actual upsert may resolve a different stored place than the
+		// read-only preflight. Keep it transactional until its address is checked.
+		placeRepo := opts.TxRepo
+		var placeTx TxCommitter
+		if placeRepo == nil {
+			placeRepo, placeTx, err = s.repo.BeginTx(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("begin place transaction: %w", err)
+			}
+		}
+		place, generatedPlaceULID, err := s.resolvePrimaryEventPlace(ctx, placeRepo, placeRepo, *validated.Location)
 		if err != nil {
+			if placeTx != nil {
+				_ = placeTx.Rollback(ctx)
+			}
 			return nil, err
 		}
 		if place != nil {
 			if err := checkPlaceBoundary(place, s.geoBoundaryConfig); err != nil {
 				if s.geoBoundaryConfig.Mode != "review" {
+					if placeTx != nil {
+						_ = placeTx.Rollback(ctx)
+					}
 					return nil, err
 				}
 				if boundaryErr == nil && resolvedBoundaryErr == nil {
@@ -546,110 +587,99 @@ func (s *IngestService) createEventCore(
 				}
 				needsReview = true
 			}
+		}
+		if placeTx != nil {
+			if err := placeTx.Commit(ctx); err != nil {
+				_ = placeTx.Rollback(ctx)
+				return nil, fmt.Errorf("commit place resolution: %w", err)
+			}
+		}
+		if place != nil {
 			params.PrimaryVenueID = &place.ID
 			placeULID = place.ULID
 
 			// Layer 3: Fuzzy place dedup (only when a NEW place was just created)
 			if generatedPlaceULID != "" && place.ULID == generatedPlaceULID && s.dedupConfig.PlaceReviewThreshold > 0 {
-				filtered, err := s.findSimilarEventPlaces(ctx, s.repo, *validated.Location, place.ID)
-				if err != nil {
-					s.logger.Warn().Err(err).
-						Str("place_name", validated.Location.Name).
-						Msg("Place similarity check failed, continuing")
-				} else {
-					if len(filtered) > 0 {
-						best := filtered[0]
-						if best.Similarity >= s.dedupConfig.PlaceAutoMergeThreshold {
-							// The merge target becomes the persisted venue. Check it
-							// before mutating either place.
-							mergeTarget := &PlaceRecord{
-								AddressLocality: derefString(best.AddressLocality),
-								AddressRegion:   derefString(best.AddressRegion),
-							}
-							if boundaryError := checkPlaceBoundary(mergeTarget, s.geoBoundaryConfig); boundaryError != nil {
-								if s.geoBoundaryConfig.Mode != "review" {
-									return nil, boundaryError
-								}
-								warnings = append(warnings, boundaryWarning(boundaryError, s.geoBoundaryConfig.Mode))
-								needsReview = true
-							}
-							mergeResult, mergeErr := mergePlacesTombstoned(ctx, s.repo, s.nodeDomain, place.ID, best.ID)
-							if mergeErr != nil {
-								s.logger.Warn().Err(mergeErr).
+				filtered := similar
+				if len(filtered) > 0 {
+					best := filtered[0]
+					if best.Similarity >= s.dedupConfig.PlaceAutoMergeThreshold {
+						mergeResult, mergeErr := mergePlacesTombstoned(ctx, s.repo, s.nodeDomain, place.ID, best.ID)
+						if mergeErr != nil {
+							s.logger.Warn().Err(mergeErr).
+								Str("duplicate_place", place.ULID).
+								Str("primary_place", best.ULID).
+								Msg("Place auto-merge failed, continuing with new place")
+						} else {
+							if mergeResult.AlreadyMerged {
+								s.logger.Info().
+									Str("duplicate_place", place.ULID).
+									Str("canonical_place", mergeResult.CanonicalID).
+									Msg("Place already merged by concurrent operation, using canonical")
+							} else {
+								s.logger.Info().
 									Str("duplicate_place", place.ULID).
 									Str("primary_place", best.ULID).
-									Msg("Place auto-merge failed, continuing with new place")
-							} else {
-								if mergeResult.AlreadyMerged {
-									s.logger.Info().
-										Str("duplicate_place", place.ULID).
-										Str("canonical_place", mergeResult.CanonicalID).
-										Msg("Place already merged by concurrent operation, using canonical")
-								} else {
-									s.logger.Info().
-										Str("duplicate_place", place.ULID).
-										Str("primary_place", best.ULID).
-										Float64("similarity", best.Similarity).
-										Msg("Auto-merged duplicate place")
-								}
-								params.PrimaryVenueID = &mergeResult.CanonicalID
+									Float64("similarity", best.Similarity).
+									Msg("Auto-merged duplicate place")
 							}
-						} else {
-							matches := make([]map[string]any, 0, len(filtered))
-							for _, c := range filtered {
-								match := map[string]any{
-									"ulid":       c.ULID,
-									"name":       c.Name,
-									"similarity": c.Similarity,
-								}
-								if c.AddressStreet != nil {
-									match["address_street"] = *c.AddressStreet
-								}
-								if c.AddressLocality != nil {
-									match["address_locality"] = *c.AddressLocality
-								}
-								if c.AddressRegion != nil {
-									match["address_region"] = *c.AddressRegion
-								}
-								if c.PostalCode != nil {
-									match["postal_code"] = *c.PostalCode
-								}
-								if c.URL != nil {
-									match["url"] = *c.URL
-								}
-								if c.Telephone != nil {
-									match["telephone"] = *c.Telephone
-								}
-								if c.Email != nil {
-									match["email"] = *c.Email
-								}
-								matches = append(matches, match)
-							}
-							placeDetails := map[string]any{
-								"matches":        matches,
-								"new_place_ulid": place.ULID,
-								"new_place_name": validated.Location.Name,
-							}
-							if validated.Location.StreetAddress != "" {
-								placeDetails["new_place_street"] = validated.Location.StreetAddress
-							}
-							if validated.Location.AddressLocality != "" {
-								placeDetails["new_place_locality"] = validated.Location.AddressLocality
-							}
-							if validated.Location.AddressRegion != "" {
-								placeDetails["new_place_region"] = validated.Location.AddressRegion
-							}
-							if validated.Location.PostalCode != "" {
-								placeDetails["new_place_postal_code"] = validated.Location.PostalCode
-							}
-							warnings = append(warnings, ValidationWarning{
-								Field:   "location.name",
-								Message: fmt.Sprintf("Possible duplicate place: found %d similar place(s) in the same area", len(filtered)),
-								Code:    "place_possible_duplicate",
-								Details: placeDetails,
-							})
-							needsReview = needsReview || warningRequiresReview("place_possible_duplicate", suppressedWarnings)
+							params.PrimaryVenueID = &mergeResult.CanonicalID
 						}
+					} else {
+						matches := make([]map[string]any, 0, len(filtered))
+						for _, c := range filtered {
+							match := map[string]any{
+								"ulid":       c.ULID,
+								"name":       c.Name,
+								"similarity": c.Similarity,
+							}
+							if c.AddressStreet != nil {
+								match["address_street"] = *c.AddressStreet
+							}
+							if c.AddressLocality != nil {
+								match["address_locality"] = *c.AddressLocality
+							}
+							if c.AddressRegion != nil {
+								match["address_region"] = *c.AddressRegion
+							}
+							if c.PostalCode != nil {
+								match["postal_code"] = *c.PostalCode
+							}
+							if c.URL != nil {
+								match["url"] = *c.URL
+							}
+							if c.Telephone != nil {
+								match["telephone"] = *c.Telephone
+							}
+							if c.Email != nil {
+								match["email"] = *c.Email
+							}
+							matches = append(matches, match)
+						}
+						placeDetails := map[string]any{
+							"matches":        matches,
+							"new_place_ulid": place.ULID,
+							"new_place_name": validated.Location.Name,
+						}
+						if validated.Location.StreetAddress != "" {
+							placeDetails["new_place_street"] = validated.Location.StreetAddress
+						}
+						if validated.Location.AddressLocality != "" {
+							placeDetails["new_place_locality"] = validated.Location.AddressLocality
+						}
+						if validated.Location.AddressRegion != "" {
+							placeDetails["new_place_region"] = validated.Location.AddressRegion
+						}
+						if validated.Location.PostalCode != "" {
+							placeDetails["new_place_postal_code"] = validated.Location.PostalCode
+						}
+						warnings = append(warnings, ValidationWarning{
+							Field:   "location.name",
+							Message: fmt.Sprintf("Possible duplicate place: found %d similar place(s) in the same area", len(filtered)),
+							Code:    "place_possible_duplicate",
+							Details: placeDetails,
+						})
+						needsReview = needsReview || warningRequiresReview("place_possible_duplicate", suppressedWarnings)
 					}
 				}
 			}
@@ -701,9 +731,11 @@ func (s *IngestService) createEventCore(
 
 	// ── 9. Organizer resolution (with optional Layer 3 fuzzy dedup) ──────────
 	if validated.Organizer != nil && validated.Organizer.Name != "" {
-		dbRepo := s.repo
+		// Keep the existing organizer merge path until it can share this
+		// transaction; its merge helper opens its own transaction.
+		orgRepo := s.repo
 		if opts.TxRepo != nil {
-			dbRepo = opts.TxRepo
+			orgRepo = opts.TxRepo
 		}
 		generatedOrgULID, err := ids.NewULID()
 		if err != nil {
@@ -717,7 +749,7 @@ func (s *IngestService) createEventCore(
 			addressRegion = validated.Location.AddressRegion
 			addressCountry = validated.Location.AddressCountry
 		}
-		org, err := dbRepo.UpsertOrganization(ctx, OrganizationCreateParams{
+		org, err := orgRepo.UpsertOrganization(ctx, OrganizationCreateParams{
 			EntityCreateFields: EntityCreateFields{
 				ULID:            generatedOrgULID,
 				Name:            validated.Organizer.Name,

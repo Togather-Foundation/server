@@ -981,6 +981,11 @@ func (h *AdminHandler) UpdatePlace(w http.ResponseWriter, r *http.Request) {
 			problem.Write(w, r, http.StatusNotFound, "https://sel.events/problems/not-found", "Place not found", err, h.Env)
 			return
 		}
+		var outside *events.ErrOutsideGeographicBoundary
+		if errors.As(err, &outside) {
+			problem.Write(w, r, http.StatusBadRequest, "https://sel.events/problems/validation-error", "Place address outside geographic boundary", err, h.Env)
+			return
+		}
 		problem.Write(w, r, http.StatusInternalServerError, "https://sel.events/problems/server-error", "Server error", err, h.Env)
 		return
 	}

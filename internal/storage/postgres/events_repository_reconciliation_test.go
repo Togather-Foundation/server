@@ -8,6 +8,7 @@ import (
 
 	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain/events"
+	"github.com/Togather-Foundation/server/internal/domain/places"
 	"github.com/Togather-Foundation/server/tests/testhelpers/clock"
 
 	"github.com/oklog/ulid/v2"
@@ -505,4 +506,35 @@ func TestUpsertOrganizationReconciliation(t *testing.T) {
 			require.Equal(t, firstOrg.ULID, org.ULID)
 		}
 	})
+}
+
+func TestPublishedVenueCannotAcquireOutsideAddress(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewEventRepository(pool, zerolog.Nop())
+	boundary := config.GeographicBoundaryConfig{Localities: []string{"Toronto"}, Regions: []string{"Ontario"}, Mode: "reject"}
+	ingest := events.NewIngestService(repo, "sel.togather.foundation", "America/Toronto", config.ValidationConfig{MaxFutureDays: 365}, zerolog.Nop()).
+		WithGeographicBoundaryConfig(boundary)
+	result, err := ingest.Ingest(ctx, events.EventInput{
+		Name:        "Evening concert at Boundary Studio",
+		Description: "Live community music at the studio.",
+		StartDate:   clock.FutureTime(1).Format(time.RFC3339),
+		Location:    &events.PlaceInput{Name: "Boundary Studio"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "published", result.Event.LifecycleState)
+	require.NotEmpty(t, result.PlaceULID)
+
+	placeService := places.NewService(&PlaceRepository{pool: pool}).WithGeographicBoundaryConfig(boundary)
+	city, region := "Laval", "QC"
+	_, err = placeService.Update(ctx, result.PlaceULID, places.UpdatePlaceParams{City: &city, Region: &region})
+	var outside *events.ErrOutsideGeographicBoundary
+	require.ErrorAs(t, err, &outside)
+	published, err := events.NewService(repo).GetPublicByULID(ctx, result.Event.ULID)
+	require.NoError(t, err)
+	require.NotNil(t, published.PrimaryVenueULID)
+	place, err := placeService.GetByULID(ctx, *published.PrimaryVenueULID)
+	require.NoError(t, err)
+	require.Empty(t, place.City)
+	require.Empty(t, place.Region)
 }

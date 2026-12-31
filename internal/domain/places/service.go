@@ -9,16 +9,27 @@ import (
 	"time"
 
 	paginationpkg "github.com/Togather-Foundation/server/internal/api/pagination"
+	"github.com/Togather-Foundation/server/internal/config"
 	"github.com/Togather-Foundation/server/internal/domain"
+	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/Togather-Foundation/server/internal/domain/ids"
 )
 
 type Service struct {
-	repo Repository
+	repo              Repository
+	geoBoundaryConfig config.GeographicBoundaryConfig
 }
 
 func NewService(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// WithGeographicBoundaryConfig applies the node boundary to place address writes.
+// Place updates have no review queue, so outside addresses are refused in both
+// reject and review modes.
+func (s *Service) WithGeographicBoundaryConfig(cfg config.GeographicBoundaryConfig) *Service {
+	s.geoBoundaryConfig = cfg.WithDefaults()
+	return s
 }
 
 func (s *Service) List(ctx context.Context, filters Filters, pagination Pagination) (ListResult, error) {
@@ -30,7 +41,37 @@ func (s *Service) GetByULID(ctx context.Context, ulid string) (*Place, error) {
 }
 
 func (s *Service) Update(ctx context.Context, ulid string, params UpdatePlaceParams) (*Place, error) {
+	if (params.StreetAddress != nil || params.City != nil || params.Region != nil ||
+		params.PostalCode != nil || params.Country != nil) &&
+		(len(s.geoBoundaryConfig.Localities) > 0 || len(s.geoBoundaryConfig.Regions) > 0) {
+		current, err := s.repo.GetByULID(ctx, ulid)
+		if err != nil {
+			return nil, fmt.Errorf("get place before address update: %w", err)
+		}
+		if current == nil {
+			return nil, ErrNotFound
+		}
+		city, region := current.City, current.Region
+		if params.City != nil {
+			city = *params.City
+		}
+		if params.Region != nil {
+			region = *params.Region
+		}
+		if err := s.ValidateAddress(city, region); err != nil {
+			return nil, fmt.Errorf("update place address: %w", err)
+		}
+	}
 	return s.repo.Update(ctx, ulid, params)
+}
+
+// ValidateAddress checks a prospective place locality and region against the
+// same geographic rules used when events are ingested.
+func (s *Service) ValidateAddress(city, region string) error {
+	return events.CheckGeographicBoundary(events.EventInput{Location: &events.PlaceInput{
+		AddressLocality: city,
+		AddressRegion:   region,
+	}}, s.geoBoundaryConfig)
 }
 
 func (s *Service) MarkEnriched(ctx context.Context, ulid string) error {
