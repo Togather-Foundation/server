@@ -126,10 +126,10 @@ info:
     `RATE_LIMIT_SUBMISSIONS_PER_IP_PER_24H` (default 20 URLs per 24 hours per IP).
 
     ## Geographic Boundaries
-    Events outside the configured geographic scope may be filtered or flagged for review.
-    Boundaries are loaded from a YAML file configurable via `GEOGRAPHIC_BOUNDARY_CONFIG_FILE`
-    (default `configs/boundary.yaml`). The behaviour on out-of-boundary events is controlled
-    by `GEOGRAPHIC_BOUNDARY_MODE` (default `reject`; set to `review` to route to review queue).
+    Event ingest checks submitted locality and region and the geography of resolved physical
+    venues against the boundary loaded from `GEOGRAPHIC_BOUNDARY_CONFIG_FILE`
+    (default `configs/boundary.yaml`). `GEOGRAPHIC_BOUNDARY_MODE` controls the response
+    (default `reject`; set to `review` to route out-of-boundary events to the review queue).
 
     ## Content Negotiation
     API endpoints return JSON/JSON-LD via `Accept` header:
@@ -218,9 +218,9 @@ paths:
         configured localities/regions matches the whole node (all events are
         returned); one outside it matches nothing; a dimension the node does not
         configure is not filtered. When both are omitted, the node's configured
-        scope applies. A boundary may span multiple municipalities. Requests
-        search this node's inventory only; they do not discover events served by
-        other Togather nodes.
+        scope applies. For example, `city=Toronto` can include Mississauga events
+        when both municipalities are within the node's boundary. Requests search
+        this node's inventory only.
 
         Proximity filtering uses `near_lat` and `near_lon` together, with an
         optional `radius` in kilometres. Both coordinates are required if any

@@ -110,20 +110,26 @@ func (s *IngestService) createEventCore(
 	if boundaryErr != nil {
 		switch {
 		case s.geoBoundaryConfig.Mode == "review":
-			warnings = append(warnings, ValidationWarning{
-				Field:   "location",
-				Message: boundaryErr.Error(),
-				Code:    "outside_geo_boundary",
-				Details: map[string]any{
-					"mode": s.geoBoundaryConfig.Mode,
-				},
-			})
+			warnings = append(warnings, boundaryWarning(boundaryErr, s.geoBoundaryConfig.Mode))
 		case validated.PublicLocality == nil && s.resolveLocationOnBoundaryFailure(ctx, &validated):
 			// The offline parse could not place the event, but the geocoder
 			// could. Accept with the resolved address instead of rejecting.
 			boundaryErr = nil
 		default:
 			return nil, boundaryErr
+		}
+	}
+	// Resolve existing physical venues before either early dedup return. The
+	// submitted location can omit its address while the persisted place is
+	// outside the node boundary; occurrence venueIds can differ from the parent.
+	resolvedBoundaryErr := s.checkResolvedVenueBoundary(ctx, validated)
+	if resolvedBoundaryErr != nil {
+		var outside *ErrOutsideGeographicBoundary
+		if s.geoBoundaryConfig.Mode != "review" || !errors.As(resolvedBoundaryErr, &outside) {
+			return nil, resolvedBoundaryErr
+		}
+		if boundaryErr == nil {
+			warnings = append(warnings, boundaryWarning(resolvedBoundaryErr, s.geoBoundaryConfig.Mode))
 		}
 	}
 
@@ -141,6 +147,9 @@ func (s *IngestService) createEventCore(
 	// ignored for gating but still kept in the warnings slice and returned.
 	suppressedWarnings := suppressedWarningSet(validated.SuppressReviewWarnings)
 	needsReview := warningsRequireReview(warnings, suppressedWarnings)
+	if boundaryErr != nil || resolvedBoundaryErr != nil {
+		needsReview = true
+	}
 
 	// Honour scraper-set lifecycle hint
 	if input.LifecycleState == "review" {
@@ -270,7 +279,7 @@ func (s *IngestService) createEventCore(
 				updates.Attributions = additionalLicenseAttributions(existing, attributions)
 				changed = changed || hasAttributionObligations(updates.Attributions)
 				if existing.PublicLocality != nil && validated.Location != nil {
-					review := withheldVenueReview{original: input, warnings: warnings, outsideBoundary: boundaryErr != nil}
+					review := withheldVenueReview{original: input, warnings: warnings, outsideBoundary: boundaryErr != nil || resolvedBoundaryErr != nil}
 					published, placeULID, err := s.publishWithheldVenues(ctx, existing, validated, updates, sourceID, opts.IdempotencyKey, review)
 					if err != nil {
 						return nil, err
@@ -528,6 +537,15 @@ func (s *IngestService) createEventCore(
 			return nil, err
 		}
 		if place != nil {
+			if err := checkPlaceBoundary(place, s.geoBoundaryConfig); err != nil {
+				if s.geoBoundaryConfig.Mode != "review" {
+					return nil, err
+				}
+				if boundaryErr == nil && resolvedBoundaryErr == nil {
+					warnings = append(warnings, boundaryWarning(err, s.geoBoundaryConfig.Mode))
+				}
+				needsReview = true
+			}
 			params.PrimaryVenueID = &place.ID
 			placeULID = place.ULID
 
@@ -542,6 +560,19 @@ func (s *IngestService) createEventCore(
 					if len(filtered) > 0 {
 						best := filtered[0]
 						if best.Similarity >= s.dedupConfig.PlaceAutoMergeThreshold {
+							// The merge target becomes the persisted venue. Check it
+							// before mutating either place.
+							mergeTarget := &PlaceRecord{
+								AddressLocality: derefString(best.AddressLocality),
+								AddressRegion:   derefString(best.AddressRegion),
+							}
+							if boundaryError := checkPlaceBoundary(mergeTarget, s.geoBoundaryConfig); boundaryError != nil {
+								if s.geoBoundaryConfig.Mode != "review" {
+									return nil, boundaryError
+								}
+								warnings = append(warnings, boundaryWarning(boundaryError, s.geoBoundaryConfig.Mode))
+								needsReview = true
+							}
 							mergeResult, mergeErr := mergePlacesTombstoned(ctx, s.repo, s.nodeDomain, place.ID, best.ID)
 							if mergeErr != nil {
 								s.logger.Warn().Err(mergeErr).

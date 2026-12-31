@@ -558,7 +558,7 @@ The alternate `GET /events` URL also supports the flag with
 | `after` | string | Cursor for pagination (`cursor` is accepted as an alias) |
 | `startDate` | ISO 8601 date | Filter events starting on or after this date. Defaults to today when neither date is supplied. |
 | `endDate` | ISO 8601 date | Filter events starting on or before this date (inclusive of the entire endDate day) |
-| `city` | string | Requested city/locality. Each node is single-scope: a city within the node's configured localities (configs/boundary.yaml) matches the whole node, one outside it matches nothing. Not matched against per-event addressLocality. Ignored when the node configures no localities. |
+| `city` | string | Selects the node's geographic scope. A city in `configs/boundary.yaml` matches the whole node, and a city outside it matches nothing. On the Toronto node, `city=Toronto` can include events in other configured municipalities such as Mississauga. The parameter is ignored if the node configures no localities. |
 | `region` | string | Requested region/state, interpreted against the node's configured regions the same way as `city`; ignored when the node configures no regions. |
 | `venueId` | ULID | Filter by specific venue |
 | `organizerId` | ULID | Filter by specific organizer |

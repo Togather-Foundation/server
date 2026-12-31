@@ -646,7 +646,7 @@ ALTER TABLE events ADD CONSTRAINT events_lifecycle_state_check
 | `near_duplicate_of_new_event` | — | Companion warning on the *existing* event during near-dup cross-linking. References the newly ingested event. |
 | `cross_week_series_companion` | — | Same venue, same name, 7-21 local calendar days apart, same local time-of-day (within 30 min). |
 | `exact_duplicate` | — | Layer 1 dedup hash match (generated during consolidate create path only). |
-| `outside_geo_boundary` | — | Event location (region or locality) is outside the configured geographic boundary. In `reject` mode this is a hard error (400); in `review` mode it is a warning that routes the event to the review queue. |
+| `outside_geo_boundary` | — | A submitted location or resolved physical venue has a region or locality outside the configured geographic boundary. In `reject` mode this is a hard error (400); in `review` mode it is a warning that routes the event to the review queue. |
 | `too_far_future` | — | A schedule start falls beyond `VALIDATION_MAX_FUTURE_DAYS` (default 730). |
 | `ambiguous_year_far_future` | — | A schedule start has an inferred year and falls beyond `VALIDATION_AMBIGUOUS_DATE_MAX_FUTURE_DAYS` (default 60). Routes the event to review to confirm the correct year. |
 
@@ -693,7 +693,7 @@ When Layer 2 (pg_trgm) near-duplicate detection matches a new event against one 
 1. Decode JSON payload
 2. Normalize (fix reversed dates)
 3. Validate with warnings (compare original vs normalized)
-4. Geographic boundary check (after validation, before dedup)
+4. Check submitted location and resolved physical venues (primary and occurrence references) before dedup
    a. Reject (400) when GEOGRAPHIC_BOUNDARY_MODE=reject and location is out-of-bound
    b. Add outside_geo_boundary warning when mode=review
 5. Check for existing reviews (deduplication)

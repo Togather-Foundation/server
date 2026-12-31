@@ -129,6 +129,10 @@ func (batchBoundaryRepository) FindByDedupHash(context.Context, string, bool) (*
 	return &events.Event{ULID: "existing-event", Description: "An upcoming concert", LicenseStatus: "cc0"}, nil
 }
 
+func (batchBoundaryRepository) FindPlaceByNameAndLocality(context.Context, string, string, string) (*events.PlaceRecord, error) {
+	return nil, events.ErrNotFound
+}
+
 func (batchBoundaryRepository) GetSourceTrustLevel(context.Context, string) (int, error) {
 	return 5, nil
 }

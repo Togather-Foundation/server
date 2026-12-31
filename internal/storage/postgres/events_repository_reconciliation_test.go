@@ -56,6 +56,10 @@ func TestUpsertPlaceReconciliation(t *testing.T) {
 
 		require.Equal(t, place1.ID, place2.ID, "Same place name in same city should reconcile")
 		require.Equal(t, place1.ULID, place2.ULID)
+		require.Equal(t, "Toronto", place1.AddressLocality)
+		require.Equal(t, "ON", place1.AddressRegion)
+		require.Equal(t, place1.AddressLocality, place2.AddressLocality)
+		require.Equal(t, place1.AddressRegion, place2.AddressRegion)
 	})
 }
 
@@ -100,6 +104,33 @@ SELECT COALESCE(o.venue_id, e.primary_venue_id)::text
 		var count int
 		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM places").Scan(&count))
 		require.Equal(t, 3, count)
+	})
+
+	t.Run("lookup returns the geography of the resolved venue", func(t *testing.T) {
+		alias := insertPlace(t, ctx, pool, "Legacy studio label", "", "")
+		destination := insertPlace(t, ctx, pool, "Storage boundary fixture studio", "Laval", "QC")
+		_, err := repo.MergePlaces(ctx, alias.ID, destination.ID)
+		require.NoError(t, err)
+
+		resolved, err := repo.FindPlaceByNameAndLocality(ctx, "Legacy studio label", "", "")
+		require.NoError(t, err)
+		require.Equal(t, destination.ID, resolved.ID)
+		require.Equal(t, "Laval", resolved.AddressLocality)
+		require.Equal(t, "QC", resolved.AddressRegion)
+
+		ingest := events.NewIngestService(repo, "sel.togather.foundation", "America/Toronto", config.ValidationConfig{MaxFutureDays: 365}, zerolog.Nop()).
+			WithGeographicBoundaryConfig(config.GeographicBoundaryConfig{
+				Mode: "reject", Localities: []string{"Toronto"}, Regions: []string{"Ontario"},
+			})
+		_, err = ingest.Ingest(ctx, events.EventInput{
+			Name:        "Concert at legacy studio",
+			Description: "Music at the studio.",
+			StartDate:   clock.FutureTime(1).Format(time.RFC3339),
+			Location:    &events.PlaceInput{Name: "Legacy studio label"},
+		})
+		var outside *events.ErrOutsideGeographicBoundary
+		require.ErrorAs(t, err, &outside)
+		require.Equal(t, "QC", outside.Value)
 	})
 
 	t.Run("an active exact match takes precedence", func(t *testing.T) {

@@ -86,10 +86,11 @@ WITH RECURSIVE resolved_places AS (
      WHERE deleted_at IS NULL AND merged_into_id IS NULL
      GROUP BY id, ulid
 )
-SELECT id, ulid
-  FROM live_matches
- WHERE direct_match OR (SELECT count(*) FROM live_matches) = 1
- ORDER BY direct_match DESC, ulid
+SELECT p.id, p.ulid, p.name, p.address_locality, p.address_region
+  FROM live_matches m
+  JOIN places p ON p.id = m.id
+ WHERE m.direct_match OR (SELECT count(*) FROM live_matches) = 1
+ ORDER BY m.direct_match DESC, m.ulid
  LIMIT 1
 `
 
@@ -100,8 +101,11 @@ type FindEventPlaceByNameAndLocalityParams struct {
 }
 
 type FindEventPlaceByNameAndLocalityRow struct {
-	ID   pgtype.UUID `json:"id"`
-	Ulid string      `json:"ulid"`
+	ID              pgtype.UUID `json:"id"`
+	Ulid            string      `json:"ulid"`
+	Name            string      `json:"name"`
+	AddressLocality pgtype.Text `json:"address_locality"`
+	AddressRegion   pgtype.Text `json:"address_region"`
 }
 
 // Retain the exact reconciliation key, following only recorded merge redirects.
@@ -110,7 +114,13 @@ type FindEventPlaceByNameAndLocalityRow struct {
 func (q *Queries) FindEventPlaceByNameAndLocality(ctx context.Context, arg FindEventPlaceByNameAndLocalityParams) (FindEventPlaceByNameAndLocalityRow, error) {
 	row := q.db.QueryRow(ctx, findEventPlaceByNameAndLocality, arg.Name, arg.Locality, arg.Region)
 	var i FindEventPlaceByNameAndLocalityRow
-	err := row.Scan(&i.ID, &i.Ulid)
+	err := row.Scan(
+		&i.ID,
+		&i.Ulid,
+		&i.Name,
+		&i.AddressLocality,
+		&i.AddressRegion,
+	)
 	return i, err
 }
 

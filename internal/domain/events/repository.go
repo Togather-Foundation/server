@@ -591,9 +591,11 @@ type PlaceCreateParams struct {
 }
 
 type PlaceRecord struct {
-	ID   string
-	ULID string
-	Name string // canonical stored name; populated by GetPlaceByULID for mismatch detection
+	ID              string
+	ULID            string
+	Name            string // canonical stored name; populated by GetPlaceByULID for mismatch detection
+	AddressLocality string
+	AddressRegion   string
 }
 
 type OrganizationCreateParams struct {

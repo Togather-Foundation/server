@@ -1,6 +1,8 @@
 package events
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"unicode"
 
@@ -16,6 +18,54 @@ func normalizeLocationName(s string) string {
 		}
 	}
 	return b.String()
+}
+
+func boundaryWarning(err error, mode string) ValidationWarning {
+	return ValidationWarning{
+		Field: "location", Message: err.Error(), Code: "outside_geo_boundary",
+		Details: map[string]any{"mode": mode},
+	}
+}
+
+func checkPlaceBoundary(place *PlaceRecord, cfg config.GeographicBoundaryConfig) error {
+	if place == nil {
+		return nil
+	}
+	return CheckGeographicBoundary(EventInput{Location: &PlaceInput{
+		AddressLocality: place.AddressLocality,
+		AddressRegion:   place.AddressRegion,
+	}}, cfg)
+}
+
+// checkResolvedVenueBoundary validates the stored geography of every referenced
+// physical venue without creating rows. It runs before feed-ID and hash dedup
+// paths, which can otherwise return before the normal place resolution step.
+func (s *IngestService) checkResolvedVenueBoundary(ctx context.Context, input EventInput) error {
+	if len(s.geoBoundaryConfig.Regions) == 0 && len(s.geoBoundaryConfig.Localities) == 0 {
+		return nil
+	}
+	if input.Location != nil {
+		place, _, err := s.resolvePrimaryEventPlace(ctx, s.repo, nil, *input.Location)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if boundaryErr := checkPlaceBoundary(place, s.geoBoundaryConfig); boundaryErr != nil {
+			return boundaryErr
+		}
+	}
+	for _, occurrence := range input.Occurrences {
+		if occurrence.VenueID == "" {
+			continue
+		}
+		place, err := s.resolveCanonicalEventPlace(ctx, s.repo, PlaceInput{ID: occurrence.VenueID})
+		if err != nil {
+			return err
+		}
+		if boundaryErr := checkPlaceBoundary(place, s.geoBoundaryConfig); boundaryErr != nil {
+			return boundaryErr
+		}
+	}
+	return nil
 }
 
 func CheckGeographicBoundary(input EventInput, cfg config.GeographicBoundaryConfig) error {

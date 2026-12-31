@@ -1432,7 +1432,7 @@ ON CONFLICT (federation_uri) WHERE federation_uri IS NOT NULL
     address_country = EXCLUDED.address_country,
     latitude = EXCLUDED.latitude,
     longitude = EXCLUDED.longitude
-RETURNING id, ulid
+RETURNING id, ulid, name, COALESCE(address_locality, ''), COALESCE(address_region, '')
 `,
 			params.ULID,
 			params.Name,
@@ -1459,7 +1459,7 @@ ON CONFLICT (ulid)
     address_country = EXCLUDED.address_country,
     latitude = EXCLUDED.latitude,
     longitude = EXCLUDED.longitude
-RETURNING id, ulid
+RETURNING id, ulid, name, COALESCE(address_locality, ''), COALESCE(address_region, '')
 `,
 			params.ULID,
 			params.Name,
@@ -1475,21 +1475,21 @@ RETURNING id, ulid
 	}
 
 	var record events.PlaceRecord
-	if err := row.Scan(&record.ID, &record.ULID); err != nil {
+	if err := row.Scan(&record.ID, &record.ULID, &record.Name, &record.AddressLocality, &record.AddressRegion); err != nil {
 		return nil, fmt.Errorf("upsert place: %w", err)
 	}
 	return &record, nil
 }
 
-// GetPlaceByULID looks up a place by its ULID and returns the (UUID, ULID, Name) triple.
+// GetPlaceByULID looks up a live place by its ULID, including its boundary fields.
 // Name is returned so the caller can detect @id+name mismatches at ingest time.
 // Returns events.ErrNotFound when no matching row exists.
 func (r *EventRepository) GetPlaceByULID(ctx context.Context, ulid string) (*events.PlaceRecord, error) {
 	queryer := r.queryer()
 	var record events.PlaceRecord
 	err := queryer.QueryRow(ctx, `
-SELECT id::text, ulid, name FROM places WHERE ulid = $1 AND deleted_at IS NULL
-`, ulid).Scan(&record.ID, &record.ULID, &record.Name)
+SELECT id::text, ulid, name, COALESCE(address_locality, ''), COALESCE(address_region, '') FROM places WHERE ulid = $1 AND deleted_at IS NULL
+`, ulid).Scan(&record.ID, &record.ULID, &record.Name, &record.AddressLocality, &record.AddressRegion)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, events.ErrNotFound
@@ -1499,15 +1499,15 @@ SELECT id::text, ulid, name FROM places WHERE ulid = $1 AND deleted_at IS NULL
 	return &record, nil
 }
 
-// GetPlaceByID resolves a place by its internal UUID, returning the (UUID, ULID, Name)
-// triple. Used by the merge path to build tombstones from UUID-keyed merge parameters.
+// GetPlaceByID resolves a place by its internal UUID, including its boundary fields.
+// The merge path also uses it to build tombstones from UUID-keyed merge parameters.
 // Returns events.ErrNotFound when no matching row exists.
 func (r *EventRepository) GetPlaceByID(ctx context.Context, id string) (*events.PlaceRecord, error) {
 	queryer := r.queryer()
 	var record events.PlaceRecord
 	err := queryer.QueryRow(ctx, `
-SELECT id::text, ulid, name FROM places WHERE id = $1
-`, id).Scan(&record.ID, &record.ULID, &record.Name)
+SELECT id::text, ulid, name, COALESCE(address_locality, ''), COALESCE(address_region, '') FROM places WHERE id = $1
+`, id).Scan(&record.ID, &record.ULID, &record.Name, &record.AddressLocality, &record.AddressRegion)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, events.ErrNotFound
@@ -4835,7 +4835,13 @@ func (r *EventRepository) FindPlaceByNameAndLocality(ctx context.Context, name, 
 	if err != nil {
 		return nil, fmt.Errorf("lookup place by normalized name: %w", err)
 	}
-	return &events.PlaceRecord{ID: row.ID.String(), ULID: row.Ulid}, nil
+	return &events.PlaceRecord{
+		ID:              row.ID.String(),
+		ULID:            row.Ulid,
+		Name:            row.Name,
+		AddressLocality: row.AddressLocality.String,
+		AddressRegion:   row.AddressRegion.String,
+	}, nil
 }
 
 func (r *EventRepository) EventSuppressesCrossWeekWarning(ctx context.Context, eventID string) (bool, error) {

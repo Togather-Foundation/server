@@ -146,6 +146,15 @@ func (s *IngestService) publishWithheldVenues(ctx context.Context, existing *Eve
 	if err != nil {
 		return nil, "", fmt.Errorf("resolve published venue: %w", err)
 	}
+	if boundaryErr := checkPlaceBoundary(place, s.geoBoundaryConfig); boundaryErr != nil {
+		if s.geoBoundaryConfig.Mode != "review" {
+			return nil, "", boundaryErr
+		}
+		if !review.outsideBoundary {
+			review.warnings = append(review.warnings, boundaryWarning(boundaryErr, s.geoBoundaryConfig.Mode))
+			review.outsideBoundary = true
+		}
+	}
 	for _, occ := range matches {
 		_, err := repo.UpdateOccurrence(ctx, event.ID, occ.ID, OccurrenceUpdateParams{
 			VenueID: &place.ID, VenueIDSet: true, PublishVenue: true,
