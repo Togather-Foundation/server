@@ -1,12 +1,12 @@
 <!-- AGENT:NAV
 purpose:~docs;internal;contributors;agent;api;domain;spec;storage
-lines:86
+lines:87
 nav[5]{s,n,name,about}:
-12,75,#Agent Instructions,~docs;internal;contributors;agent;api
-16,10,##Defaults,~docs;work;agent;run;agents
-26,11,##Task-specific guidance,~contributors;docs;agent;guides;scraper
-37,42,##Repo-Specific Constraints,~internal;config;migrate;openapi;api
-79,8,##Entry Points,~internal;spec;api;artifacts;binary
+12,76,#Agent Instructions,~docs;internal;contributors;agent;api
+16,11,##Defaults,~docs;read;work;agent;relevant
+27,11,##Task-specific guidance,~contributors;docs;agent;guides;scraper
+38,42,##Repo-Specific Constraints,~internal;config;migrate;openapi;api
+80,8,##Entry Points,~internal;spec;api;artifacts;binary
 -->
 
 # Agent Instructions
@@ -20,7 +20,8 @@ Go SEL backend (Togather server). PostgreSQL 16+/PostGIS, SQLc, River, net/http 
 - Read nested instructions before working in `specs/`, `internal/storage/postgres/`, `web/`, `tests/`, or `tests/e2e/`.
 - After requesting review, delegate waiting and authorized delivery to a lower-cost agent using [land-reviewed-work](skills/land-reviewed-work/SKILL.md).
 - Use a feature branch for implementation; preserve other contributors' work. Track work using the configured task system, or document scope and verification in the handoff.
-- Wrap build, test, lint, and long-output commands with `scripts/agent-run.sh`.
+- Search with `rg` before opening large files and read the relevant sections. Cap the combined output of batched reads.
+- Wrap build, test, lint, and long-output commands with `scripts/agent-run.sh`. Read the summary first and retrieve relevant log lines as needed.
 - For public behavior or operator workflow changes, update relevant docs, examples, and skills; request a read-only docs review before handoff (or use [the checklist](agents/agents/docs-reviewer.md) if delegation is unavailable). Run `scripts/agent-run.sh make lint-docs` for affected docs or examples.
 
 ## Task-specific guidance
