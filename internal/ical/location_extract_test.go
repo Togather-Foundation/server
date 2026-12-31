@@ -521,6 +521,36 @@ func TestExtractAddressComponents(t *testing.T) {
 			wantRegion:   "ON",
 		},
 		{
+			name:         "CultureLink Daydream Adventures",
+			raw:          `Daydream Adventures\, 1803 Danforth Ave\, Toronto\, Ontario\, ON M4C 1J2\, Canada`,
+			wantLocality: "Toronto",
+			wantRegion:   "ON",
+		},
+		{
+			name:         "CultureLink Mount Dennis Library",
+			raw:          `Mount Dennis Library\, 1123 Weston Rd\, Toronto\, Ontario\, ON M6N 3S3\, Canada`,
+			wantLocality: "Toronto",
+			wantRegion:   "ON",
+		},
+		{
+			name:         "province name and code without venue or street",
+			raw:          "Toronto, Ontario, ON M4C 1J2",
+			wantLocality: "Toronto",
+			wantRegion:   "ON",
+		},
+		{
+			name:         "province name matches case insensitively",
+			raw:          "Montréal, québec, QC H2X 1Y4, Canada",
+			wantLocality: "Montréal",
+			wantRegion:   "QC",
+		},
+		{
+			name:         "locality sharing a province name with a different code",
+			raw:          "Venue, Ontario, CA 91764, USA",
+			wantLocality: "Ontario",
+			wantRegion:   "CA",
+		},
+		{
 			name:         "duplicate city after a Canadian address with leading postal code",
 			raw:          `Arena\, 50 Bay Street\, Suite 500\, M5J 2L2 Toronto\, Ontario\, Canada\, Toronto`,
 			wantLocality: "Toronto",

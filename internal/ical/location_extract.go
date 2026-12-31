@@ -210,13 +210,36 @@ func extractAddressComponents(raw string) (locality, region string) {
 		return "", ""
 	}
 
-	secondLast := strings.TrimSpace(parts[len(parts)-2])
-	locality = sanitize.Text(secondLast)
+	localityPart := strings.TrimSpace(parts[len(parts)-2])
+	// Some feeds include the province name before its code and postal code.
+	// Skip the name only when it matches the trailing region code.
+	if startsWithRegionCode(last) && canadianRegionNameToCode[strings.ToUpper(localityPart)] == region {
+		localityPart = strings.TrimSpace(parts[len(parts)-3])
+	}
+	locality = sanitize.Text(localityPart)
 	if locality == "" {
 		return "", ""
 	}
 
 	return locality, region
+}
+
+var canadianRegionNameToCode = map[string]string{
+	"ALBERTA":                   "AB",
+	"BRITISH COLUMBIA":          "BC",
+	"MANITOBA":                  "MB",
+	"NEW BRUNSWICK":             "NB",
+	"NEWFOUNDLAND":              "NL",
+	"NEWFOUNDLAND AND LABRADOR": "NL",
+	"NORTHWEST TERRITORIES":     "NT",
+	"NOVA SCOTIA":               "NS",
+	"NUNAVUT":                   "NU",
+	"ONTARIO":                   "ON",
+	"PRINCE EDWARD ISLAND":      "PE",
+	"QUEBEC":                    "QC",
+	"QUÉBEC":                    "QC",
+	"SASKATCHEWAN":              "SK",
+	"YUKON":                     "YT",
 }
 
 // knownCountryComponents lists trailing address components that name a country
