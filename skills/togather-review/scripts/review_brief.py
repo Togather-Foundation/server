@@ -194,7 +194,14 @@ def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items
             evidence = f"; URL path: {_short(path, 100)}" if path else ""
             action = ("resolve feed schedule change first" if "feed_schedule_changed" in codes else
                       f"if confirmed: ./server review reject {item_id} --reason 'venue closure notice'")
-            fields = "{eventName, eventUrl, sourceUrl, description: (.normalized.description // .original.description)}"
+            fields = (
+                'def public_url: if type == "string" then split("#")[0] | split("?")[0] '
+                '| sub("^(?<scheme>[^/:]+://|//)[^/]*@"; .scheme) else null end; '
+                '{name: (.normalized.name // .original.name), '
+                'eventUrl: ((.normalized.url // .original.url) | public_url), '
+                'sourceUrl: ((.normalized.source.url // .original.source.url) | public_url), '
+                'description: (.normalized.description // .original.description)}'
+            )
             preview = f"./server review check {item_id} --json | jq {shlex.quote(fields)}"
             print(f" {item_id}  possible closure notice: {_short(item.get('eventName'), 70)}{evidence}  "
                   f"inspect: {preview}  →  {action}")

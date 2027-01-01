@@ -168,7 +168,17 @@ When a description or URL is needed to settle a suspicious match, use focused
 single-item JSON, for example:
 
 ```bash
-source .env && ./server review check 123 --json | jq '{eventName, eventUrl, sourceUrl, description: (.normalized.description // .original.description)}'
+source .env && ./server review check 123 --json | jq '
+  def public_url:
+    if type == "string" then
+      split("#")[0] | split("?")[0] | sub("^(?<scheme>[^/:]+://|//)[^/]*@"; .scheme)
+    else null end;
+  {
+    name: (.normalized.name // .original.name),
+    eventUrl: ((.normalized.url // .original.url) | public_url),
+    sourceUrl: ((.normalized.source.url // .original.source.url) | public_url),
+    description: (.normalized.description // .original.description)
+  }'
 ```
 
 This selects only the fields needed for that item; do not read the `original`

@@ -66,9 +66,11 @@ fields below describe the data for scripting.
   `code` and `message`, and when available `eventName`, `eventStartTime`,
   `sourceId`, `occurrenceCount`, and `duplicateOfEventUlid`. Match details,
   when present, are nested under `warnings[].details.matches`.
-- `review check <review-id> --json` emits one object with the queue fields,
-  `original`, `normalized`, `changes`, and optional `occurrences` and
-  `relatedEvents`. Related events include `ulid`, `name`, `venueName`,
+- `review check <review-id> --json` emits the review ID, event ID, status,
+  warnings, `original`, `normalized`, `changes`, and optional `occurrences`
+  and `relatedEvents`. Read the title and event URL from `normalized.name` and
+  `normalized.url` or their `original` counterparts. The source URL is under
+  `normalized.source.url` or `original.source.url`. Related events include `ulid`, `name`, `venueName`,
   `occurrences`, and optional `similarity`.
 - `review series --json` emits an object with `items`, `total_clusters`, and
   `truncated`. Each cluster provides `suggested_canonical_ulid`, `name`,

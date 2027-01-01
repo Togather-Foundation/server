@@ -4,12 +4,14 @@ from argparse import Namespace
 from contextlib import redirect_stdout
 from datetime import date, timedelta
 from io import StringIO
-from json import JSONDecodeError, loads
+from json import JSONDecodeError, dumps, loads
 import os
 from pathlib import Path
-from subprocess import CompletedProcess, TimeoutExpired
+from shlex import split
+from shutil import which
+from subprocess import CompletedProcess, TimeoutExpired, run
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
 import review_brief as brief
@@ -144,6 +146,36 @@ class ReviewBriefTests(TestCase):
         self.assertNotIn("--warning missing_description --action approve", output)
         self.assertNotIn("--source source1 --action approve", output)
         self.assertNotIn("--name 'Closed for' --action approve", output)
+
+    @skipUnless(which("jq"), "jq is required for the operator preview")
+    def test_closure_preview_reads_the_detail_payload(self):
+        item = {"id": 42, "eventName": "Closed", "warnings": [{"code": "missing_description"}]}
+        captured = StringIO()
+        with redirect_stdout(captured):
+            brief.print_duplicate_evidence([item], {}, [item])
+        preview = captured.getvalue().split("inspect: ", 1)[1].split("  →", 1)[0]
+        jq = split(preview.split(" | jq ", 1)[1])
+        detail = {
+            "id": 42,
+            "eventId": "evt_closed",
+            "original": {
+                "name": "Closed",
+                "url": "https://user:secret@example.org/events/closed-new-year?private=secret",
+                "source": {"url": "https://example.org/events#secret"},
+            },
+            "normalized": {},
+        }
+        expected = {
+            "name": "Closed",
+            "eventUrl": "https://example.org/events/closed-new-year",
+            "sourceUrl": "https://example.org/events",
+            "description": None,
+        }
+        for normalized, description in (({}, None), ({"description": "Holiday shutdown"}, "Holiday shutdown")):
+            with self.subTest(description=description):
+                detail["normalized"] = normalized
+                result = run(["jq", *jq], input=dumps(detail), text=True, capture_output=True, check=True)
+                self.assertEqual(loads(result.stdout), {**expected, "description": description})
 
     def test_closure_title_detection_is_conservative(self):
         for title in ("Closed", "CLOSED FOR NEW YEAR'S DAY", "Closed for the holidays", "Closed for holidays", "Temporarily closed", "Closed for New Year’s Eve 2027", "Closed for the day", "We are closed"):
