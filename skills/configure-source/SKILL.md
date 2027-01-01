@@ -31,7 +31,8 @@ worktree path, candidate evidence, and draft path outside `configs/sources/`.
 Give it the portable recipe draft when one matched. For a repair, give it the
 existing config and latest diagnostic evidence, and have it work on a copy.
 Use one owner per source. Check the resolved feed identity and existing
-inventory before dispatching, including separate feeds on a shared domain.
+inventory before dispatching, including separate feeds on a shared domain. Use the same
+[reference triggers](#load-references-when-a-source-needs-them) for drafts.
 
 Ask the worker to validate via
 `python3 skills/discover-sources/scripts/discovery.py validate <draft>`. Keep new
@@ -44,22 +45,6 @@ any proposed identity or policy changes. Collect the worker's `drafted` or
 cap or truncation evidence, and unresolved issues. The
 draft workflow ends after reporting and leaves the live node untouched.
 
-### Slow ICS feeds
-
-If an ICS fetch repeatedly times out while awaiting headers and prior runs or
-publisher evidence suggest the feed is still viable, ask the worker to try a
-higher `request_timeout_seconds` on the draft copy. Use a current server binary
-and choose a bounded value based on observed response times, such as 60 seconds
-for a feed that sometimes takes just over 30 seconds. Keep the request timeout
-below the node’s `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` (default 300 seconds), leaving time for parsing and ingest.
-
-Dry-run the same feed with the draft, then report the previous and tested
-timeouts, elapsed time, and whether events were returned. Check normal event
-quality before recommending the override. If the feed still times out, record
-it as unresolved and investigate publisher feed health. If scheduled runs stop
-at the global timeout despite a higher deployed override, check the running
-revision and synced source config. See [ICS source settings](../../docs/integration/ics-feeds.md#config-fields-for-ics-sources).
-
 ## Orchestration
 
 ### Step 1 — Build the URL list
@@ -68,91 +53,36 @@ Parse the input into a flat list of URLs. Skip blank lines and lines starting wi
 
 ### Step 2 — Pre-flight checks
 
-For each URL, check whether a config already exists:
-
-```bash
-ls configs/sources/   # scan existing names
-```
-
 Derive the source name for each URL using these rules:
 - Strip `www.`, `tpl.`, and similar common subdomains
 - Strip TLD (`.com`, `.ca`, `.org`, `.net`)
 - Convert to lowercase-hyphenated (e.g. `harbourfrontcentre.com` → `harbourfront-centre`)
 - Keep it recognizable but concise (max ~4 words)
 
+For each URL, look up likely configs by filename and feed URL. Start with
+`rg --files configs/sources -g "*${source_name}*.yaml"` and
+`rg -l -F -g '*.yaml' -- "$source_url" configs/sources`.
+If the exact URL search misses, search for a stable host or path fragment.
+Inspect the candidate URL fields and compare normalized feed URLs, including
+paths, before applying the conflict policy. A name match alone does not
+establish identity.
+
 Flag any URLs where a config already exists. If more than one such URL exists, ask
 the user once: "The following configs already exist: X, Y, Z. Overwrite all, skip all,
 or decide per-URL?" Apply the answer to all subagents as their `conflict_policy`.
 
-When two publisher feeds describe the same events, check whether the primary
-listing has stable event records and identity while a supported secondary feed
-supplies missing fields. Keep both in one primary source config with an `enrich`
-block; do not create a second source config merely to obtain supplemental fields.
-Choose stable, unique keys on both feeds and verify they match exactly (including
-case, query strings and trailing slashes). Configure only fields whose values
-the secondary feed authoritatively supplies. Set `required_fields` for data
-needed to pass validation, and use `same_local_date: true` when both feeds must
-refer to the same local event date. Dry-run and inspect match, ambiguous match,
-fallback and invalid-record warnings, and confirm source URL/event ID still come
-from the primary listing. See the [supplemental feed guide](../../docs/integration/scraper.md#enriching-a-primary-source-from-a-supplemental-feed)
-for supported YAML fields and limits.
+### Load references when a source needs them
 
-If primary event pages expose details absent from listing cards, use
-`selectors.detail_pages` when its same-origin selectors can express the page.
-Preserve existing source event IDs when repairing a source. For a new source,
-extract a stable ID from the primary event URL when the publisher exposes one.
-Verify that detail-page failures drop the affected listing in the dry run.
-For a venue published in the event detail HTML, omit `venue.link` and apply the
-venue selectors directly to that page. Omit the nested detail `selectors` to
-keep the listing dates when the detail page supplies only the venue. For inline
-and linked venues, verify the address fields and geographic boundary against
-the publisher. Check listing coverage, including off-site events. See [venues on event detail pages](../../docs/integration/scraper.md#venues-on-event-detail-pages).
+Use the matching reference when preflight evidence points to a case below.
+Pass the evidence and reference path to the worker if it owns the investigation.
 
-For detail pages that group public performances into month and day cells, use
-[`selectors.detail_pages.calendar`](../../docs/integration/scraper.md#performance-calendars-on-event-detail-pages)
-when the page gives enough date and year evidence. Compare occurrence counts
-with the publisher, including days with multiple performances.
-A linked program index can use existing Tier 1 pagination. See
-[Discovering programs from a linked index](../../docs/integration/scraper.md#discovering-programs-from-a-linked-index)
-for selecting program links and filling missing titles from their detail pages.
-
-For direct Tier 0 JSON-LD listings with missing offers, use
-`selectors.jsonld_details` when a same-origin detail page contains exactly one
-matching JSON-LD event and a stable public registration link. Choose a
-`max_pages` budget based on measured listing coverage. Verify the offer URL
-and unchanged listing identity in the dry run. See
-[registration links from Tier 0 event pages](../../docs/integration/scraper.md#registration-links-from-tier-0-event-pages).
-
-For feeds that explicitly withhold a physical venue until registration, verify
-the public city and registration link during dry-run review. The
-[withheld-venue ingest guidance](../../docs/integration/building-scrapers.md#venues-available-after-registration)
-describes the fields an extraction method must supply. Keep RSVP pages separate
-from any public online attendance URL.
-
-For Tier 0 events that explicitly advertise online-only attendance and require
-registration for access details, check the matching detail page for both the
-publisher's attendance notice and its public registration link. Use the
-[online attendance settings](../../docs/integration/scraper.md#online-attendance-from-tier-0-event-pages).
-In mixed feeds, inspect offline and hybrid events as controls. Verify that the
-result retains the listing identity, publishes the registration offer, and omits
-location while access details are withheld.
-
-### Step 2b — Sitemap hint (optional)
-
-If the user mentions "sitemap" or the URL points to a sitemap XML, or you have prior
-knowledge that the site's listing page is unscrapeable (Wix, Duda, etc.), include a
-**sitemap hint** in the worker dispatch prompt. This tells the worker to check for a
-sitemap before attempting regular listing-page scraping.
-
-The scraper-worker already knows how to discover and configure sitemaps — you just
-need to trigger the path by adding to the prompt:
-
-```
-Sitemap hint: the listing page may be unscrapeable. Check for a sitemap at
-<DOMAIN>/sitemap.xml and /robots.txt before attempting listing-page scraping.
-If a sitemap with event URLs exists, use sitemap-based config (see Sitemap Config
-section in your instructions).
-```
+| Evidence | Reference |
+|---|---|
+| A viable ICS feed repeatedly times out awaiting headers | [Slow ICS feeds](../../skills/configure-source/references/slow-ics.md) |
+| A second publisher feed supplies missing fields for the same events | [Supplemental feeds](../../skills/configure-source/references/supplemental-feeds.md) |
+| Detail pages or a linked program index supply missing event fields, venues, or performance dates | [Event detail pages](../../skills/configure-source/references/detail-pages.md) |
+| Tier 0 events lack registration offers, or access details are withheld until registration | [Registration and withheld access](../../skills/configure-source/references/registration.md) |
+| A sitemap is supplied or the listing is known to be unsuitable for extraction | [Sitemap hints](../../skills/configure-source/references/sitemaps.md) |
 
 ### Step 3 — Dispatch subagents in parallel batches
 
