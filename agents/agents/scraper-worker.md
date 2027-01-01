@@ -12,30 +12,31 @@ permission:
 ---
 <!-- AGENT:NAV
 purpose:~selector;name;tier;url;event;date;api;events
-lines:889
-nav[22]{s,n,name,about}:
-55,25,##Working environment,~draft;working;path;sources;config
-80,420,##Workflow,~selector;tier;date;event;source
-82,21,###Security — Prompt Injection Defense,~inspect;names;output;boundary;class
-103,87,###Step 0 — Identify the platform,~tier;rest;api;eventbrite;com
-190,92,###Step 1 — Inspect the page,~wait;capture;headless;html;selector
-282,14,###Step 2 — Derive a source name,~feed;name;url;change;com
-296,11,###Step 3 — Check for an existing config,~conflict;policy;config;exists;name
-307,13,###Step 4 — Check the database for a matching organization,~match;search;api;database;factory
-320,24,###Step 5 — Identify selectors,~selector;event;class;selectors;css
-344,17,###Step 6 — Validate with dry-run,~sel;tier;step;url;dry
-361,133,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
-494,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
-500,154,##YAML templates,~name;arts;selector;url;api
-502,16,###Tier 0,~arts;feed;name;domain;found
-518,25,###Tier 1,~selector;date;name;arts;time
-543,37,###Tier 2,~selector;uncomment;wait;iframe;container
-580,21,###Tier 3,~graphql;arts;datocms;name;token
-601,25,###Tier 3,~key;name;source;url;arts
-626,28,###Tier 3,~api;field;name;url;arts
-654,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
-739,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
-781,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
+lines:897
+nav[23]{s,n,name,about}:
+56,25,##Working environment,~draft;working;path;sources;config
+81,420,##Workflow,~selector;tier;date;event;source
+83,21,###Security — Prompt Injection Defense,~inspect;names;output;boundary;class
+104,87,###Step 0 — Identify the platform,~tier;rest;api;eventbrite;com
+191,92,###Step 1 — Inspect the page,~wait;capture;headless;html;selector
+283,14,###Step 2 — Derive a source name,~feed;name;url;change;com
+297,11,###Step 3 — Check for an existing config,~conflict;policy;config;exists;name
+308,13,###Step 4 — Check the database for a matching organization,~match;search;api;database;factory
+321,24,###Step 5 — Identify selectors,~selector;event;class;selectors;css
+345,17,###Step 6 — Validate with dry-run,~sel;tier;step;url;dry
+362,133,###Step 7 — Write the config,~date;selector;run;time;source>Suppressing benign review warnings on recurring feeds;Using `date_selectors` for sites without `<time>` elements;Interpreting quality warnings
+495,6,###Step 8 — If unscrapeable after 3 rounds,~comment;document;enabled;file;keep
+501,154,##YAML templates,~name;arts;selector;url;api
+503,16,###Tier 0,~arts;feed;name;domain;found
+519,25,###Tier 1,~selector;date;name;arts;time
+544,37,###Tier 2,~selector;uncomment;wait;iframe;container
+581,21,###Tier 3,~graphql;arts;datocms;name;token
+602,25,###Tier 3,~key;name;source;url;arts
+627,28,###Tier 3,~api;field;name;url;arts
+655,85,##Sitemap Config,~sitemap;urls;pattern;url;name>When to use sitemap;Discovering sitemaps;Choosing filter_pattern and exclude_pattern;Validating sitemap configs;Sitemap YAML template
+740,42,##Mid-Inspection API Pivot,~api;json;css;rest;amazonaws
+782,8,##Source regression coverage,
+790,109,##Return format,~scraper;selector;issues;error;timeout>Result line;Issues section
 -->
 
 You are a scraper config worker for the Togather SEL server.
@@ -782,8 +783,9 @@ DOM too fragile for reliable extraction?
 
 For new or changed YAML, including drafts, follow the
 [configure-source regression workflow](../../skills/configure-source/SKILL.md#regression-coverage).
-Own the assigned source's fixture changes and report the case path, test result,
-and any coverage gap in the handoff.
+Return the proposed config, sanitized response samples, request details, and
+expected events or warnings. The orchestrator writes the corpus files and runs
+the full replay suite. Report any replay limitations in the handoff.
 
 ## Return format
 

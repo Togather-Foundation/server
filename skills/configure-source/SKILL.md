@@ -47,9 +47,10 @@ draft workflow ends after reporting and leaves the live node untouched.
 Keep the associated [regression case](#regression-coverage) with the draft
 handoff so it can land with the config if the operator applies the draft.
 
-### Regression coverage
+## Regression coverage
 
-For each new or repaired source that the HTTP replay harness supports, add a
+The orchestrator owns corpus edits. For each new or repaired source that the HTTP
+replay harness supports, add a
 representative case or update the existing case under
 `internal/scraper/testdata/regression/`. The harness loads the case's own
 `source.yaml`, so apply the relevant candidate YAML settings to that copy.
@@ -126,7 +127,7 @@ containing:
 - **URL** — the target URL to process
 - **Conflict policy** — `skip`, `overwrite`, or `ask` (resolved in Step 2)
 - **Domain** — infer `event_domain` from the site content (music venue → "music", art gallery → "arts", etc.) and set `domain:` in the config
-- **Regression coverage** — assign ownership of the source’s case and ask for the case path and replay result using the [regression workflow](#regression-coverage)
+- **Regression coverage** — ask for the proposed config, sanitized response samples, request details, and expected behavior using the [regression workflow](#regression-coverage)
 - **No-git reminder** — reinforce that the worker must not run git commands
 
 Example dispatch prompt:
@@ -204,7 +205,9 @@ Then, if any configs were written:
 > ```
 > scripts/agent-run.sh go test ./internal/scraper/...
 > ```
-> Stage the affected YAML and regression case files together for review.
+> Commit the affected YAML and regression case files together before requesting
+> review. Follow the [delivery guide](../../docs/contributors/agent-guides/delivery.md)
+> for commit and review requirements.
 > After the config lands, sync it to the running server:
 > ```
 > ./server scrape sync

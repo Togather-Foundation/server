@@ -107,10 +107,11 @@ Keep the report and diagnostics in the private node state directory.
 
 Use the [configure-source draft workflow](../../skills/configure-source/SKILL.md)
 to draft YAML and validate against a temporary copy. Report the full corpus
-result and, when replayable, a case covering the repaired behavior. Compare the latest run with
+result and, when replayable, a case covering the repaired behavior. Compare the
+latest run with
 the last success before changing a selector. For an otherwise viable ICS feed
 that repeatedly times out awaiting headers, pass the error, elapsed times, and
-deployed timeout to the [slow ICS feed workflow](../../skills/configure-source/SKILL.md#slow-ics-feeds).
+deployed timeout to the [slow ICS feed workflow](../../skills/configure-source/references/slow-ics.md).
 
 ## Discover in batches
 
