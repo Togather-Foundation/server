@@ -188,6 +188,7 @@ type parsedTime struct {
 // inferYear logic can apply its own heuristic (current year, bump if >30
 // days in the past).
 var yearPattern = regexp.MustCompile(`\b(19|20)\d{2}\b`)
+var bareDayPattern = regexp.MustCompile(`^\d{1,2}$`)
 
 // parseFuzzy uses go-dateparser to extract a date and/or time from a
 // human-readable string. Returns pointers to parsedDate and parsedTime
@@ -199,6 +200,11 @@ var yearPattern = regexp.MustCompile(`\b(19|20)\d{2}\b`)
 func parseFuzzy(s string, loc *time.Location, now time.Time) (d *parsedDate, t *parsedTime, ok bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {
+		return nil, nil, false
+	}
+	// A bare one- or two-digit value is ambiguous and go-dateparser treats it
+	// as a day in the current month. Require a month or other date context.
+	if bareDayPattern.MatchString(s) {
 		return nil, nil, false
 	}
 
@@ -307,6 +313,9 @@ var dateDigitPattern = regexp.MustCompile(`\b([1-9]|[12]\d|3[01])\b`)
 // Regular hyphen without spaces is NOT matched because it appears inside ISO
 // dates (2026-03-05) and day-of-month abbreviations. En-dash (–, U+2013) is
 // safe to match without spaces since it never appears in ISO date strings.
+const monthNameAlternation = "January|February|March|April|May|June|July|August|September|October|November|December|" +
+	"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
+
 var rangeSeparator = regexp.MustCompile(
 	`\s+[-–]\s+|–|\s+to\s+`,
 )
@@ -314,8 +323,14 @@ var rangeSeparator = regexp.MustCompile(
 // shortRangePattern matches compact ranges like "March 5-7" or "March 5–7"
 // where a month name is followed by day-dash-day.
 var shortRangePattern = regexp.MustCompile(
-	`(?i)((?:January|February|March|April|May|June|July|August|September|October|November|December|` +
-		`Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+\d{1,2})(?:st|nd|rd|th)?\s*[-–]\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?`,
+	`(?i)((?:` + monthNameAlternation + `)\.?\s+\d{1,2})(?:st|nd|rd|th)?\s*[-–]\s*(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?`,
+)
+
+// dayFirstRangePattern matches ranges where one month name applies to both
+// days, such as "26 - 28 Jun. 2026" or "13–15 Mar".
+var dayFirstRangePattern = regexp.MustCompile(
+	`(?i)^(\d{1,2})(?:st|nd|rd|th)?\s*[-–]\s*(\d{1,2})(?:st|nd|rd|th)?\s+` +
+		`(` + monthNameAlternation + `)\.?(?:\s*,?\s*(\d{4}))?$`,
 )
 
 // splitDateRange splits a text containing a date range into two parts.
@@ -327,6 +342,18 @@ var shortRangePattern = regexp.MustCompile(
 //   - "March 5-7"                   → ["March 5", "March 7"]
 //   - "March 5-7, 2026"            → ["March 5, 2026", "March 7, 2026"]
 func splitDateRange(s string) []string {
+	// Same-month day-first ranges put the shared month after both days.
+	if m := dayFirstRangePattern.FindStringSubmatch(strings.TrimSpace(s)); m != nil {
+		monthName := m[3]
+		startPart := m[1] + " " + monthName
+		endPart := m[2] + " " + monthName
+		if m[4] != "" {
+			startPart += " " + m[4]
+			endPart += " " + m[4]
+		}
+		return []string{startPart, endPart}
+	}
+
 	// Try short range first: "March 5-7" or "March 5-7, 2026"
 	if m := shortRangePattern.FindStringSubmatch(s); m != nil {
 		startPart := m[1] // e.g. "March 5"
@@ -362,8 +389,7 @@ func splitDateRange(s string) []string {
 
 // monthNamePattern extracts the first month name from a string.
 var monthNamePattern = regexp.MustCompile(
-	`(?i)(January|February|March|April|May|June|July|August|September|October|November|December|` +
-		`Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)`,
+	`(?i)(` + monthNameAlternation + `)`,
 )
 
 // extractMonthName returns the first month name found in s, or "".

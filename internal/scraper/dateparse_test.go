@@ -83,6 +83,8 @@ func TestParseFuzzy(t *testing.T) {
 		{"12h AM time-only", "9:30 AM", true, false, 0, 0, 0, true, 9, 30},
 		{"24h time-only", "21:30", true, false, 0, 0, 0, true, 21, 30},
 		{"date+time combined", "March 5, 2026 9:30 PM", true, true, time.March, 5, 2026, true, 21, 30},
+		{"bare day number", "26", false, false, 0, 0, 0, false, 0, 0},
+		{"bare single digit", "7", false, false, 0, 0, 0, false, 0, 0},
 		{"empty", "", false, false, 0, 0, 0, false, 0, 0},
 	}
 
@@ -206,6 +208,16 @@ func TestSplitDateRange(t *testing.T) {
 			name:  "short range abbreviated month",
 			input: "Mar 5-7",
 			want:  []string{"Mar 5", "Mar 7"},
+		},
+		{
+			name:  "day-first range with abbreviated month and year",
+			input: "26 - 28 Jun. 2026",
+			want:  []string{"26 Jun 2026", "28 Jun 2026"},
+		},
+		{
+			name:  "day-first en-dash range without year",
+			input: "13–15 Mar",
+			want:  []string{"13 Mar", "15 Mar"},
 		},
 		{
 			name:  "to separator",
@@ -335,6 +347,40 @@ func TestAssembleDateTimeParts(t *testing.T) {
 			parts:     []string{"Feb 3 - Mar 8, 2026"},
 			wantStart: "2026-02-03T00:00:00-",
 			wantEnd:   "2026-03-08T00:00:00-",
+		},
+		{
+			name:      "day-first range with abbreviated month period",
+			parts:     []string{"26 - 28 Jun. 2026"},
+			wantStart: "2026-06-26T00:00:00-",
+			wantEnd:   "2026-06-28T00:00:00-",
+		},
+		{
+			name:      "day-first no-year range",
+			parts:     []string{"15–21 Jun"},
+			wantStart: "2026-06-15T00:00:00-",
+			wantEnd:   "2026-06-21T00:00:00-",
+		},
+		{
+			name:      "day-first March range with year",
+			parts:     []string{"13–15 Mar 2026"},
+			wantStart: "2026-03-13T00:00:00-",
+			wantEnd:   "2026-03-15T00:00:00-",
+		},
+		{
+			name:      "day-first range from older year",
+			parts:     []string{"26 - 30 Apr 2007"},
+			wantStart: "2007-04-26T00:00:00-",
+			wantEnd:   "2007-04-30T00:00:00-",
+		},
+		{
+			name:      "day-first range from recent year",
+			parts:     []string{"27 - 30 Oct 2022"},
+			wantStart: "2022-10-27T00:00:00-",
+			wantEnd:   "2022-10-30T00:00:00-",
+		},
+		{
+			name:  "bare day number is not a date",
+			parts: []string{"26"},
 		},
 	}
 
