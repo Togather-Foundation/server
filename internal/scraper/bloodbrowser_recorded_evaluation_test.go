@@ -19,8 +19,8 @@ import (
 )
 
 // TestBloodBrowserRecordedTier2Evaluation replays the captured empty Images
-// Festival listing through the same Rod extraction path for both candidates.
-// The fixture is intentionally a no-results case, not a populated-page sample.
+// Festival listing and the populated Rex regression capture through Rod for
+// both candidates.
 func TestBloodBrowserRecordedTier2Evaluation(t *testing.T) {
 	if os.Getenv("SCRAPER_BROWSER_EVAL") != "true" {
 		t.Skip("set SCRAPER_BROWSER_EVAL=true to run browser evaluation")
@@ -31,17 +31,32 @@ func TestBloodBrowserRecordedTier2Evaluation(t *testing.T) {
 
 	fixture, err := os.ReadFile(filepath.Join("testdata", "browser-evaluation", "images-festival-empty.html"))
 	require.NoError(t, err)
+	rexDir := filepath.Join("testdata", "regression", "the-rex")
+	rexHTML, err := os.ReadFile(filepath.Join(rexDir, "response-01.html"))
+	require.NoError(t, err)
+	rexConfig, err := LoadSourceConfig(filepath.Join(rexDir, "source.yaml"), zerolog.Nop())
+	require.NoError(t, err)
+	rexConfig.Tier = 2
+
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
+		var body []byte
+		switch r.URL.Path {
+		case "/":
+			body = fixture
+		case "/the-rex":
+			body = rexHTML
+		default:
 			http.NotFound(w, r)
 			return
 		}
 		requests.Add(1)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(fixture)
+		_, _ = w.Write(body)
 	}))
 	defer server.Close()
+
+	rexConfig.URL = server.URL + "/the-rex"
 
 	paths := []struct{ label, env string }{
 		{"BloodBrowser", "SCRAPER_EVAL_BLOODBROWSER_PATH"},
@@ -53,6 +68,7 @@ func TestBloodBrowserRecordedTier2Evaluation(t *testing.T) {
 		Headless:  HeadlessConfig{WaitSelector: "body", WaitTimeoutMs: 5000, RateLimitMs: 1},
 		Selectors: SelectorConfig{EventList: "a.group", Name: "h3", StartDate: "div.flex.flex-col.gap-1 div.font-bold"},
 	}
+	var populatedBaseline []RawEvent
 	for _, candidate := range paths {
 		t.Run(candidate.label, func(t *testing.T) {
 			path := strings.TrimSpace(os.Getenv(candidate.env))
@@ -79,7 +95,17 @@ func TestBloodBrowserRecordedTier2Evaluation(t *testing.T) {
 			events, _, _, scrapeErr := ext.scrapeSinglePage(ctx, browser, config, server.URL, "body", 5*time.Second)
 			require.NoError(t, scrapeErr)
 			require.Empty(t, events, "the recorded fixture contains no configured event cards")
+
+			populated, _, _, err := ext.scrapeSinglePage(ctx, browser, rexConfig, rexConfig.URL, rexConfig.Selectors.EventList, 5*time.Second)
+			require.NoError(t, err)
+			require.Len(t, populated, 9)
+			require.Equal(t, "Tim Derochie Quartet", populated[0].Name)
+			if populatedBaseline == nil {
+				populatedBaseline = populated
+			} else {
+				require.Equal(t, populatedBaseline, populated)
+			}
 		})
 	}
-	require.Equal(t, int32(2), requests.Load(), "each browser should make only its one local fixture navigation")
+	require.Equal(t, int32(4), requests.Load(), "each browser should request both local fixture documents")
 }

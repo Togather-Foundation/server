@@ -45,7 +45,7 @@ federation-v1.md,646,federation;event;sync;node;api;events;uri;key
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
 docs/research/
-bloodbrowser-tier-2-evaluation.md,125,bloodbrowser;browser;chromium;run;bytes;local;rod;scraper
+bloodbrowser-tier-2-evaluation.md,129,bloodbrowser;browser;chromium;run;bytes;local;rod;scraper
 internal/scraper/testdata/browser-evaluation/
 README.md,21,event;empty;browser;images;page;astro;cards;events
 -->

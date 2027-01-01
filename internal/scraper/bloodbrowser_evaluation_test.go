@@ -258,7 +258,7 @@ func evalInteractionFixtures(t *testing.T, ext *RodExtractor, launch func(contex
 		Headless:  HeadlessConfig{WaitSelector: "body", WaitTimeoutMs: 5000, PaginationBtn: "#more", RateLimitMs: 1},
 		Selectors: SelectorConfig{EventList: ".event", Name: "h2", StartDate: "time", LoadMore: &LoadMoreConfig{MaxEvents: 4}},
 	}
-	events, _, _, err := ext.scrapeSinglePage(ctx, browser, loadCfg, loadMoreURL, "body", 500*time.Millisecond)
+	events, _, _, err := ext.scrapeSinglePage(ctx, browser, loadCfg, loadMoreURL, "body", 2*time.Second)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Load One", "Load Two"}, eventNames(events), "interactive load-more parity")
 

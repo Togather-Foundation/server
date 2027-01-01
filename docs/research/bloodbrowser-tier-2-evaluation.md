@@ -1,12 +1,12 @@
 <!-- AGENT:NAV
 purpose:~bloodbrowser;browser;chromium;run;bytes;local;rod;scraper
-lines:125
+lines:129
 nav[5]{s,n,name,about}:
-12,114,#BloodBrowser Tier 2 evaluation,~bloodbrowser;browser;chromium;run;bytes
+12,118,#BloodBrowser Tier 2 evaluation,~bloodbrowser;browser;chromium;run;tier
 19,34,##Versions and host,~bloodbrowser;bytes;chromium;context;image
-53,37,##Local workload and timing,~run;browser;chromium;scraper;bloodbrowser
-90,9,##Recorded and offline coverage,~http;returned;browser;recorded;toronto
-99,27,##Compatibility and recommendation,~bloodbrowser;chromium;local;popup;backend
+53,38,##Local workload and timing,~run;browser;chromium;scraper;bloodbrowser
+91,11,##Recorded and offline coverage,~http;tier;returned;browser;corpus
+102,28,##Compatibility and recommendation,~bloodbrowser;popup;chromium;local;backend
 -->
 
 # BloodBrowser Tier 2 evaluation
@@ -61,7 +61,7 @@ use the same event extractor.
 export SCRAPER_BROWSER_EVAL=true
 export SCRAPER_EVAL_CHROMIUM_PATH="$HOME/.cache/rod/browser/chromium-1321438/chrome"
 export SCRAPER_EVAL_BLOODBROWSER_PATH=/absolute/path/to/blood-browser
-scripts/agent-run.sh go test -v ./internal/scraper -run '^TestBloodBrowser' -count=1 -timeout 4m
+TMPDIR=/tmp scripts/agent-run.sh go test -v ./internal/scraper -run '^TestBloodBrowser' -count=1 -timeout 4m
 scripts/agent-run.sh go test ./internal/scraper -run '^TestScraperRegressionCorpus$' -count=1
 ```
 
@@ -70,7 +70,8 @@ Each candidate launches three fresh processes. Cold launch stops at Rod
 connection readiness. Page latency starts after connection and includes
 navigation, a five-second cap for the card selector, and HTML serialization.
 Event extraction follows the timed interval. The concurrency check starts two independent browser sessions
-and compares the extracted events with the sequential sample.
+and compares the extracted events with the sequential sample. The load-more
+fixture allows two seconds for the next card after a click.
 
 | Browser | Cold launch median (range) | Page latency median (range) | Peak sampled browser RSS at concurrency up to 2 |
 | --- | ---: | ---: | ---: |
@@ -91,8 +92,10 @@ describe a small local fixture on one host.
 
 All 17 existing HTTP regression corpus cases passed at the measured baseline.
 The recorded browser replay uses the [Images Festival archive fragment](../../internal/scraper/testdata/browser-evaluation/README.md).
-It exercises a real source's empty structure. A populated recording was
-unavailable from the sampled sites. Massey Hall returned HTTP 403, History
+It exercises a real Tier 2 source's empty structure. A populated live Tier 2
+recording was unavailable from the sampled sites. The replay also renders
+The Rex's populated HTTP corpus capture through Tier 2 as a DOM parity
+control. That source normally uses Tier 1. Massey Hall returned HTTP 403, History
 Toronto returned HTTP 429, the Toronto Symphony Orchestra response contained
 an unpopulated client template, and Electric Island returned HTTP 404.
 
@@ -111,8 +114,9 @@ an unpopulated client template, and Electric Island returned HTTP 404.
   Navigation failed and neither redirect destination received a request.
   These observations exercise the document request guard. They do not
   independently verify the effect of service-worker bypass.
-- The ordinary popup control did not observe the click handler's marker on
-  BloodBrowser. Chromium's existing end-to-end detail test rendered the
+- The cross-origin popup control did not observe the click handler's marker
+  on BloodBrowser. The reviewer independently observed that the handler
+  continued after a same-origin popup and stopped at the cross-origin popup. Chromium's existing end-to-end detail test rendered the
   fixture and kept the popup destination request count at zero. The
   Togather popup setting is applied through the Chromium launcher, so the
   native CDP comparison does not establish an equivalent BloodBrowser policy.

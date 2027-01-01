@@ -126,7 +126,7 @@ fetch('/api/control');
 	invalid := cfg
 	invalid.URL = "file:///tmp/local-policy-evaluation"
 	_, _, err = ext.RenderHTMLWithConfigAndNetwork(ctx, invalid, "")
-	require.Error(t, err)
+	require.ErrorContains(t, err, "navigation URL must be http or https")
 
 	// Exercise the detail document guard against a local redirect. The initial
 	// document is allowed, while the redirected document must never be requested.
@@ -191,7 +191,7 @@ fetch('/api/control');
 		// it does not claim Togather's Chromium launcher policy was applied.
 		controlPage, err := browser.Page(proto.TargetCreateTarget{})
 		require.NoError(t, err)
-		defer controlPage.Close()
+		defer func() { _ = controlPage.Close() }()
 		require.NoError(t, controlPage.Navigate(listing.URL+"/popup-control"))
 		button, err := controlPage.Element("#open")
 		require.NoError(t, err)
