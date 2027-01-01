@@ -181,6 +181,10 @@ func (e *RodExtractor) ScrapeWithBrowser(ctx context.Context, config SourceConfi
 // use, high-frequency scheduled scrapes), replace with a long-lived browser pool
 // and open a new page per call instead.
 func (e *RodExtractor) launchBrowser(ctx context.Context) (*rod.Browser, func(), error) {
+	return e.launchBrowserWithPopupPolicy(ctx, false)
+}
+
+func (e *RodExtractor) launchBrowserWithPopupPolicy(ctx context.Context, blockPopups bool) (*rod.Browser, func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -190,6 +194,9 @@ func (e *RodExtractor) launchBrowser(ctx context.Context) (*rod.Browser, func(),
 		Headless(true).
 		Set("no-sandbox", "").
 		Set("disable-dev-shm-usage", "")
+	if blockPopups {
+		l.Delete("disable-popup-blocking")
+	}
 
 	if e.chromePath != "" {
 		l = l.Bin(e.chromePath)
@@ -1607,6 +1614,82 @@ func (e *RodExtractor) RenderHTMLWithNetwork(ctx context.Context, rawURL, waitSe
 // `scrape capture --network --source-file config.yaml` to show what API calls
 // a JS-widget page makes during rendering.
 func (e *RodExtractor) RenderHTMLWithConfigAndNetwork(ctx context.Context, config SourceConfig, screenshotPath string) (string, []NetworkRequest, error) {
+	return e.renderHTMLWithConfigAndNetwork(ctx, config, screenshotPath, nil)
+}
+
+// renderDetailPage is the Tier 2 transport for CSS date recovery. The
+// detail stage sets the request deadline and limits distinct detail pages.
+func (e *RodExtractor) renderDetailPage(ctx context.Context, source SourceConfig, target string, origin *url.URL) (*goquery.Document, error) {
+	targetURL, err := url.Parse(target)
+	if err != nil || !sameOrigin(origin, targetURL) {
+		return nil, fmt.Errorf("detail URL leaves listing origin")
+	}
+	detail := source.Selectors.DetailPages
+	if detail == nil || detail.Selectors == nil {
+		return nil, fmt.Errorf("rod: detail page selectors are required")
+	}
+	config := source
+	config.URL = target
+	config.URLs = nil
+	config.MaxPages = 1
+	config.Selectors = *detail.Selectors
+	config.Headless.WaitSelector = detail.Selectors.EventList
+	config.Headless.Iframe = nil
+
+	html, requests, err := e.renderHTMLWithConfigAndNetwork(ctx, config, "", targetURL)
+	if err != nil {
+		return nil, err
+	}
+	for _, req := range requests {
+		if req.ResourceType == string(proto.NetworkResourceTypeDocument) && sameDetailDocument(targetURL, req.URL) && req.Status >= 400 {
+			return nil, fmt.Errorf("rod: detail page returned HTTP %d", req.Status)
+		}
+	}
+	if len(html) > maxHTMLBodyBytes {
+		return nil, fmt.Errorf("detail page exceeds the body limit")
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return nil, fmt.Errorf("rod: parse detail HTML: %w", err)
+	}
+	doc.Url = targetURL
+	return doc, nil
+}
+
+func sameDetailDocument(target *url.URL, rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	return err == nil && sameOrigin(target, u) && u.RequestURI() == target.RequestURI()
+}
+
+// guardDetailNavigation allows one GET to the requested document. Redirects
+// and further document navigations fail in Chromium before making a request.
+func (e *RodExtractor) guardDetailNavigation(page *rod.Page, target *url.URL) error {
+	if err := (proto.NetworkSetBypassServiceWorker{Bypass: true}).Call(page); err != nil {
+		return fmt.Errorf("rod: disable service workers for detail page: %w", err)
+	}
+	enable := proto.FetchEnable{Patterns: []*proto.FetchRequestPattern{{ResourceType: proto.NetworkResourceTypeDocument}}}
+	if err := enable.Call(page); err != nil {
+		return fmt.Errorf("rod: guard detail navigation: %w", err)
+	}
+
+	var started bool
+	go page.EachEvent(func(event *proto.FetchRequestPaused) {
+		if !started && event.FrameID == page.FrameID && event.RedirectedRequestID == "" &&
+			event.Request != nil && event.Request.Method == http.MethodGet && sameDetailDocument(target, event.Request.URL) {
+			started = true
+			if err := (proto.FetchContinueRequest{RequestID: event.RequestID}).Call(page); err != nil {
+				e.logger.Debug().Err(err).Msg("rod: continue guarded detail navigation")
+			}
+			return
+		}
+		if err := (proto.FetchFailRequest{RequestID: event.RequestID, ErrorReason: proto.NetworkErrorReasonBlockedByClient}).Call(page); err != nil {
+			e.logger.Debug().Err(err).Msg("rod: block unexpected detail navigation")
+		}
+	})()
+	return nil
+}
+
+func (e *RodExtractor) renderHTMLWithConfigAndNetwork(ctx context.Context, config SourceConfig, screenshotPath string, detailTarget *url.URL) (string, []NetworkRequest, error) {
 	if !e.headlessEnv {
 		return "", nil, ErrHeadlessDisabled
 	}
@@ -1638,7 +1721,7 @@ func (e *RodExtractor) RenderHTMLWithConfigAndNetwork(ctx context.Context, confi
 	ctx, cancel := context.WithTimeout(ctx, rodHardTimeout(config))
 	defer cancel()
 
-	browser, cleanup, err := e.launchBrowser(ctx)
+	browser, cleanup, err := e.launchBrowserWithPopupPolicy(ctx, detailTarget != nil)
 	if err != nil {
 		return "", nil, err
 	}
@@ -1681,6 +1764,11 @@ func (e *RodExtractor) RenderHTMLWithConfigAndNetwork(ctx context.Context, confi
 	nc, netCleanup := enableNetworkCapture(page)
 	defer netCleanup()
 
+	if detailTarget != nil {
+		if err := e.guardDetailNavigation(page, detailTarget); err != nil {
+			return "", nil, err
+		}
+	}
 	if navErr := page.Navigate(pageURL); navErr != nil {
 		return "", nil, fmt.Errorf("rod: navigate to %q: %w", pageURL, navErr)
 	}
@@ -1694,6 +1782,9 @@ func (e *RodExtractor) RenderHTMLWithConfigAndNetwork(ctx context.Context, confi
 		waitTimeout = time.Duration(config.Headless.WaitTimeoutMs) * time.Millisecond
 	}
 	if waitErr := page.Timeout(waitTimeout).WaitElementsMoreThan(waitSelector, 0); waitErr != nil {
+		if detailTarget != nil {
+			return "", nil, fmt.Errorf("rod: wait for detail event container: %w", waitErr)
+		}
 		e.logger.Warn().Err(waitErr).Str("source", config.Name).Str("selector", waitSelector).
 			Msg("rod: RenderHTMLWithConfigAndNetwork: wait selector timed out, continuing anyway")
 	}
@@ -1711,6 +1802,15 @@ func (e *RodExtractor) RenderHTMLWithConfigAndNetwork(ctx context.Context, confi
 		return "", nil, fmt.Errorf("rod: getting HTML from %q: %w", pageURL, htmlErr)
 	}
 
+	if detailTarget != nil {
+		info, err := page.Info()
+		if err != nil {
+			return "", nil, fmt.Errorf("rod: check final detail URL: %w", err)
+		}
+		if !sameDetailDocument(detailTarget, info.URL) {
+			return "", nil, fmt.Errorf("rod: detail document left its requested URL")
+		}
+	}
 	if config.Headless.Iframe != nil {
 		iframeHTML, iframeErr := e.extractIframeHTML(page, config)
 		if iframeErr != nil {

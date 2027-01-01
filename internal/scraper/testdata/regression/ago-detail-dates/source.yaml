@@ -1,0 +1,34 @@
+name: example-ago-detail-dates
+url: https://gallery.example.org/events/
+tier: 1
+timezone: America/Toronto
+max_pages: 1
+default_location:
+  name: Example Art Gallery
+  address_locality: Toronto
+  address_region: "ON"
+  address_country: CA
+selectors:
+  event_list: article
+  name: h2
+  url: a
+  start_date: .listing-date
+  description_selectors:
+    - .summary
+  detail_pages:
+    max_pages: 5
+    recover_missing_dates: true
+    occurrence_list: .ticketing-info .ago-list-view h3.course
+    selectors:
+      event_list: article.node--type-agoc-event
+      name: .event-heading h1
+      explicit_date:
+        date:
+          selector: time::datetime
+          pattern: '^(\d{4}-\d{2}-\d{2})T'
+        start_time:
+          selector: h3.course
+          pattern: '(?i)@\s*(\d{1,2}:\d{2}\s*[ap]m)'
+        end_time:
+          selector: h3.course
+          pattern: '(?i)[-–]\s*(\d{1,2}:\d{2}\s*[ap]m)'

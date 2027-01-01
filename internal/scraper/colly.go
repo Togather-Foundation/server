@@ -203,7 +203,7 @@ func (e *CollyExtractor) scrapeWithSelectors(ctx context.Context, config SourceC
 			mu.Unlock()
 		} else if len(config.Selectors.DateSelectors) > 0 {
 			// Try multi-row extraction first.
-			dateRows := extractDateSelectorPartsPerRow(h, config.Selectors.DateSelectors, config.Selectors.DateSelectorsRepeatSingletons)
+			dateRows := extractDateSelectorPartsPerRow(h.DOM, config.Selectors.DateSelectors, config.Selectors.DateSelectorsRepeatSingletons)
 
 			// Capture probes from the first event for diagnostics.
 			var probes []DateSelectorProbe
@@ -409,7 +409,7 @@ func wwwVariants(domain string) []string {
 // selector ".dmTable td:nth-child(2)" matches ["7:30 PM", "7:30 PM"], the result is:
 //
 //	[[June 1, 7:30 PM], [June 2, 7:30 PM]]
-func extractDateSelectorPartsPerRow(h *colly.HTMLElement, dateSelectors []string, repeatSingletons bool) [][]string {
+func extractDateSelectorPartsPerRow(container *goquery.Selection, dateSelectors []string, repeatSingletons bool) [][]string {
 	if len(dateSelectors) == 0 {
 		return nil
 	}
@@ -419,7 +419,7 @@ func extractDateSelectorPartsPerRow(h *colly.HTMLElement, dateSelectors []string
 	maxRows := 0
 	for i, sel := range dateSelectors {
 		var matches []string
-		h.DOM.Find(sel).Each(func(_ int, s *goquery.Selection) {
+		container.Find(sel).Each(func(_ int, s *goquery.Selection) {
 			// Use br-aware text extraction so date+time strings like
 			// "March 13, 2026<br/>8 PM" don't concatenate without a space.
 			text := selectionTextBR(s)

@@ -1,0 +1,33 @@
+{
+  "tier": 1,
+  "events_found": 1,
+  "events_submitted": 1,
+  "quality_warnings": [
+    "detail_pages_incomplete: 1 listing(s) could not be fetched or exceeded the detail cap"
+  ],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Example Dance Night",
+      "description": "A night of live DJs and dancing.",
+      "startDate": "2027-03-20T22:30:00-04:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "BSMT254",
+        "streetAddress": "254 Lansdowne Ave",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6H 3X9",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.bsmt254.com/events/synthetic-dance-night/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.bsmt254.com/events/",
+        "eventId": "https://www.bsmt254.com/events/synthetic-dance-night/",
+        "name": "bsmt254",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

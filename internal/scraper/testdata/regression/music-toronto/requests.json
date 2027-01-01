@@ -1,0 +1,32 @@
+[
+  {
+    "method": "GET",
+    "url": "https://music-toronto.com/concerts/",
+    "response_file": "listing.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://music-toronto.com/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://music-toronto.com/concerts/winter-chamber",
+    "response_file": "detail.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  }
+]

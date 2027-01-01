@@ -704,7 +704,13 @@ func (s *Scraper) scrapeTier2(ctx context.Context, source SourceConfig, opts Scr
 func (s *Scraper) processSelectorRows(ctx context.Context, source SourceConfig, opts ScrapeOptions, rows []RawEvent, firstProbes []DateSelectorProbe, tier int) (int, []events.EventInput, []string, error) {
 	now := s.eventTime()
 	warnings := checkDateSelectorQuality(rows, source, firstProbes)
-	rows, detailWarnings, err := fetchDetailDates(ctx, source, rows, opts, s.logger, now)
+	var detailWarnings []string
+	var err error
+	if s.rodExtractor != nil {
+		rows, detailWarnings, err = fetchDetailDatesWithBrowser(ctx, source, rows, opts, s.logger, now, s.rodExtractor.renderDetailPage)
+	} else {
+		rows, detailWarnings, err = fetchDetailDates(ctx, source, rows, opts, s.logger, now)
+	}
 	if err != nil {
 		return 0, nil, warnings, err
 	}

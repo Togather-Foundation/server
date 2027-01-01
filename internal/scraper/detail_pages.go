@@ -72,9 +72,18 @@ func detailFetchOrigin(source SourceConfig) (*url.URL, error) {
 // A failed or capped detail fetch drops the listing. The public event URL and
 // feed URL always remain the listing values.
 func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, opts ScrapeOptions, logger zerolog.Logger, now time.Time) ([]RawEvent, []string, error) {
+	return fetchDetailDatesWithBrowser(ctx, source, raw, opts, logger, now, nil)
+}
+
+type detailPageRenderer func(context.Context, SourceConfig, string, *url.URL) (*goquery.Document, error)
+
+func fetchDetailDatesWithBrowser(ctx context.Context, source SourceConfig, raw []RawEvent, opts ScrapeOptions, logger zerolog.Logger, now time.Time, render detailPageRenderer) ([]RawEvent, []string, error) {
 	cfg := source.Selectors.DetailPages
 	if cfg == nil {
 		return raw, nil, nil
+	}
+	if cfg.RenderBrowser && render == nil {
+		return nil, nil, fmt.Errorf("detail_pages.render_browser: browser renderer unavailable")
 	}
 	canonical, err := detailFetchOrigin(source)
 	if err != nil {
@@ -106,6 +115,11 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			origins = append(origins, parsed)
 		}
 	}
+	var recoveryGroups map[string]map[string]*detailRecoveryGroup
+	if cfg.RecoverMissingDates {
+		recoveryGroups = groupDetailRecoveryListings(raw, source.GetTimezone(), now)
+	}
+
 	var result []RawEvent
 	var failures, attempted int
 	cache := make(map[string][]RawEvent)
@@ -117,6 +131,29 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 	for _, listing := range raw {
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
+		}
+		if cfg.RecoverMissingDates {
+			groups := recoveryGroups[listing.URL]
+			group := groups[listing.sourceIdentityName()]
+			if group != nil && group.hasStart {
+				result = append(result, listing)
+				continue
+			}
+			if listing.URL == "" {
+				start, _, _ := normalizeStartDate(listing, source.GetTimezone(), now)
+				if start != "" {
+					result = append(result, listing)
+					continue
+				}
+			}
+			if group == nil || len(groups) > 1 {
+				failures++
+				continue
+			}
+			if group.attempted {
+				continue
+			}
+			group.attempted = true
 		}
 		u, err := url.Parse(listing.URL)
 		cacheKey := listing.URL
@@ -172,7 +209,21 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 			u.Host = canonical.Host
 			target, origin = u.String(), canonical
 		}
-		details, err := fetchEventDetails(requestCtx, source, target, origin, base, timeout, delay, addressPattern, logger, now)
+		var details []RawEvent
+		if cfg.RecoverMissingDates {
+			var doc *goquery.Document
+			if cfg.RenderBrowser {
+				doc, err = render(requestCtx, source, target, origin)
+			} else {
+				client := &http.Client{Transport: base, Timeout: timeout, Jar: opts.CookieJar}
+				doc, err = fetchLinkedDetailPage(requestCtx, client, origin, target, logger)
+			}
+			if err == nil {
+				details, err = recoverDetailDateRows(doc, *cfg, source.GetTimezone(), now)
+			}
+		} else {
+			details, err = fetchEventDetails(requestCtx, source, target, origin, base, timeout, delay, addressPattern, logger, now)
+		}
 		cancel()
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
@@ -223,9 +274,42 @@ func fetchDetailDates(ctx context.Context, source SourceConfig, raw []RawEvent, 
 		cache[cacheKey] = details
 	}
 	if failures > 0 {
+		if cfg.RecoverMissingDates {
+			return result, []string{fmt.Sprintf("detail_pages_incomplete: %d listing(s) could not recover a published start date", failures)}, nil
+		}
 		return result, []string{fmt.Sprintf("detail_pages_incomplete: %d listing(s) could not be fetched or exceeded the detail cap", failures)}, nil
 	}
 	return result, nil, nil
+}
+
+type detailRecoveryGroup struct {
+	hasStart  bool
+	attempted bool
+}
+
+func groupDetailRecoveryListings(rows []RawEvent, timezone string, now time.Time) map[string]map[string]*detailRecoveryGroup {
+	byURL := make(map[string]map[string]*detailRecoveryGroup)
+	for _, row := range rows {
+		if row.URL == "" {
+			continue
+		}
+		groups := byURL[row.URL]
+		if groups == nil {
+			groups = make(map[string]*detailRecoveryGroup)
+			byURL[row.URL] = groups
+		}
+		name := row.sourceIdentityName()
+		group := groups[name]
+		if group == nil {
+			group = &detailRecoveryGroup{}
+			groups[name] = group
+		}
+		start, _, _ := normalizeStartDate(row, timezone, now)
+		if start != "" {
+			group.hasStart = true
+		}
+	}
+	return byURL
 }
 
 // programDetailKey compares discovery links without changing their public URL or ID.
@@ -321,6 +405,51 @@ func fetchEventDetail(ctx context.Context, source SourceConfig, target string, o
 		detail.Place, err = extractLinkedVenue(doc, *cfg.Venue, addressPattern)
 	}
 	return detail, err
+}
+
+func recoverDetailDateRows(doc *goquery.Document, cfg DetailPagesConfig, timezone string, now time.Time) ([]RawEvent, error) {
+	if doc == nil {
+		return nil, fmt.Errorf("detail page has no HTML document")
+	}
+	selectors := cfg.Selectors
+	parent := doc.Find(selectors.EventList)
+	if parent.Length() != 1 {
+		return nil, fmt.Errorf("date recovery requires one detail event container matching %q", selectors.EventList)
+	}
+	if extractTextOrAttrFromSelection(parent, selectors.Name) == "" {
+		return nil, fmt.Errorf("detail page has no name matching %q", selectors.Name)
+	}
+
+	var rows []RawEvent
+	switch {
+	case cfg.OccurrenceList != "":
+		parent.Find(cfg.OccurrenceList).Each(func(_ int, row *goquery.Selection) {
+			rows = append(rows, RawEvent{ExplicitDate: extractExplicitDate(row, selectors.ExplicitDate)})
+		})
+	case selectors.ExplicitDate != nil:
+		rows = append(rows, RawEvent{ExplicitDate: extractExplicitDate(parent, selectors.ExplicitDate)})
+	case len(selectors.DateSelectors) > 0:
+		for _, parts := range extractDateSelectorPartsPerRow(parent, selectors.DateSelectors, selectors.DateSelectorsRepeatSingletons) {
+			rows = append(rows, RawEvent{DateParts: parts})
+		}
+	default:
+		rows = append(rows, RawEvent{
+			StartDate: extractDateFromSelection(parent, selectors.StartDate),
+			EndDate:   extractDateFromSelection(parent, selectors.EndDate),
+		})
+	}
+
+	dates := rows[:0]
+	for _, row := range rows {
+		start, _, _ := normalizeStartDate(row, timezone, now)
+		if start != "" {
+			dates = append(dates, row)
+		}
+	}
+	if len(dates) == 0 {
+		return nil, fmt.Errorf("detail event has no parseable date")
+	}
+	return dates, nil
 }
 
 func waitForDetailRequest(ctx context.Context, delay time.Duration) error {

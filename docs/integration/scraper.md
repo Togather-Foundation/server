@@ -1133,9 +1133,8 @@ and validate these fields against the actual publisher before enabling a source.
 #### Dates from listing detail pages
 
 When an index contains stale or incomplete dates, CSS sources can opt into
-`selectors.detail_pages` to read dates from each linked event page. Tier 1 and Tier 2 use
-HTTP CSS extraction for the detail pages, so their content must be present in
-server-rendered HTML. The listing's `selectors.url` is required. For example:
+`selectors.detail_pages` to read dates from each linked event page. Tier 1 and Tier 2 default to HTTP CSS extraction for detail pages, which reads
+server-rendered HTML. Tier 2 date recovery can render the detail page in Chromium. The listing's `selectors.url` is required. For example:
 
 ```yaml
 selectors:
@@ -1157,14 +1156,38 @@ selectors:
 `max_pages` is required (1–1000) and bounds distinct detail requests per run;
 repeated links reuse their first result. Details and redirects must stay on the
 same scheme, host, and port as a listing URL. Requests respect robots.txt,
-rate limiting, cancellation, and the scrape request timeout. When detail event
-selectors are configured, each detail must produce exactly one event with a
-parseable date. Failed, disallowed, or capped
+rate limiting, cancellation, and the scrape request timeout. With standard detail event selectors, each detail must produce one event with a
+parseable date. The recovery mode below can import multiple sessions. Failed, disallowed, or capped
 listings are omitted with a `detail_pages_incomplete` warning; they never fall
 back to the potentially stale listing clock. The public event URL and source
 feed provenance remain those of the listing. Sitemap sources do not support
 this option. Compare detail values and page caps with the live publisher before
 enabling a source.
+
+To recover missing listing dates, set `recover_missing_dates: true` under
+`detail_pages` and configure its nested CSS selectors. The scraper keeps a
+listing group as published when it already has a parseable start. For an
+undated group, the detail page must match exactly one event container. Use
+`date_selectors` inside that container when the publisher lists multiple
+sessions. Only parseable sessions are imported, using the listing's title,
+URL, and event identity. A detail that fails or supplies zero valid sessions
+leaves the group omitted and adds a `detail_pages_incomplete` warning.
+This mode uses grouped occurrences. It omits an undated group if its link is
+shared by listings with different event names. Recovery requires CSS dates and
+is incompatible with calendar, venue, or organizer detail extraction,
+per-occurrence IDs, and a detail event ID pattern.
+
+When the date and clocks are published in separate fields within each session,
+set `detail_pages.occurrence_list` to the session selector and configure
+`detail_pages.selectors.explicit_date` relative to each session. This keeps
+each date paired with its own clocks and allows use of a publisher-supplied
+year.
+
+Tier 2 recovery can set `detail_pages.render_browser: true` when the linked
+pages require Chromium. Browser detail pages use the source's browser
+settings, the detail event container as the wait selector, and the same
+request budget as HTTP details. Detail URLs must be on the listing origin
+and resolve directly. Verify browser detail pages in a live dry run.
 
 #### Composite Date Selectors (`date_selectors`)
 
