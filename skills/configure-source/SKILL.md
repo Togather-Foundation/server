@@ -44,6 +44,34 @@ any proposed identity or policy changes. Collect the worker's `drafted` or
 `failed` result and report the draft path, event counts and sample quality,
 cap or truncation evidence, and unresolved issues. The
 draft workflow ends after reporting and leaves the live node untouched.
+Keep the associated [regression case](#regression-coverage) with the draft
+handoff so it can land with the config if the operator applies the draft.
+
+### Regression coverage
+
+For each new or repaired source that the HTTP replay harness supports, add a
+representative case or update the existing case under
+`internal/scraper/testdata/regression/`. The harness loads the case's own
+`source.yaml`, so apply the relevant candidate YAML settings to that copy.
+Use sanitized responses or small synthetic fixtures. For repairs, capture the
+failure scenario when it can be replayed and verify the repaired config produces
+the intended events and warnings. Review changes to `expected.json` against
+the intended behavior. Follow the
+[offline corpus guide](../../docs/contributors/agent-guides/verification.md#offline-scraper-regression-corpus)
+for fixture format and commands.
+
+Run the full offline corpus for every source change, including draft configs
+and sources the harness cannot replay:
+
+```bash
+scripts/agent-run.sh go test ./internal/scraper -run '^TestScraperRegressionCorpus$' -count=1
+```
+
+Use browser tests for Rod navigation and rendering. For ICS sources with
+`insecure_skip_verify: true`, report the replay limitation and verify the
+affected feed with a live dry run. Keep the live dry run and event quality
+checks for every source. Report case paths, test results, and any gaps in the
+draft or written-source handoff.
 
 ## Orchestration
 
@@ -98,6 +126,7 @@ containing:
 - **URL** — the target URL to process
 - **Conflict policy** — `skip`, `overwrite`, or `ask` (resolved in Step 2)
 - **Domain** — infer `event_domain` from the site content (music venue → "music", art gallery → "arts", etc.) and set `domain:` in the config
+- **Regression coverage** — assign ownership of the source’s case and ask for the case path and replay result using the [regression workflow](#regression-coverage)
 - **No-git reminder** — reinforce that the worker must not run git commands
 
 Example dispatch prompt:
@@ -128,6 +157,10 @@ Where:
   `downgraded`, or `drafted` (validated temporary YAML)
 - `event_count` is a number, or `-` if not applicable
 - `domain` is the configured `event_domain`, or `-` if not applicable
+
+After all worker edits, run the full offline corpus on the combined changes
+before marking configs ready. Include the result and any coverage gaps in the
+summary.
 
 Each written source must also report:
 - the chosen `suppress_review_warnings` list — `none` for a new source (leave it
@@ -170,8 +203,8 @@ Then, if any configs were written:
 > Review the generated files in `configs/sources/` and follow the [scraper-only checks](../../docs/contributors/agent-guides/verification.md#scraper-only-verification), including the source feed identity test.
 > ```
 > scripts/agent-run.sh go test ./internal/scraper/...
-> git add configs/sources/ && git commit -m "feat(scraper): add selectors for <names>"
 > ```
+> Stage the affected YAML and regression case files together for review.
 > After the config lands, sync it to the running server:
 > ```
 > ./server scrape sync

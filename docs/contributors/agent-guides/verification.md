@@ -1,12 +1,12 @@
 <!-- AGENT:NAV
 purpose:~run;agent;scripts;local;test;race;scraper;worktree
-lines:133
+lines:138
 nav[5]{s,n,name,about}:
-12,122,#Verification and worktree setup,~run;agent;scripts;local;test
-14,120,##Fast Path,~run;agent;scripts;local;test
-52,16,###Scraper-only verification,~run;scraper;affected;changes;full
-68,25,###Testing from temporary worktrees,~deploy;worktree;env;docker;local
-93,41,###Offline scraper regression corpus,~scraper;offline;fixtures;replay;golden
+12,127,#Verification and worktree setup,~run;agent;scripts;local;test
+14,125,##Fast Path,~run;agent;scripts;local;test
+52,19,###Scraper-only verification,~run;scraper;affected;changes;full
+71,25,###Testing from temporary worktrees,~deploy;worktree;env;docker;local
+96,43,###Offline scraper regression corpus,~scraper;offline;fixtures;replay;golden
 -->
 
 # Verification and worktree setup
@@ -57,7 +57,10 @@ focused tests for affected CLI paths. For source config changes, validate YAML
 through the scraper config loader, dry-run the affected sources to check coverage
 and event details, and run
 `scripts/agent-run.sh go test ./internal/domain/events -run '^TestSourceConfigs_FeedIdentityCollisions$'`.
-Run docs lint for affected documentation.
+For each added or changed source, run the
+[offline scraper regression corpus](#offline-scraper-regression-corpus).
+Add or update a case when the affected source is replayable. Run docs lint for
+affected documentation.
 
 These checks can replace the local fast, full CI and full race gates for an
 isolated scraper change. Run race tests for affected packages when the change
@@ -105,7 +108,9 @@ Add a directory under
 [the regression corpus](../../../internal/scraper/testdata/regression) for
 each scenario:
 
-- `source.yaml` contains the scraper configuration under test. Prefer small
+- `source.yaml` contains the scraper configuration under test. The harness
+  loads this file directly. When editing production or draft YAML, carry the
+  relevant changes into the case copy. Prefer small
   synthetic fixtures or sanitized captures. Remove credentials and private
   event details before saving files.
 - `requests.json` is an array of responses keyed by `method` and full `url`,

@@ -778,6 +778,13 @@ DOM too fragile for reliable extraction?
 
 ---
 
+## Source regression coverage
+
+For new or changed YAML, including drafts, follow the
+[configure-source regression workflow](../../skills/configure-source/SKILL.md#regression-coverage).
+Own the assigned source's fixture changes and report the case path, test result,
+and any coverage gap in the handoff.
+
 ## Return format
 
 Return a structured report — do **not** run `git add`, `git commit`, or `git push` (the orchestrator handles all git operations).

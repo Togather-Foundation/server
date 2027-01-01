@@ -106,7 +106,8 @@ Keep the report and diagnostics in the private node state directory.
 ### Interactive repairs
 
 Use the [configure-source draft workflow](../../skills/configure-source/SKILL.md)
-to draft YAML and validate against a temporary copy. Compare the latest run with
+to draft YAML and validate against a temporary copy. Report the full corpus
+result and, when replayable, a case covering the repaired behavior. Compare the latest run with
 the last success before changing a selector. For an otherwise viable ICS feed
 that repeatedly times out awaiting headers, pass the error, elapsed times, and
 deployed timeout to the [slow ICS feed workflow](../../skills/configure-source/SKILL.md#slow-ics-feeds).
@@ -129,7 +130,10 @@ deployed timeout to the [slow ICS feed workflow](../../skills/configure-source/S
    platform matches, render a fresh disabled draft with the node's name, timezone,
    domain, and publisher calendar identifier. Validate it with the real scraper.
    Compare local dates and times, venues, upcoming coverage, overlap, and cap
-   evidence with the publisher’s calendar before marking a draft validated.
+   evidence with the publisher’s calendar. Follow the
+   [regression workflow](../../skills/configure-source/SKILL.md#regression-coverage)
+   before marking a draft validated. Add or update a case for replayable sources,
+   run the full corpus for each changed draft, and record any coverage limits.
    Save each completed search batch and each validation outcome so a later run can
    resume. Give empty seasonal calendars a date to revisit.
 4. Honor the requested time or search budget. With no budget specified, start
@@ -139,7 +143,9 @@ deployed timeout to the [slow ICS feed workflow](../../skills/configure-source/S
    candidates by default. Report remaining leads or coverage gaps at the end.
 
 Return the ranked validated drafts, pending repairs, evidence, affected feeds, and
-the ledger location. Run dry runs and leave drafts in the local workspace by
+the ledger location. Include regression case paths, corpus results, and any
+coverage gaps. Carry those fixtures into review with the source YAML when
+applying a draft. Run dry runs and leave drafts in the local workspace by
 default. If the operator asks to apply changes, use the existing review and
 deployment workflow. Reuse platform recipes across nodes. Keep candidate history,
 diagnostics, publisher identifiers, filters, and per-node settings local.
