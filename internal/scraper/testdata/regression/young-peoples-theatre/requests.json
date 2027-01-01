@@ -1,0 +1,62 @@
+[
+  {
+    "method": "GET",
+    "url": "https://www.youngpeoplestheatre.org/shows-tickets/",
+    "response_file": "listing.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.youngpeoplestheatre.org/shows-tickets/room-for-play/",
+    "response_file": "programs.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.youngpeoplestheatre.org/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.youngpeoplestheatre.org/shows-tickets/synthetic-winter-show/",
+    "response_file": "winter-show.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.youngpeoplestheatre.org/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.youngpeoplestheatre.org/shows-tickets/synthetic-program/",
+    "response_file": "program.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  }
+]

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
@@ -311,4 +312,96 @@ func TestDetailPagesInlineVenueCanonicalFetchOrigin(t *testing.T) {
 		source.Selectors.DetailPages.FetchOrigin = invalid
 		require.ErrorContains(t, ValidateConfig(source), "detail_pages.fetch_origin", invalid)
 	}
+}
+
+// A page can publish several sessions within the same event, including rows
+// without a published time. Recovery must scope each date and time to its row.
+func TestDetailPagesRecoverBrowserOccurrences(t *testing.T) {
+	t.Parallel()
+	const (
+		feed   = "https://venue.example/events"
+		target = "https://venue.example/event/printmaking"
+		good   = "https://venue.example/event/painting"
+		shared = "https://venue.example/events/shared"
+		capped = "https://venue.example/event/capped"
+	)
+	source := SourceConfig{
+		Name: "gallery", URL: feed, Tier: 2, Timezone: "America/Toronto",
+		Selectors: SelectorConfig{DetailPages: &DetailPagesConfig{
+			RecoverMissingDates: true, RenderBrowser: true, OccurrenceList: "h3.session", MaxPages: 1,
+			Selectors: &SelectorConfig{
+				EventList: "article.event", Name: "h1",
+				ExplicitDate: &ExplicitDateConfig{
+					Date:      DateFieldSelector{Selector: "time::datetime", Pattern: `^(\d{4}-\d{2}-\d{2})T`},
+					StartTime: DateFieldSelector{Selector: "h3.session", Pattern: `@ (\d{1,2}:\d{2} [ap]m)`},
+					EndTime:   DateFieldSelector{Selector: "h3.session", Pattern: `- (\d{1,2}:\d{2} [ap]m)`},
+				},
+			},
+		}},
+	}
+	listings := []RawEvent{
+		{Name: "Painting", URL: good, Description: "Listing description", StartDate: "First Mondays"},
+		{Name: "Painting", URL: good, StartDate: "2027-02-02T11:00:00-05:00"},
+		{Name: "Printmaking Together", URL: target, SourceEventID: "publisher/printmaking", StartDate: "Dates vary"},
+		{Name: "Printmaking Together", URL: target, SourceEventID: "publisher/printmaking", StartDate: "Several Wednesdays"},
+		{Name: "Another event", URL: shared, StartDate: "Dates vary"},
+		{Name: "Shared-page event", URL: shared, StartDate: "2027-02-03T11:00:00-05:00"},
+		{Name: "Capped", URL: capped},
+	}
+	rendered := []string{}
+	render := func(_ context.Context, _ SourceConfig, target string, origin *url.URL) (*goquery.Document, error) {
+		require.Equal(t, "https://venue.example/events", origin.String())
+		rendered = append(rendered, target)
+		return goquery.NewDocumentFromReader(strings.NewReader(`<article class="event">
+		  <h1>Detail headline</h1>
+		  <h3 class="session"><time datetime="2027-02-03T12:00:00Z">Wednesday, February 3rd</time> @ 6:00 pm - 9:00 pm</h3>
+		  <h3 class="session"><time datetime="2027-02-04T12:00:00Z">Thursday, February 4th</time> @ Time TBD</h3>
+		  <h3 class="session"><time datetime="2027-07-08T12:00:00Z">Thursday, July 8th</time> @ 2:30 pm - 4:00 pm</h3>
+		</article><aside>
+		  <h3 class="session"><time datetime="2027-08-01T12:00:00Z">Sunday, August 1st</time> @ 3:00 pm - 6:00 pm</h3>
+		</aside>`))
+	}
+
+	now := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC)
+	rows, warnings, err := fetchDetailDatesWithBrowser(context.Background(), source, listings, ScrapeOptions{}, zerolog.Nop(), now, render)
+	require.NoError(t, err)
+	require.Equal(t, []string{target}, rendered)
+	require.Equal(t, []string{"detail_pages_incomplete: 2 listing(s) could not recover a published start date"}, warnings)
+	require.Len(t, rows, 5)
+	require.Equal(t, listings[:2], rows[:2])
+	require.Equal(t, listings[5], rows[4])
+
+	events, skipped := normalizeRawEvents(rows, source, 0, zerolog.Nop(), now)
+	require.Zero(t, skipped)
+	require.Len(t, events, 3)
+	require.Equal(t, "Listing description", events[0].Description)
+	recovered := events[1]
+	require.Equal(t, "Printmaking Together", recovered.Name)
+	require.Equal(t, target, recovered.URL)
+	require.Equal(t, "publisher/printmaking", recovered.Source.EventID)
+	require.Len(t, recovered.Occurrences, 2)
+	require.Equal(t, "2027-02-03T18:00:00-05:00", recovered.Occurrences[0].StartDate)
+	require.Equal(t, "2027-02-03T21:00:00-05:00", recovered.Occurrences[0].EndDate)
+	require.Equal(t, "2027-07-08T14:30:00-04:00", recovered.Occurrences[1].StartDate)
+	require.Equal(t, "2027-07-08T16:00:00-04:00", recovered.Occurrences[1].EndDate)
+}
+
+func TestDetailPagesValidateBrowserRecovery(t *testing.T) {
+	t.Parallel()
+	source := SourceConfig{
+		Name: "gallery", URL: "https://venue.example/events", Tier: 2,
+		Selectors: SelectorConfig{EventList: "li", URL: "a", Name: "span", DetailPages: &DetailPagesConfig{
+			RecoverMissingDates: true, RenderBrowser: true, OccurrenceList: ".session", MaxPages: 1,
+			Selectors: &SelectorConfig{
+				EventList: "article", Name: "h1",
+				ExplicitDate: &ExplicitDateConfig{Date: DateFieldSelector{Selector: "time::datetime"}},
+			},
+		}},
+	}
+	require.NoError(t, ValidateConfig(source))
+	source.Tier = 1
+	require.ErrorContains(t, ValidateConfig(source), "detail_pages.render_browser: requires tier 2")
+	source.Tier = 2
+	source.Selectors.DetailPages.RecoverMissingDates = false
+	require.ErrorContains(t, ValidateConfig(source), "detail_pages.occurrence_list: requires recover_missing_dates")
 }

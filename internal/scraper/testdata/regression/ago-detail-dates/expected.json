@@ -1,0 +1,75 @@
+{
+  "tier": 1,
+  "events_found": 4,
+  "events_submitted": 3,
+  "quality_warnings": [
+    "detail_pages_incomplete: 3 listing(s) could not recover a published start date"
+  ],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Gallery Talk",
+      "description": "A fully dated listing.",
+      "startDate": "2026-02-19T18:00:00-05:00",
+      "location": {
+        "name": "Example Art Gallery",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA"
+      },
+      "url": "https://gallery.example.org/events/dated",
+      "source": {
+        "url": "https://gallery.example.org/events/",
+        "eventId": "https://gallery.example.org/events/dated",
+        "name": "example-ago-detail-dates"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Open Drawing",
+      "description": "A weekly drop-in program.",
+      "startDate": "2026-02-25T18:00:00-05:00",
+      "endDate": "2026-02-25T20:00:00-05:00",
+      "location": {
+        "name": "Example Art Gallery",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA"
+      },
+      "url": "https://gallery.example.org/events/weekly",
+      "source": {
+        "url": "https://gallery.example.org/events/",
+        "eventId": "https://gallery.example.org/events/weekly",
+        "name": "example-ago-detail-dates"
+      }
+    },
+    {
+      "@type": "Event",
+      "name": "Printmaking Together",
+      "description": "A program with individual sessions.",
+      "startDate": "2026-02-21T13:00:00-05:00",
+      "location": {
+        "name": "Example Art Gallery",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA"
+      },
+      "url": "https://gallery.example.org/events/sessions",
+      "source": {
+        "url": "https://gallery.example.org/events/",
+        "eventId": "https://gallery.example.org/events/sessions",
+        "name": "example-ago-detail-dates"
+      },
+      "occurrences": [
+        {
+          "startDate": "2026-02-21T13:00:00-05:00",
+          "endDate": "2026-02-21T15:00:00-05:00"
+        },
+        {
+          "startDate": "2026-02-28T16:30:00-05:00",
+          "endDate": "2026-02-28T18:30:00-05:00"
+        }
+      ]
+    }
+  ]
+}

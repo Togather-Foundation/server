@@ -174,14 +174,17 @@ type SourceConfig struct {
 }
 
 type DetailPagesConfig struct {
-	Calendar       *DetailCalendarConfig  `yaml:"calendar,omitempty" json:"calendar,omitempty"`
-	Name           string                 `yaml:"name,omitempty" json:"name,omitempty"`
-	MaxPages       int                    `yaml:"max_pages" json:"max_pages"`
-	FetchOrigin    string                 `yaml:"fetch_origin,omitempty" json:"fetch_origin,omitempty"`
-	Selectors      *SelectorConfig        `yaml:"selectors,omitempty" json:"selectors,omitempty"`
-	EventIDPattern string                 `yaml:"event_id_pattern,omitempty" json:"event_id_pattern,omitempty"`
-	Venue          *LinkedVenueConfig     `yaml:"venue,omitempty" json:"venue,omitempty"`
-	Organizer      *DetailOrganizerConfig `yaml:"organizer,omitempty" json:"organizer,omitempty"`
+	RenderBrowser       bool                   `yaml:"render_browser,omitempty" json:"render_browser,omitempty"`
+	OccurrenceList      string                 `yaml:"occurrence_list,omitempty" json:"occurrence_list,omitempty"`
+	RecoverMissingDates bool                   `yaml:"recover_missing_dates,omitempty" json:"recover_missing_dates,omitempty"`
+	Calendar            *DetailCalendarConfig  `yaml:"calendar,omitempty" json:"calendar,omitempty"`
+	Name                string                 `yaml:"name,omitempty" json:"name,omitempty"`
+	MaxPages            int                    `yaml:"max_pages" json:"max_pages"`
+	FetchOrigin         string                 `yaml:"fetch_origin,omitempty" json:"fetch_origin,omitempty"`
+	Selectors           *SelectorConfig        `yaml:"selectors,omitempty" json:"selectors,omitempty"`
+	EventIDPattern      string                 `yaml:"event_id_pattern,omitempty" json:"event_id_pattern,omitempty"`
+	Venue               *LinkedVenueConfig     `yaml:"venue,omitempty" json:"venue,omitempty"`
+	Organizer           *DetailOrganizerConfig `yaml:"organizer,omitempty" json:"organizer,omitempty"`
 }
 
 // canFillListingName identifies calendar candidates whose title can be read from the detail page.
@@ -674,6 +677,28 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		if strings.TrimSpace(cfg.Selectors.URL) == "" {
 			errs = append(errs, "detail_pages: selectors.url is required")
 		}
+		if d.RecoverMissingDates {
+			if d.Selectors == nil || d.Calendar != nil {
+				errs = append(errs, "detail_pages.recover_missing_dates: requires detail CSS selectors without a calendar")
+			}
+			if d.EventIDPattern != "" || cfg.Selectors.OccurrenceID != "" || cfg.Selectors.OccurrenceIDFromStart {
+				errs = append(errs, "detail_pages.recover_missing_dates: requires listing URL and name identity without event_id_pattern or occurrence IDs")
+			}
+			if d.Venue != nil || d.Organizer != nil {
+				errs = append(errs, "detail_pages.recover_missing_dates: cannot be combined with venue or organizer enrichment")
+			}
+		}
+		if d.RenderBrowser && (cfg.Tier != 2 || !d.RecoverMissingDates) {
+			errs = append(errs, "detail_pages.render_browser: requires tier 2 and recover_missing_dates")
+		}
+		if d.OccurrenceList != "" {
+			if !d.RecoverMissingDates || d.Selectors == nil || d.Selectors.ExplicitDate == nil {
+				errs = append(errs, "detail_pages.occurrence_list: requires recover_missing_dates and detail explicit_date selectors")
+			}
+			if _, err := cascadia.Compile(d.OccurrenceList); err != nil {
+				errs = append(errs, "detail_pages.occurrence_list: valid CSS selector required")
+			}
+		}
 		if d.Selectors == nil {
 			if d.Calendar == nil && !d.Venue.inline() {
 				errs = append(errs, "detail_pages.selectors: event_list and name are required")
@@ -686,8 +711,9 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 				errs = append(errs, "detail_pages.selectors.pagination: not supported")
 			}
 			errs = append(errs, validateExplicitDate(d.Selectors.ExplicitDate)...)
-			if d.Selectors.DateSelectorsRepeatSingletons {
-				errs = append(errs, "detail_pages.selectors.date_selectors_repeat_singletons: detail pages must yield a single occurrence")
+			if d.Selectors.DateSelectorsRepeatSingletons && (!d.RecoverMissingDates ||
+				d.Selectors.ExplicitDate != nil || len(d.Selectors.DateSelectors) < 2) {
+				errs = append(errs, "detail_pages.selectors.date_selectors_repeat_singletons: requires recover_missing_dates and at least two composite date selectors")
 			}
 			if d.Selectors.LocationPattern != "" {
 				errs = append(errs, "detail_pages.selectors.location_pattern: use detail_pages.venue for detail-page venues")

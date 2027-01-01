@@ -1,0 +1,32 @@
+[
+  {
+    "method": "GET",
+    "url": "https://www.bsmt254.com/events/",
+    "response_file": "listing.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.bsmt254.com/events/synthetic-dance-night/",
+    "response_file": "detail.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.bsmt254.com/events/synthetic-no-time/",
+    "response_file": "no-time.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  }
+]

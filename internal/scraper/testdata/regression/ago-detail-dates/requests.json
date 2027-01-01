@@ -1,0 +1,113 @@
+[
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/events/",
+    "response_file": "listing.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/events/weekly",
+    "response_file": "weekly.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/events/sessions",
+    "response_file": "sessions.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/events/undated",
+    "response_file": "undated.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/events/unavailable",
+    "response_file": "unavailable.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    },
+    "status": 404
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gallery.example.org/events/ambiguous",
+    "response_file": "ambiguous.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  }
+]

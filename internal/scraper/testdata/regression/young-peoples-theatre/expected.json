@@ -1,0 +1,66 @@
+{
+  "tier": 1,
+  "events_found": 5,
+  "events_submitted": 2,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Example Winter Show",
+      "startDate": "2026-12-19T19:00:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Young People's Theatre",
+        "streetAddress": "165 Front Street East",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5A 3Z4",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.youngpeoplestheatre.org/shows-tickets/synthetic-winter-show/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.youngpeoplestheatre.org/shows-tickets/",
+        "eventId": "https://www.youngpeoplestheatre.org/shows-tickets/synthetic-winter-show/",
+        "name": "young-peoples-theatre",
+        "license": "CC0-1.0"
+      },
+      "occurrences": [
+        {
+          "startDate": "2026-12-19T19:00:00-05:00"
+        },
+        {
+          "startDate": "2026-12-20T13:00:00-05:00"
+        },
+        {
+          "startDate": "2026-12-20T16:00:00-05:00"
+        },
+        {
+          "startDate": "2027-01-03T13:00:00-05:00"
+        }
+      ]
+    },
+    {
+      "@type": "Event",
+      "name": "Example Saturday Program",
+      "startDate": "2027-01-09T14:00:00-05:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Young People's Theatre",
+        "streetAddress": "165 Front Street East",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5A 3Z4",
+        "addressCountry": "CA"
+      },
+      "url": "https://www.youngpeoplestheatre.org/shows-tickets/synthetic-program/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.youngpeoplestheatre.org/shows-tickets/",
+        "eventId": "https://www.youngpeoplestheatre.org/shows-tickets/synthetic-program/",
+        "name": "young-peoples-theatre",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

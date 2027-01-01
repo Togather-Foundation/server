@@ -1,0 +1,31 @@
+{
+  "tier": 1,
+  "events_found": 1,
+  "events_submitted": 1,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "Winter Chamber Concert",
+      "startDate": "2026-02-05T19:30:00-05:00",
+      "endDate": "2026-02-05T21:15:00-05:00",
+      "eventDomain": "music",
+      "location": {
+        "name": "Jane Mallett Theatre",
+        "streetAddress": "27 Front Street East",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M5E 1B4",
+        "addressCountry": "CA"
+      },
+      "url": "https://music-toronto.com/concerts/winter-chamber",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://musictorontoconcerts.com/concerts/",
+        "eventId": "https://musictorontoconcerts.com/concerts/winter-chamber",
+        "name": "music-toronto",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

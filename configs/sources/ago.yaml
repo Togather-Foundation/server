@@ -20,3 +20,23 @@ selectors:
   start_date: "div.date-time-info"
   url: "a[href*='/events/']"
   image: "img"
+  detail_pages:
+    render_browser: true
+    max_pages: 12
+    recover_missing_dates: true
+    occurrence_list: ".ticketing-info .ago-list-view h3.course"
+    selectors:
+      event_list: "article.node--type-agoc-event"
+      name: ".event-heading h1"
+      explicit_date:
+        # The publisher's datetime has the calendar date. The session hours
+        # come from the heading because the datetime always shows noon UTC.
+        date:
+          selector: "time::datetime"
+          pattern: '^(\d{4}-\d{2}-\d{2})T'
+        start_time:
+          selector: "h3.course"
+          pattern: '(?i)@\s*(\d{1,2}:\d{2}\s*[ap]m)'
+        end_time:
+          selector: "h3.course"
+          pattern: '(?i)[-–]\s*(\d{1,2}:\d{2}\s*[ap]m)'
