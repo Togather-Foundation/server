@@ -139,14 +139,14 @@ class ReviewBriefTests(TestCase):
             brief.cmd_queue(Namespace())
         output = captured.getvalue()
         self.assertIn("closure notice", output)
-        self.assertIn("./server review check 1", output)
+        self.assertIn("./server review check 1 --json | jq", output)
         self.assertIn("./server review reject 1 --reason", output)
         self.assertNotIn("--warning missing_description --action approve", output)
         self.assertNotIn("--source source1 --action approve", output)
         self.assertNotIn("--name 'Closed for' --action approve", output)
 
     def test_closure_title_detection_is_conservative(self):
-        for title in ("Closed", "CLOSED FOR NEW YEAR'S DAY", "Closed for the holidays", "Closed for holidays", "Temporarily closed"):
+        for title in ("Closed", "CLOSED FOR NEW YEAR'S DAY", "Closed for the holidays", "Closed for holidays", "Temporarily closed", "Closed for New Year’s Eve 2027", "Closed for the day", "We are closed"):
             with self.subTest(title=title):
                 self.assertTrue(brief.is_closure_title(title))
         for title in ("Closed for Maintenance: A Play", "Closed for the Day: An Exhibition", "Cancelled Concert", "Sold Out", "The Closed Door"):
@@ -161,6 +161,38 @@ class ReviewBriefTests(TestCase):
             brief.cmd_queue(Namespace())
         self.assertNotIn("closure notice", captured.getvalue())
         self.assertIn("--name Concert --action approve", captured.getvalue())
+
+    def test_url_closure_candidates_hide_credentials_and_block_batches(self):
+        items = [
+            {"id": 10, "eventName": "Holiday notice", "sourceId": "src", "eventUrl": "https://user:secret@example.org/events/closed-new-year?token=secret#secret", "warnings": [{"code": "missing_description"}]},
+            {"id": 11, "eventName": "Concert", "sourceId": "src", "warnings": [{"code": "missing_description"}]},
+        ]
+        captured = StringIO()
+        with (patch.object(brief, "queue_items", return_value=items),
+              patch.object(brief, "source_names", return_value={}), redirect_stdout(captured)):
+            brief.cmd_queue(Namespace())
+        output = captured.getvalue()
+        self.assertIn("URL path: /events/closed-new-year", output)
+        self.assertNotIn("secret", output)
+        self.assertIn("review check 10 --json", output)
+        self.assertNotIn("--warning missing_description --action approve", output)
+        self.assertNotIn("--source src --action approve", output)
+        for url in ("https://closed-example.org/events/show", "https://example.org/events/show?next=/closed-venue", "https://example.org/not-closed-venue"):
+            self.assertFalse(brief.is_closure_candidate({"sourceUrl": url}))
+
+    def test_feed_schedule_warning_shows_proposal_without_approval(self):
+        item = {"id": 20, "eventName": "Choir", "warnings": [{"code": "feed_schedule_changed", "message": "Proposed venue: Hall.", "details": {"proposedSlots": ["2027-01-01 10:00", "2027-01-02 10:00"]}}]}
+        captured = StringIO()
+        with (patch.object(brief, "queue_items", return_value=[item]),
+              patch.object(brief, "source_names", return_value={}),
+              patch.object(brief, "_item_detail") as detail, redirect_stdout(captured)):
+            brief.cmd_queue(Namespace())
+        detail.assert_not_called()
+        output = captured.getvalue()
+        self.assertIn("Proposed venue: Hall", output)
+        self.assertIn("proposed slots: 2027-01-01 10:00", output)
+        self.assertIn("resolve feed schedule change before approval", output)
+        self.assertNotIn("--action approve", output)
 
     def test_series_pages_all_clusters(self):
         clusters = sample_clusters()

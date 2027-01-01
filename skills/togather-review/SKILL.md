@@ -32,11 +32,13 @@ pass `--state PATH` before the subcommand or set `TOGATHER_REVIEW_STATE`.
 Use the same state directory throughout the pass.
 
 1. Run `python3 skills/togather-review/scripts/review_brief.py queue` once.
-   Inspect the titles and descriptions for every proposed batch before acting
-   on warnings, unknown sources, or whole-source approvals. Reject closure-only
-   listings such as `Closed`, `CLOSED FOR NEW YEAR’S DAY`, `Closed for
-   holidays`, and `Temporarily closed`. A `/closed-` URL is a clue to inspect,
-   not a batch filter: `--name` matches event names only. These are
+   Inspect every event title in each batch dry-run before acting on warnings,
+   unknown sources, or whole-source approvals. The queue brief also flags
+   closure-title variants and `/closed-` URL paths as clues. Treat a URL clue
+   as a prompt to inspect, not a decision: `--name` matches event names only,
+   and title scope in the dry-run is the backstop before any rejection. Reject
+   closure-only listings such as `Closed`, `CLOSED FOR NEW YEAR’S DAY`, `Closed for
+   holidays`, and `Temporarily closed`. These are
    not gatherings; rejection deletes the associated event. A real event that
    mentions being sold out, cancelled, or closed for the day remains a real
    event and should be decided on its event merits. For `place_possible_duplicate`,
@@ -44,21 +46,27 @@ Use the same state directory throughout the pass.
    warning can still belong to a real event: for example, approve a hotel event
    when the hotel is the correct venue, and report the junk place record's
    ULID and name for cleanup. Reject only when the event or venue evidence is
-   clearly wrong. The brief shows title and duplicate evidence; if the title,
-   description, or URL leaves doubt, inspect that review ID with `review check`
-   before deciding.
+   clearly wrong. The brief shows title and duplicate evidence; inspect the
+   description or source URL only when a title or URL clue looks suspicious or
+   the decision needs that evidence. For a focused single-item check, use
+   `review check <id> --json` piped to `jq` for only the needed fields, or use
+   the admin UI. Never load the original payload JSON for the whole queue.
    If a closure blocks a broad batch, reject the confirmed closure item(s)
    first, then regenerate the brief and dry-run the resulting approval batch.
    You can also choose a narrower, safe name selector. Dry-run every batch to
    check its scope, then run the same command live.
 
-   For `feed_schedule_changed`, use `review check <id>` to compare the latest
-   proposal with the stored schedule and organizer listing. If the proposal
-   is correct, update the event in the editor, then preview and approve by
-   name. If the stored schedule is correct, use **Decline Feed Change** in the
-   admin UI or send the current warning object to
-   `POST /api/v1/admin/review-queue/{id}/decline-feed-change`. Review any
-   remaining warnings separately. See [Feed schedule changes](references/warning-types.md#feed_schedule_changed).
+   The queue brief's `feed_schedule_changed` message is a triage clue; use it
+   to prioritize, then verify the latest proposal against the current stored
+   occurrences and organizer listing before acting. Use focused `review check
+   <id> --json` output for that single item. If the proposal is correct, update
+   the event in the editor, then dry-run and approve by name. If the stored
+   schedule is correct, use **Decline Feed Change** in the admin UI or send
+   the current warning object to
+   `POST /api/v1/admin/review-queue/{id}/decline-feed-change`. Review other
+   warnings separately. Cap detail checks at the pass's 30-call budget; defer
+   and report remaining items that still need more evidence. See [Feed schedule
+   changes](references/warning-types.md#feed_schedule_changed).
 2. Run `python3 skills/togather-review/scripts/review_brief.py series` once.
    Inspect the clusters listed under NEEDS A DECISION and decide whether each cluster is one series or
    should be kept separate. Use `series --cluster N` for full descriptions and
@@ -83,10 +91,11 @@ Use the same state directory throughout the pass.
    failures, and work left for the next pass.
 
 Use at most 30 tool calls. Do not explore during the cron pass: skip command
-help, repo docs and Go source, and scratch scripts. Use per-item `review check`
-for ambiguous closure items or when a title, description, URL, or duplicate
-match needs inspection. Defer items whose evidence or processing would exceed
-the remaining budget.
+help, repo docs and Go source, and scratch scripts. Inspect titles in each
+batch dry-run. Use `review check <id> --json` with narrow `jq` output (or the
+admin UI) only for suspicious or unclear items; do not expose the `original`
+payload wholesale. Defer items whose evidence checks would exceed the remaining
+budget and report them with their IDs.
 
 ## Workflow
 
@@ -108,8 +117,10 @@ source .env && ./server review queue --group-by source --key "$TOGATHER_ADMIN_AP
 ### Step 2: Batch approve by source (primary strategy)
 
 For every source that produces real events, batch-approve the entire source
-in one command only after checking titles and descriptions for closure-only
-listings, then individually assessing any judgment warnings in that source.
+in one command only after inspecting every title in its dry-run for
+closure-only listings, then individually assessing any judgment warnings in
+that source. Check description or URL only when the title or URL clue is
+suspicious or the decision needs it.
 For example, do not let an unresolved `place_possible_duplicate` item ride in
 a blanket approval; decide whether the event itself is valid first. Check the
 batch scope with `--dry-run`, inspect its matches, then repeat without
@@ -145,15 +156,23 @@ and a suppressed code that was present is audit-INFO-logged. See
 
 ### Step 3: Batch approve remaining patterns by name
 
-For any pending items not caught by Step 2, inspect titles and descriptions
+For any pending items not caught by Step 2, inspect titles in each dry-run
 first, then assess judgment warnings in the matching group. Reject closure-only
 listings by event-name substring: preview with `--dry-run`, inspect every
 matched item, and repeat the same batch live only when all matches are closure
 notices or placeholders. The `--name` filter is a substring match on event
-names (not source URLs), so use a distinctive title fragment and inspect the
-matches to avoid catching real events. Dry-run output gives IDs and titles;
-run `review check <id>` for any match whose description or source URL is needed
-to settle the decision. For example, if the exact name is
+names (not source URLs), so use a distinctive title fragment and inspect every
+dry-run title to avoid catching real events. The queue brief's title-variant
+and `/closed-` URL clues are leads; the dry-run title scope is still required.
+When a description or URL is needed to settle a suspicious match, use focused
+single-item JSON, for example:
+
+```bash
+source .env && ./server review check 123 --json | jq '{eventName, eventUrl, sourceUrl, description: (.normalized.description // .original.description)}'
+```
+
+This selects only the fields needed for that item; do not read the `original`
+payload as a whole or bulk-load review JSON. For example, if the exact name is
 `Closed for holidays`:
 
 ```bash
@@ -166,9 +185,10 @@ source .env && ./server review batch --name "Closed for holidays" --action rejec
 ```
 
 Rejection deletes each associated event. For an item without a safe name batch,
-use the queue brief's exact review ID: inspect it with `./server review check
-<review-id>`, then reject it with `./server review reject <review-id> --reason
-"<evidence-based reason>"`. This also deletes the associated event.
+use the queue brief's exact review ID: inspect only the needed fields with
+`./server review check <review-id> --json | jq ...` (or the admin UI), then
+reject it with `./server review reject <review-id> --reason "<evidence-based
+reason>"`. This also deletes the associated event.
 
 For the remaining pending items, assess judgment warnings in the matching
 group. Then batch-approve recurring series by name substring. Try the most prominent words first
@@ -326,22 +346,28 @@ their source. A non-zero queue is not by itself a reason to hand work to a human
 
 ## Hard Constraints
 
-- **Check titles and descriptions before approving warnings, unknown sources,
-  or whole sources.** Closure-only listings are not events and must be rejected.
+- **Check titles before approving warnings, unknown sources, or whole sources.**
+  Inspect description or URL only when a title or URL clue is suspicious or
+  that evidence is needed. Closure-only listings are not events and must be
+  rejected.
 - **Reject only verified bad items.** For closure notices, use a name batch
   only after a dry run and inspection of every match, or check an exact review
   ID before rejecting it. Rejection deletes the associated event. Preserve
   evidence-based batch rejection for other verified bad groups.
 - **Never run individual approve commands.** Do not use `./server review approve
   <id>`. Approvals must use `batch` with `--source` or `--name`.
-- **Never read raw JSON into context.** Use the compact queue and series briefs.
+- **Never load raw JSON for the whole queue.** Use compact briefs; the only
+  JSON exception is one focused `review check <id> --json` piped through a
+  narrow `jq` field selection, as above.
 - **Always pass `--transfer-occurrences` to `merge` and `consolidate`.** Retiring
   an event deletes its occurrence rows. The flag copies them to the canonical event.
 - **NEVER use `read_file` on `.env` files.** It is blocked by the security
   scanner. Use `source .env &&` as a prefix to your terminal commands instead.
 - **Batch approve unknown sources too.** When in doubt about a source, batch-approve
-  it only after checking titles and descriptions for closure-only listings and
-  individually assessing any judgment warnings in the group. Wrong-geography
+  it only after inspecting every title in the batch dry-run for closure-only
+  listings; check descriptions or URLs only when a clue is suspicious or that
+  evidence is needed. Individually assess any judgment warnings in the group.
+  Wrong-geography
   events will be caught by the scraper config, not the review queue.
 - **Missing description is NOT a reason to reject.** Real events with no
   description are better than no events at all.

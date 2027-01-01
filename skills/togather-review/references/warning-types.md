@@ -43,8 +43,10 @@ Most common. Two cases:
   in a browser; if the event is clearly real, publish it.
 - **Junk event** → reject (caught by other patterns).
 
-Before approving by warning or source, check the title and description for a
-closure-only listing; see [Closure notices and placeholders](#closure-notices-and-placeholders).
+Before approving by warning or source, inspect every title in the batch
+dry-run for a closure-only listing; see [Closure notices and
+placeholders](#closure-notices-and-placeholders). Check description or URL
+only when the title or URL clue is suspicious or that evidence is needed.
 
 ## `cross_week_series_companion`
 
@@ -72,8 +74,10 @@ suppressed source, use `server review series` to find the cluster and
 `server review consolidate ... --transfer-occurrences` to keep one occurrence
 per distinct slot on the canonical event. Batch approval only applies to entries already in the queue.
 
-Before approving a batch, check titles and descriptions for closure-only
+Before approving a batch, inspect every title in its dry-run for closure-only
 listings; see [Closure notices and placeholders](#closure-notices-and-placeholders).
+Inspect description or URL only when a title or URL clue is suspicious or that
+evidence is needed.
 
 ## `place_possible_duplicate`
 
@@ -113,14 +117,24 @@ Send the exact `feed_schedule_changed` warning object from the review detail
 as the JSON request body. Other warnings remain pending. Single and batch
 rejection return a conflict while the feed proposal is pending.
 
-During the cron review pass, run `review check <id>` and inspect the proposed
-slots, venue, and source URL against the stored schedule and organizer listing.
-If the stored schedule is right, use the admin UI or make the authenticated
-POST with that warning object; do not batch-reject the item. Then handle other
+During the cron review pass, use the brief's warning message to prioritize,
+then verify the latest proposal against current stored occurrences and the
+organizer listing. For one focused item, inspect only the needed fields, for
+example:
+
+```bash
+source .env && ./server review check 123 --json | jq '{warnings: [.warnings[]? | select(.code == "feed_schedule_changed") | {code, message, details}], occurrences: [.occurrences[]? | {startTime, endTime, timezone, venueUlid}], normalized: {name: .normalized.name, location: .normalized.location, organizer: .normalized.organizer}}'
+```
+
+Do not print the `original` payload wholesale or bulk-load review JSON. If the
+stored schedule is right, use the admin UI or make the authenticated
+`POST /api/v1/admin/review-queue/{id}/decline-feed-change` with the exact
+warning object from review detail; do not reject the item. Then handle other
 warnings on that event separately. If the proposal is correct, update the event
-in the event editor and then approve the review by a safe name or source batch
-after inspecting the matches. Do not batch-approve a `feed_schedule_changed`
-item before resolving the proposal.
+in the editor and approve by a safe name or source batch after inspecting every
+title in the dry-run. Cap these detail checks at the 30-call pass budget; defer
+and report items still needing evidence. Do not batch-approve a
+`feed_schedule_changed` item before resolving the proposal.
 
 ## `multi_session_likely`
 
@@ -133,10 +147,11 @@ conferences, multi-day workshops. Check the URL; if real → approve.
 
 Closure-only titles or descriptions do not describe gatherings. Reject notices
 such as `Closed`, `CLOSED FOR NEW YEAR’S DAY`, `Closed for holidays`, and
-`Temporarily closed`. A `/closed-` URL can identify a placeholder page, but
-`--name` filters event names rather than URLs. Rejection deletes the associated
-event, so inspect the title and description and preview a name-based batch
-before applying it. An actual event that says it is sold out,
+`Temporarily closed`. The queue brief may flag title variants and `/closed-`
+URL paths as clues, but `--name` filters event names rather than URLs. Inspect
+every title in the reject batch dry-run as a backstop. Rejection deletes the
+associated event, so inspect description or URL only when a title or URL clue
+is suspicious or that evidence is needed. An actual event that says it is sold out,
 cancelled, or closed for the day is still a real event; decide it on its event
 merits rather than treating those words as a closure-only listing.
 

@@ -8,7 +8,7 @@ exported for the node.
 | Overview | `./server review stats` |
 | List pending items | `./server review queue` |
 | Summarize the queue | `./server review queue --group-by warning` (also accepts `name` or `source`) |
-| Inspect one queue entry | `./server review check <review-id>` |
+| Inspect one queue entry | `./server review check <review-id> --json` |
 | Approve by source | `./server review batch --source <uuid> --action approve` |
 | Approve by name | `./server review batch --name "<substring>" --action approve` |
 | Approve by warning | `./server review batch --warning missing_description --action approve` |
@@ -42,13 +42,15 @@ whether to consolidate.
 See [the closure review steps](../SKILL.md#step-3-batch-approve-remaining-patterns-by-name)
 for the batch rejection workflow. Both `review batch --action reject --reason
 "<reason>"` and single-item rejection delete the associated event. Before rejecting a
-closure notice or placeholder, inspect its title and description. For a
+closure notice or placeholder, inspect its title in the dry-run. For a
 name-based reject, the name filter is a substring of the event name, not a URL:
 run the batch with `--dry-run`, inspect every ID and title, and use
-`review check <review-id>` when the description or source URL is needed to
-decide. Repeat the batch live only if every match is a closure-only listing.
-A single-item reject also deletes the event; inspect with `review check
-<review-id>` before using `review reject <review-id>`.
+`review check <review-id> --json` with a narrow `jq` selection (or use the
+admin UI) when the description or source URL is needed to decide. Repeat the
+batch live only if every match is a closure-only listing. A single-item reject
+also deletes the event; inspect only needed fields with `review check
+<review-id> --json` before using `review reject <review-id>`. See the focused
+JSON example in [the review guide](../SKILL.md#step-3-batch-approve-remaining-patterns-by-name).
 Do not use a reject batch for
 `feed_schedule_changed`; use the decline-feed-change endpoint described in
 [`warning-types.md`](warning-types.md) when the stored schedule is correct.
