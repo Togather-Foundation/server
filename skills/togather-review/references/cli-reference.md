@@ -12,6 +12,8 @@ exported for the node.
 | Approve by source | `./server review batch --source <uuid> --action approve` |
 | Approve by name | `./server review batch --name "<substring>" --action approve` |
 | Approve by warning | `./server review batch --warning missing_description --action approve` |
+| Reject by name substring | `./server review batch --name "Closed for holidays" --action reject --reason "closure-only listing"` |
+| Reject one inspected review item | `./server review reject <review-id> --reason "closure-only listing"` |
 | Preview a batch | Append `--dry-run` to the batch command |
 | Find weekly series across the node | `./server review series --days 90 --limit 20` |
 | Page series candidates | `./server review series --limit 20 --offset 20` |
@@ -34,6 +36,22 @@ before the retired rows are deleted. Both commands accept `--dry-run`.
 linked weekly occurrences. Clusters joined across a longer gap have
 `gap_bridged: true` in JSON. Inspect each flagged candidate before deciding
 whether to consolidate.
+
+## Closure notices
+
+See [the closure review steps](../SKILL.md#step-3-batch-approve-remaining-patterns-by-name)
+for the batch rejection workflow. Both `review batch --action reject --reason
+"<reason>"` and single-item rejection delete the associated event. Before rejecting a
+closure notice or placeholder, inspect its title and description. For a
+name-based reject, the name filter is a substring of the event name, not a URL:
+run the batch with `--dry-run`, inspect every ID and title, and use
+`review check <review-id>` when the description or source URL is needed to
+decide. Repeat the batch live only if every match is a closure-only listing.
+A single-item reject also deletes the event; inspect with `review check
+<review-id>` before using `review reject <review-id>`.
+Do not use a reject batch for
+`feed_schedule_changed`; use the decline-feed-change endpoint described in
+[`warning-types.md`](warning-types.md) when the stored schedule is correct.
 
 ## JSON shapes
 

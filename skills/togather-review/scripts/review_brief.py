@@ -130,6 +130,14 @@ def warning_codes(item: dict) -> set[str]:
     return {warning["code"] for warning in item.get("warnings") or []}
 
 
+def is_closure_title(name: str) -> bool:
+    """Identify standalone closure notices, without interpreting event descriptions."""
+    title = " ".join((name or "").split()).casefold().replace("’", "'")
+    return bool(re.fullmatch(
+        r"(?:temporarily )?closed(?: for (?:(?:the )?holidays|new year's day))?[.!]?", title
+    ))
+
+
 def print_place_evidence(warning: dict) -> None:
     details = warning.get("details") or {}
     incoming = ", ".join(details[key] for key in ("new_place_street", "new_place_locality") if details.get(key))
@@ -148,6 +156,12 @@ def print_place_evidence(warning: dict) -> None:
 def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items: list[dict]) -> None:
     for item in items:
         codes = warning_codes(item)
+        if is_closure_title(item.get("eventName") or ""):
+            item_id = str(item["id"])
+            print(f" {item_id}  closure notice: {_short(item.get('eventName'), 70)}  "
+                  f"inspect: ./server review check {item_id}  →  "
+                  f"if confirmed: ./server review reject {item_id} --reason 'venue closure notice'")
+            continue
         source_id = item.get("sourceId") or ""
         who = names.get(source_id, source_id[:8])
         when = item.get("eventStartTime") or "-"
@@ -215,7 +229,7 @@ def cmd_queue(args: argparse.Namespace) -> None:
         codes = warning_codes(item)
         by_warning.update(codes)
         by_source[item.get("sourceId") or ""].append(item)
-        if not codes or not codes <= AUTO_WARNINGS:
+        if is_closure_title(item.get("eventName") or "") or not codes or not codes <= AUTO_WARNINGS:
             judged.append(item)
     judged_ids = {item["id"] for item in judged}
     judged_warnings = set().union(*(warning_codes(item) for item in judged))

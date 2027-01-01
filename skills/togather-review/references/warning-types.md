@@ -43,6 +43,9 @@ Most common. Two cases:
   in a browser; if the event is clearly real, publish it.
 - **Junk event** → reject (caught by other patterns).
 
+Before approving by warning or source, check the title and description for a
+closure-only listing; see [Closure notices and placeholders](#closure-notices-and-placeholders).
+
 ## `cross_week_series_companion`
 
 **Suppressible** (benign shape heuristic). Suppressing it skips ingest companion
@@ -69,6 +72,9 @@ suppressed source, use `server review series` to find the cluster and
 `server review consolidate ... --transfer-occurrences` to keep one occurrence
 per distinct slot on the canonical event. Batch approval only applies to entries already in the queue.
 
+Before approving a batch, check titles and descriptions for closure-only
+listings; see [Closure notices and placeholders](#closure-notices-and-placeholders).
+
 ## `place_possible_duplicate`
 
 **Never suppressible** (place safety).
@@ -76,6 +82,12 @@ per distinct slot on the canonical event. Batch approval only applies to entries
 Same venue with slightly different name strings. Usually safe to approve — the
 venue resolver deduplicates later. Only reject if the place is clearly wrong
 (wrong city, wrong type).
+
+Decide whether the event itself is real before rejecting on place evidence.
+For example, a hotel can be a valid venue for a real event even when the place
+record is junk (such as a duplicate whose name is just its address): approve
+the event when the hotel is correct and report the junk place record for
+cleanup. Do not reject a real event just because its place needs cleanup.
 
 ## `potential_duplicate` / `near_duplicate_of_new_event`
 
@@ -94,11 +106,21 @@ The feed proposed a new venue or occurrence for an existing event. Compare
 **Latest feed proposal** with the stored schedule and the organizer's listing.
 The submission snapshot records what opened the review. For API review, read the
 latest proposal from the warning's `details`. Make confirmed changes in the
-event editor and approve the review. If the current schedule is correct, select
-**Decline Feed Change** in the admin UI or call `POST /api/v1/admin/review-queue/{id}/decline-feed-change`.
-Send the warning object from the review detail as the request body. Other
-warnings remain pending. Single and batch rejection return a conflict
-while the feed proposal is pending.
+event editor, then approve the review. Approval alone does not apply the feed
+proposal. If the current schedule is correct, select **Decline Feed Change**
+in the admin UI or make an authenticated `POST /api/v1/admin/review-queue/{id}/decline-feed-change`.
+Send the exact `feed_schedule_changed` warning object from the review detail
+as the JSON request body. Other warnings remain pending. Single and batch
+rejection return a conflict while the feed proposal is pending.
+
+During the cron review pass, run `review check <id>` and inspect the proposed
+slots, venue, and source URL against the stored schedule and organizer listing.
+If the stored schedule is right, use the admin UI or make the authenticated
+POST with that warning object; do not batch-reject the item. Then handle other
+warnings on that event separately. If the proposal is correct, update the event
+in the event editor and then approve the review by a safe name or source batch
+after inspecting the matches. Do not batch-approve a `feed_schedule_changed`
+item before resolving the proposal.
 
 ## `multi_session_likely`
 
@@ -106,6 +128,17 @@ while the feed proposal is pending.
 
 Event spans multiple dates/sessions. Usually legitimate for festivals,
 conferences, multi-day workshops. Check the URL; if real → approve.
+
+## Closure notices and placeholders
+
+Closure-only titles or descriptions do not describe gatherings. Reject notices
+such as `Closed`, `CLOSED FOR NEW YEAR’S DAY`, `Closed for holidays`, and
+`Temporarily closed`. A `/closed-` URL can identify a placeholder page, but
+`--name` filters event names rather than URLs. Rejection deletes the associated
+event, so inspect the title and description and preview a name-based batch
+before applying it. An actual event that says it is sold out,
+cancelled, or closed for the day is still a real event; decide it on its event
+merits rather than treating those words as a closure-only listing.
 
 ## `zero_duration_occurrence`
 

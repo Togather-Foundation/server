@@ -125,6 +125,43 @@ class ReviewBriefTests(TestCase):
         self.assertIn("--name 'Artist'\"'\"'s concert' --action approve --dry-run", output)
         assert looked_up == [3]
 
+    def test_closure_judgment_excludes_all_matching_approval_selectors(self):
+        items = [
+            {"id": 1, "eventName": "Closed", "sourceId": "source1", "warnings": [{"code": "missing_description"}]},
+            {"id": 2, "eventName": "Closed for the holidays", "warnings": [{"code": "missing_description"}]},
+            {"id": 3, "eventName": "Closed for", "sourceId": "source2", "warnings": [{"code": "low_confidence"}]},
+            {"id": 4, "eventName": "Concert", "sourceId": "source1", "warnings": [{"code": "cross_week_series_companion"}]},
+        ]
+        captured = StringIO()
+        with (patch.object(brief, "queue_items", return_value=items),
+              patch.object(brief, "source_names", return_value={}),
+              patch.object(brief, "_item_detail", return_value={}), redirect_stdout(captured)):
+            brief.cmd_queue(Namespace())
+        output = captured.getvalue()
+        self.assertIn("closure notice", output)
+        self.assertIn("./server review check 1", output)
+        self.assertIn("./server review reject 1 --reason", output)
+        self.assertNotIn("--warning missing_description --action approve", output)
+        self.assertNotIn("--source source1 --action approve", output)
+        self.assertNotIn("--name 'Closed for' --action approve", output)
+
+    def test_closure_title_detection_is_conservative(self):
+        for title in ("Closed", "CLOSED FOR NEW YEAR'S DAY", "Closed for the holidays", "Closed for holidays", "Temporarily closed"):
+            with self.subTest(title=title):
+                self.assertTrue(brief.is_closure_title(title))
+        for title in ("Closed for Maintenance: A Play", "Closed for the Day: An Exhibition", "Cancelled Concert", "Sold Out", "The Closed Door"):
+            with self.subTest(title=title):
+                self.assertFalse(brief.is_closure_title(title))
+        item = {"id": 8, "eventName": "Concert", "warnings": [{"code": "low_confidence"}]}
+        captured = StringIO()
+        with (patch.object(brief, "queue_items", return_value=[item]),
+              patch.object(brief, "source_names", return_value={}),
+              patch.object(brief, "_item_detail", return_value={"description": "Cancelled; venue closed for the day"}),
+              redirect_stdout(captured)):
+            brief.cmd_queue(Namespace())
+        self.assertNotIn("closure notice", captured.getvalue())
+        self.assertIn("--name Concert --action approve", captured.getvalue())
+
     def test_series_pages_all_clusters(self):
         clusters = sample_clusters()
         offsets = []
