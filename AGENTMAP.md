@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:47
-files[30]{path,lines,about}:
+lines:51
+files[32]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 configs/sources/
 README.md,520,events;enabled;event;page;tier;url;disabled;selectors
@@ -25,7 +25,7 @@ admin-access.md,78,admin;api;key;togather;staging;token;jwt;remote
 delivery.md,77,review;work;git;branch;handoff;merge;report;scope
 deployment.md,28,deploy;deployment;docs;scripts;staging;env;run;agent
 scraper-sources.md,43,source;feed;scraper;event;url;identity;config;ingest
-verification.md,90,run;agent;scripts;local;test;race;scraper;worktree
+verification.md,138,run;agent;scripts;local;test;race;scraper;worktree
 docs/contributors/meta/
 agent_workflows.md,211,code;commits;test;beads;docs;lines;tests;feb
 docs/deploy/
@@ -36,12 +36,16 @@ api-guide.md,1418,event;api;events;url;https;json;name;source
 ics-feeds.md,624,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 mcp-server.md,788,mcp;key;api;tools;json;server;event;http
-scraper.md,2815,source;url;event;events;scrape;sources;server;scraper
-source-discovery.md,204,node;discovery;maintenance;repair;inventory;ledger;platform;draft
+scraper.md,2861,source;url;event;events;scrape;sources;server;scraper
+source-discovery.md,209,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/
-api-contract-v1.md,706,event;json;type;events;api;string;https;name
+api-contract-v1.md,708,event;json;type;events;api;string;https;name
 federation-v1.md,646,federation;event;sync;node;api;events;uri;key
 docs/operations/
 source-feed-reconciliation-retrospective.md,174,source;rows;run;repair;backup;cleanup;separate;identity
+docs/research/
+bloodbrowser-tier-2-evaluation.md,125,bloodbrowser;browser;chromium;run;bytes;local;rod;scraper
+internal/scraper/testdata/browser-evaluation/
+README.md,21,event;empty;browser;images;page;astro;cards;events
 -->
