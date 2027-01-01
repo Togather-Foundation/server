@@ -1,13 +1,13 @@
 <!-- AGENT:NAV
 purpose:node;discovery;maintenance;repair;inventory;ledger;platform;draft
-lines:204
+lines:209
 nav[6]{s,n,name,about}:
-13,192,#Discover and maintain source feeds,~node;sources;state;dir;source
+13,197,#Discover and maintain source feeds,~node;sources;state;dir;source
 26,74,##Inventory,admin;api;sources;latest;failures
 100,48,##Save and resume a batch,ledger;record;feed;priority;revisit
 148,31,##Reuse a platform recipe,bibliocommons;wordpress;tockify;ics;validate
-179,19,##Validate draft quality,dry-run;headless;times;venues;coverage;caps
-198,7,##Test the helper,unittest;python;validation
+179,24,##Validate draft quality,dry-run;headless;times;venues;coverage;caps
+203,7,##Test the helper,unittest;python;validation
 -->
 
 # Discover and maintain source feeds
@@ -194,6 +194,11 @@ the sample size, expected coverage, and any unresolved quality issues. Compare
 the found count with the sample and production caps, including page or URL
 limits and truncation warnings. Increase the dry-run limit when a bounded
 sample leaves coverage uncertain. [Coverage caps](scraper.md#coverage-caps-and-truncation-warnings)
+
+For each new or repaired draft, run the full
+[offline scraper regression corpus](../contributors/agent-guides/verification.md#offline-scraper-regression-corpus).
+Add or update a fixture for replayable sources and include the case path,
+corpus result, and any coverage gaps in the draft handoff.
 
 ## Test the helper
 
