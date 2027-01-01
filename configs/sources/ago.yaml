@@ -10,6 +10,14 @@ license: "CC0-1.0"
 domain: arts
 enabled: true
 max_pages: 3
+# The browse listing omits venues. The AGO event pages identify on-site spaces.
+default_location:
+  name: "Art Gallery of Ontario"
+  street_address: "317 Dundas Street West"
+  address_locality: "Toronto"
+  address_region: "ON"
+  postal_code: "M5T 1G4"
+  address_country: "CA"
 headless:
   wait_selector: "div.ago-card"
   wait_timeout_ms: 15000
