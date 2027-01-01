@@ -8,10 +8,12 @@ exported for the node.
 | Overview | `./server review stats` |
 | List pending items | `./server review queue` |
 | Summarize the queue | `./server review queue --group-by warning` (also accepts `name` or `source`) |
-| Inspect one queue entry | `./server review check <review-id>` |
+| Inspect one queue entry | `./server review check <review-id> --json` |
 | Approve by source | `./server review batch --source <uuid> --action approve` |
 | Approve by name | `./server review batch --name "<substring>" --action approve` |
 | Approve by warning | `./server review batch --warning missing_description --action approve` |
+| Reject by name substring | `./server review batch --name "Closed for holidays" --action reject --reason "closure-only listing"` |
+| Reject one inspected review item | `./server review reject <review-id> --reason "closure-only listing"` |
 | Preview a batch | Append `--dry-run` to the batch command |
 | Find weekly series across the node | `./server review series --days 90 --limit 20` |
 | Page series candidates | `./server review series --limit 20 --offset 20` |
@@ -35,6 +37,24 @@ linked weekly occurrences. Clusters joined across a longer gap have
 `gap_bridged: true` in JSON. Inspect each flagged candidate before deciding
 whether to consolidate.
 
+## Closure notices
+
+See [the closure review steps](../SKILL.md#step-3-batch-approve-remaining-patterns-by-name)
+for the batch rejection workflow. Both `review batch --action reject --reason
+"<reason>"` and single-item rejection delete the associated event. Before rejecting a
+closure notice or placeholder, inspect its title in the dry-run. For a
+name-based reject, the name filter is a substring of the event name, not a URL:
+run the batch with `--dry-run`, inspect every ID and title, and use
+`review check <review-id> --json` with a narrow `jq` selection (or use the
+admin UI) when the description or source URL is needed to decide. Repeat the
+batch live only if every match is a closure-only listing. A single-item reject
+also deletes the event; inspect only needed fields with `review check
+<review-id> --json` before using `review reject <review-id>`. See the focused
+JSON example in [the review guide](../SKILL.md#step-3-batch-approve-remaining-patterns-by-name).
+Do not use a reject batch for
+`feed_schedule_changed`; use the decline-feed-change endpoint described in
+[`warning-types.md`](warning-types.md) when the stored schedule is correct.
+
 ## JSON shapes
 
 Use the brief helper to consume the CLI output during scheduled passes. The
@@ -46,9 +66,11 @@ fields below describe the data for scripting.
   `code` and `message`, and when available `eventName`, `eventStartTime`,
   `sourceId`, `occurrenceCount`, and `duplicateOfEventUlid`. Match details,
   when present, are nested under `warnings[].details.matches`.
-- `review check <review-id> --json` emits one object with the queue fields,
-  `original`, `normalized`, `changes`, and optional `occurrences` and
-  `relatedEvents`. Related events include `ulid`, `name`, `venueName`,
+- `review check <review-id> --json` emits the review ID, event ID, status,
+  warnings, `original`, `normalized`, `changes`, and optional `occurrences`
+  and `relatedEvents`. Read the title and event URL from `normalized.name` and
+  `normalized.url` or their `original` counterparts. The source URL is under
+  `normalized.source.url` or `original.source.url`. Related events include `ulid`, `name`, `venueName`,
   `occurrences`, and optional `similarity`.
 - `review series --json` emits an object with `items`, `total_clusters`, and
   `truncated`. Each cluster provides `suggested_canonical_ulid`, `name`,

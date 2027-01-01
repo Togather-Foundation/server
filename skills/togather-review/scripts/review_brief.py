@@ -30,7 +30,7 @@ import time
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, urlsplit
 
 REPO: Path
 STATE: Path
@@ -130,6 +130,34 @@ def warning_codes(item: dict) -> set[str]:
     return {warning["code"] for warning in item.get("warnings") or []}
 
 
+def is_closure_title(name: str) -> bool:
+    """Identify standalone closure notices, without interpreting event descriptions."""
+    title = " ".join((name or "").split()).casefold().replace("’", "'")
+    return bool(re.fullmatch(
+        r"(?:temporarily |we are )?closed(?: for (?:(?:the )?holidays|the day|"
+        r"new year's (?:day|eve)(?: \d{4})?))?[.!]?", title
+    ))
+
+
+def closure_url_path(item: dict) -> str:
+    """Return URL path evidence only; never expose credentials, query or fragment."""
+    for key in ("eventUrl", "sourceUrl"):
+        value = item.get(key)
+        if not isinstance(value, str):
+            continue
+        try:
+            path = urlsplit(value).path
+        except ValueError:
+            continue
+        if any(part.casefold().startswith("closed-") for part in path.split("/") if part):
+            return path
+    return ""
+
+
+def is_closure_candidate(item: dict) -> bool:
+    return is_closure_title(item.get("eventName") or "") or bool(closure_url_path(item))
+
+
 def print_place_evidence(warning: dict) -> None:
     details = warning.get("details") or {}
     incoming = ", ".join(details[key] for key in ("new_place_street", "new_place_locality") if details.get(key))
@@ -145,14 +173,47 @@ def print_place_evidence(warning: dict) -> None:
     print("      review venue identity before approving the event")
 
 
+def print_feed_schedule_evidence(warning: dict) -> None:
+    message = safe_server_detail(warning.get("message"))
+    if message:
+        print(f"      feed change: {message}")
+    slots = (warning.get("details") or {}).get("proposedSlots") or []
+    if slots and "Proposed slots:" not in message:
+        summary = ", ".join(_short(safe_server_detail(slot), 60) for slot in slots[:3])
+        remaining = f" ({len(slots) - 3} more in review detail)" if len(slots) > 3 else ""
+        print(f"      proposed slots: {summary}{remaining}")
+    print("      resolve feed schedule change before approval")
+
+
 def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items: list[dict]) -> None:
     for item in items:
         codes = warning_codes(item)
+        if is_closure_candidate(item):
+            item_id = str(item["id"])
+            path = closure_url_path(item)
+            evidence = f"; URL path: {_short(path, 100)}" if path else ""
+            action = ("resolve feed schedule change first" if "feed_schedule_changed" in codes else
+                      f"if confirmed: ./server review reject {item_id} --reason 'venue closure notice'")
+            fields = (
+                'def public_url: if type == "string" then split("#")[0] | split("?")[0] '
+                '| sub("^(?<scheme>[^/:]+://|//)[^/]*@"; .scheme) else null end; '
+                '{name: (.normalized.name // .original.name), '
+                'eventUrl: ((.normalized.url // .original.url) | public_url), '
+                'sourceUrl: ((.normalized.source.url // .original.source.url) | public_url), '
+                'description: (.normalized.description // .original.description)}'
+            )
+            preview = f"./server review check {item_id} --json | jq {shlex.quote(fields)}"
+            print(f" {item_id}  possible closure notice: {_short(item.get('eventName'), 70)}{evidence}  "
+                  f"inspect: {preview}  →  {action}")
+            for warning in item.get("warnings") or []:
+                if warning["code"] == "feed_schedule_changed":
+                    print_feed_schedule_evidence(warning)
+            continue
         source_id = item.get("sourceId") or ""
         who = names.get(source_id, source_id[:8])
         when = item.get("eventStartTime") or "-"
         name = item.get("eventName") or ""
-        detail = _item_detail(item["id"])
+        detail = {} if codes == {"feed_schedule_changed"} else _item_detail(item["id"])
         venue = _short(detail.get("venue"), 60) or "-"
         print(f" {item['id']}  {', '.join(sorted(codes))}  {_short(name, 70)} @ {venue}  {when}  {_short(who, 60)}")
         if detail.get("description"):
@@ -162,6 +223,8 @@ def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items
         # events only for the two event-duplicate warning codes.
         matches = {match["ulid"]: match for match in detail.get("matches", []) if match.get("ulid")}
         for warning in item.get("warnings") or []:
+            if warning["code"] == "feed_schedule_changed":
+                print_feed_schedule_evidence(warning)
             if warning["code"] == "place_possible_duplicate":
                 print_place_evidence(warning)
             if warning["code"] not in EVENT_DUPLICATE_WARNINGS:
@@ -180,6 +243,8 @@ def print_duplicate_evidence(items: list[dict], names: dict[str, str], all_items
                 command = ["./server", "review", "consolidate", ulid, item["eventId"],
                            "--transfer-occurrences", "--dry-run"]
                 print(f"         if same event: {shlex.join(command)}")
+        if "feed_schedule_changed" in codes:
+            continue
         same_name = [entry for entry in all_items if name.lower() in (entry.get("eventName") or "").lower()]
         place_warning = "place_possible_duplicate" in codes
         condition = "if distinct"
@@ -215,7 +280,7 @@ def cmd_queue(args: argparse.Namespace) -> None:
         codes = warning_codes(item)
         by_warning.update(codes)
         by_source[item.get("sourceId") or ""].append(item)
-        if not codes or not codes <= AUTO_WARNINGS:
+        if is_closure_candidate(item) or not codes or not codes <= AUTO_WARNINGS:
             judged.append(item)
     judged_ids = {item["id"] for item in judged}
     judged_warnings = set().union(*(warning_codes(item) for item in judged))
