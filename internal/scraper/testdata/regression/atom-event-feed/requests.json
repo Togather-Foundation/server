@@ -1,0 +1,7 @@
+[
+  {
+    "method": "GET",
+    "url": "https://atom.example.org/calendar",
+    "response_file": "feed.xml"
+  }
+]

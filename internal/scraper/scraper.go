@@ -96,6 +96,8 @@ type ScrapeResult struct {
 	// T00:00:00 start times". These are logged at WARN level during the
 	// scrape and surfaced in CLI verbose mode.
 	QualityWarnings []string
+
+	feedSubmissionLimit int // applied after exclusions and past-event filtering
 }
 
 // eventFailureRecord captures per-event ingest failure details stored in the
@@ -440,8 +442,11 @@ func (s *Scraper) scrapeConfiguredSource(ctx context.Context, source SourceConfi
 	switch source.ExtractionMethod {
 	case "ics":
 		return s.scrapeICS(ctx, source, opts)
-	case ExtractionMethodBiblioCommonsRSS:
-		return s.scrapeBiblioCommonsRSS(ctx, source, opts)
+	case ExtractionMethodEventFeed, ExtractionMethodBiblioCommonsRSS:
+		if errs := validateEventFeed(source); len(errs) > 0 {
+			return ScrapeResult{}, fmt.Errorf("invalid feed configuration: %s", strings.Join(errs, "; "))
+		}
+		return s.scrapeEventFeed(ctx, source, opts)
 	case "", "scraper":
 	default:
 		return ScrapeResult{}, fmt.Errorf("source %q uses unsupported extraction method %q; run server scrape sync to refresh the saved configuration", source.Name, source.ExtractionMethod)
@@ -1257,7 +1262,7 @@ func (s *Scraper) runWithTracking(
 		validEvents = s.excludeEvents(validEvents, rules, result.SourceName)
 	}
 
-	if err == nil && len(sources) > 0 && source.ExtractionMethod != "ics" && source.ExtractionMethod != "bibliocommons_rss" {
+	if err == nil && len(sources) > 0 && source.ExtractionMethod != "ics" && !isEventFeedMethod(source.ExtractionMethod) {
 		qualityWarnings = append(qualityWarnings, checkAllMidnight(validEvents)...)
 	}
 
@@ -1276,6 +1281,13 @@ func (s *Scraper) runWithTracking(
 				Dur("grace", s.pastEventGrace).
 				Msg("scraper: skipped already-ended events")
 		}
+	}
+
+	if err == nil && result.feedSubmissionLimit > 0 && len(validEvents) > result.feedSubmissionLimit {
+		qualityWarnings = append(qualityWarnings, fmt.Sprintf(
+			"result_truncated_by_limit: %d eligible events exceed the limit of %d (scheduled runs set this from scraper_config.max_batch_size)",
+			len(validEvents), result.feedSubmissionLimit))
+		validEvents = validEvents[:result.feedSubmissionLimit]
 	}
 
 	result.QualityWarnings = append(result.QualityWarnings, qualityWarnings...)
@@ -1309,7 +1321,7 @@ func (s *Scraper) runWithTracking(
 	}
 
 	preserveEventText := source.ExtractionMethod == "ics" ||
-		(result.Tier < 3 && source.ExtractionMethod != ExtractionMethodBiblioCommonsRSS)
+		(result.Tier < 3 && !isEventFeedMethod(source.ExtractionMethod))
 	ingestResult, err := s.submitEvents(ctx, validEvents, result.DryRun, preserveEventText)
 	if err != nil {
 		result.Error = err

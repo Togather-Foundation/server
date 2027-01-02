@@ -1,6 +1,8 @@
 name: "tpl-events"
 url: "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events"
-extraction_method: bibliocommons_rss
+extraction_method: event_feed
+feed:
+  profile: bibliocommons
 schedule: "daily"
 trust_level: 8
 license: "CC0-1.0"

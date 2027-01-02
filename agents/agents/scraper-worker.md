@@ -12,7 +12,7 @@ permission:
 ---
 <!-- AGENT:NAV
 purpose:~selector;name;tier;url;event;date;api;events
-lines:897
+lines:898
 nav[23]{s,n,name,about}:
 56,25,##Working environment,~draft;working;path;sources;config
 81,420,##Workflow,~selector;tier;date;event;source
@@ -465,11 +465,11 @@ log them at WARN with `quality_warning=`. Use these to iteratively fix selectors
 | `date_selector_never_matched: selector #N ("...") matched 0/M events` | That CSS selector finds no elements in any event card | The selector is wrong — inspect the DOM and fix it |
 | `date_selector_partial_match: selector #N ("...") matched X/M events` | Selector works for some events but not all | May need a more general selector, or some events genuinely lack that element |
 | `all_midnight: N/N events have T00:00:00 start times` | Time extraction failed — all events have midnight start times | The time selector is broken or missing; add/fix a `date_selectors` entry for the time element |
-| `max_pages_reached` | `bibliocommons_rss` only: paging hit `max_pages` while the last page was still full, so the feed may continue | Raise `max_pages` (for BiblioCommons, roughly one page per 25 events) and re-run to confirm the tail is collected |
-| `result_truncated_by_limit` | `bibliocommons_rss` only: the per-run `Limit` (`scraper_config.max_batch_size` on scheduled runs, or an explicit `--limit`) dropped events. Not visible on a default dry run because `--limit` defaults to 0; it fires whenever `Limit > 0` | Raise `max_batch_size` (global setting) to at least the feed's inventory and raise `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` if the run is long |
+| `max_pages_reached` | `event_feed` and `bibliocommons_rss`: paging hit `max_pages` with a possible successor, so the feed may continue | Raise `max_pages` (for BiblioCommons, roughly one page per 25 events) and re-run to confirm the tail is collected |
+| `result_truncated_by_limit` | `event_feed` and `bibliocommons_rss`: the per-run `Limit` (`scraper_config.max_batch_size` on scheduled runs, or an explicit `--limit`) dropped events. Not visible on a default dry run because `--limit` defaults to 0; it fires whenever `Limit > 0` | Raise `max_batch_size` (global setting) to at least the feed's inventory and raise `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` if the run is long |
 
 The last two warnings are coverage caps, not selector bugs: extraction worked, but the
-run did not collect the whole feed. Only `bibliocommons_rss` reports them — ICS,
+run did not collect the whole feed. `event_feed` and `bibliocommons_rss` report them. ICS,
 JSON-LD/CSS and sitemap (`max_urls`) truncate silently. For those paths, compare a dry
 run's found count against `max_batch_size` / `--limit`; for sitemap, use the
 `sitemap_total` / `scraping` Info log from URL discovery. Warnings print on any run
@@ -806,7 +806,7 @@ Where `status` = `written` (enabled=true), `failed` (kept disabled), `downgraded
 - Any quality warnings from the dry run (e.g. `quality: all_midnight`)
 - `max_pages: <N>`
 - `cap: none | max_pages_reached | result_truncated_by_limit | manual (found N vs cap/limit M)`
-  — from the dry run. Only `bibliocommons_rss` emits the two warnings;
+  — from the dry run. `event_feed` and `bibliocommons_rss` emit these warnings;
   `result_truncated_by_limit` fires whenever `Limit > 0` (including an explicit
   `--limit`) but not on a default dry run. For other extraction paths, report the
   manual comparison.

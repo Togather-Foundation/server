@@ -224,8 +224,8 @@ Operational rules that prevent silent data loss and provenance mistakes:
   (process-wide env, default 300) wraps scrape **and** ingest. Set both for large
   inventories. See
   [Coverage caps and truncation warnings](https://github.com/Togather-Foundation/server/blob/main/docs/integration/scraper.md#coverage-caps-and-truncation-warnings).
-- **Coverage caps are not universally reported.** Only `bibliocommons_rss` emits
-  `max_pages_reached` (stopped at `max_pages` with a full final page) and
+- **Feed coverage caps.** `event_feed` and `bibliocommons_rss` emit
+  `max_pages_reached` (stopped at `max_pages` with a possible successor) and
   `result_truncated_by_limit` (run truncated to `Limit`). ICS, JSON-LD/CSS and sitemap
   (`max_urls`) truncate silently — for those paths compare a dry run's found count
   against `max_batch_size` / `--limit`; for sitemap, use the `sitemap_total` /

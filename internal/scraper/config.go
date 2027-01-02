@@ -104,6 +104,9 @@ type SourceConfig struct {
 	// REST holds Tier 3 REST JSON feed options. Ignored for tier 0/1/2.
 	// Exactly one of GraphQL or REST must be set for tier 3.
 	REST *RestConfig `yaml:"rest,omitempty" json:"rest,omitempty"`
+	// Feed configures direct RSS or Atom event extraction.
+	Feed *EventFeedConfig `yaml:"feed,omitempty" json:"feed,omitempty"`
+
 	// Enrich optionally adds fields from one secondary feed to a Tier 1 source.
 	Enrich *EnrichConfig `yaml:"enrich,omitempty" json:"enrich,omitempty"`
 	// Sitemap holds sitemap-based URL discovery options. When set, the scraper
@@ -613,7 +616,7 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 	var warnings []string
 
 	// Dedicated extractors do not use tier-based selectors or APIs.
-	directExtraction := cfg.ExtractionMethod == "ics" || cfg.ExtractionMethod == ExtractionMethodBiblioCommonsRSS
+	directExtraction := cfg.ExtractionMethod == "ics" || isEventFeedMethod(cfg.ExtractionMethod)
 
 	if strings.TrimSpace(cfg.Name) == "" {
 		errs = append(errs, "name: required")
@@ -954,20 +957,21 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 		if cfg.Tier != 0 {
 			warnings = append(warnings, fmt.Sprintf("extraction_method is \"ics\": tier %d will be ignored (ICS extraction does not use tier-based dispatch)", cfg.Tier))
 		}
-	case ExtractionMethodBiblioCommonsRSS:
-		// BiblioCommons RSS sources: the feed is parsed directly; selectors/tier are ignored.
+	case ExtractionMethodEventFeed, ExtractionMethodBiblioCommonsRSS:
+		// Event feeds are parsed directly, bypassing tiers and selectors.
 		if strings.TrimSpace(cfg.Selectors.EventList) != "" ||
 			strings.TrimSpace(cfg.Selectors.Name) != "" ||
 			strings.TrimSpace(cfg.Selectors.StartDate) != "" {
-			warnings = append(warnings, "extraction_method is \"bibliocommons_rss\": CSS selectors will be ignored (the RSS feed is parsed directly)")
+			warnings = append(warnings, fmt.Sprintf("extraction_method is %q: CSS selectors will be ignored (the feed is parsed directly)", cfg.ExtractionMethod))
 		}
 		if cfg.Tier != 0 {
-			warnings = append(warnings, fmt.Sprintf("extraction_method is \"bibliocommons_rss\": tier %d will be ignored (feed extraction does not use tier-based dispatch)", cfg.Tier))
+			warnings = append(warnings, fmt.Sprintf("extraction_method is %q: tier %d will be ignored (feed extraction does not use tier-based dispatch)", cfg.ExtractionMethod, cfg.Tier))
 		}
 	default:
-		errs = append(errs, fmt.Sprintf("extraction_method: must be \"\" (default), \"scraper\", \"ics\", or \"bibliocommons_rss\", got %q", cfg.ExtractionMethod))
+		errs = append(errs, fmt.Sprintf("extraction_method: must be \"\" (default), \"scraper\", \"ics\", \"event_feed\", or \"bibliocommons_rss\", got %q", cfg.ExtractionMethod))
 	}
 	errs = append(errs, validateEnrichConfig(cfg)...)
+	errs = append(errs, validateEventFeed(cfg)...)
 
 	if cfg.Domain != "" {
 		switch cfg.Domain {

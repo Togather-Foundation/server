@@ -30,7 +30,7 @@ Quick lookup by DOM signal. Find the first matching row; go to the named section
 | `elevent-cdn.azureedge.net` in source/network | **Elevent widget** | T2 (`iframe:` config block) |
 | `geteventviewer.com` or `ticketspotapp.com` iframe | **Ticket Spot** (Wix embed) | T2 (`iframe:` config block) |
 | `.ashx?orgid=` URL pattern | **Agile Technologies box office** | T2 (`wait_network_idle: true`) |
-| `*.bibliocommons.com/v2/events`, `cp-events-search-item` | **BiblioCommons (public libraries)** | RSS (`extraction_method: bibliocommons_rss`) — not the HTML listing |
+| `*.bibliocommons.com/v2/events`, `cp-events-search-item` | **BiblioCommons (public libraries)** | RSS with the [BiblioCommons feed profile](scraper.md#rss-and-atom-event-feeds-extraction_method-event_feed) |
 | `<title>Just a moment...</title>` or `window._cf_chl_opt` or `id="challenge-error-text"` in curl output | **Cloudflare-protected** | T2 (`undetected: true`) |
 | `showpass.com` link or `showpass-widget` | **Showpass** | T3 (REST API) |
 | `showclix.com` link or `eventsbucket.s3.amazonaws.com` in network | **Showclix** | T3 (REST via S3 JSON) |

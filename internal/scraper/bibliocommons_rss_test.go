@@ -561,7 +561,7 @@ func TestScrapeBiblioCommonsRSS_LimitTruncationWarnsAndKeepsFirstN(t *testing.T)
 	s.bcPageDelay = &noDelay
 
 	src := bcTestSource(srv.URL + "/rss/events")
-	result, err := s.scrapeBiblioCommonsRSS(context.Background(), src, ScrapeOptions{
+	result, err := s.scrapeEventFeed(context.Background(), src, ScrapeOptions{
 		DryRun:  true,
 		Verbose: true,
 		Limit:   10,
@@ -589,7 +589,7 @@ func TestScrapeBiblioCommonsRSS_LimitEqualToResultDoesNotWarn(t *testing.T) {
 
 	src := bcTestSource(srv.URL + "/rss/events")
 	total := 3 * bcRSSPageSize
-	result, err := s.scrapeBiblioCommonsRSS(context.Background(), src, ScrapeOptions{
+	result, err := s.scrapeEventFeed(context.Background(), src, ScrapeOptions{
 		DryRun:  true,
 		Verbose: true,
 		Limit:   total,

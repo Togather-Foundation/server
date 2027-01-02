@@ -1,0 +1,22 @@
+[
+  {
+    "method": "GET",
+    "url": "https://rss.example.org/calendar?p=1&region=toronto",
+    "response_file": "page-1.xml"
+  },
+  {
+    "method": "GET",
+    "url": "https://rss.example.org/calendar?p=2&region=toronto",
+    "response_file": "page-2.xml"
+  },
+  {
+    "method": "GET",
+    "url": "https://rss.example.org/calendar?p=3&region=toronto",
+    "response_file": "page-3.xml"
+  },
+  {
+    "method": "GET",
+    "url": "https://rss.example.org/calendar?p=4&region=toronto",
+    "response_file": "page-4.xml"
+  }
+]

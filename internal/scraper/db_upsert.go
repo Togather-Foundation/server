@@ -70,6 +70,15 @@ func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, e
 		}
 	}
 
+	var feedConfigJSON []byte
+	if cfg.Feed != nil {
+		var err error
+		feedConfigJSON, err = json.Marshal(cfg.Feed)
+		if err != nil {
+			return domainScraper.UpsertParams{}, fmt.Errorf("encode event feed config: %w", err)
+		}
+	}
+
 	var enrichConfigJSON []byte
 	if cfg.Enrich != nil {
 		var err error
@@ -135,6 +144,7 @@ func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, e
 		RestConfig:                    restConfigJSON,
 		SitemapConfig:                 sitemapConfigJSON,
 		EnrichConfig:                  enrichConfigJSON,
+		FeedConfig:                    feedConfigJSON,
 		DefaultLocation:               defaultLocationJSON,
 		ExtractionMethod:              cfg.ExtractionMethod,
 		InsecureSkipVerify:            cfg.InsecureSkipVerify,

@@ -1,0 +1,6 @@
+<rss version="2.0" xmlns:calendar="urn:example:events" xmlns:other="urn:example:other"><channel>
+  <item><title>Community concert</title><link>/concert</link>
+    <calendar:dates><calendar:start>2026-03-10T23:00:00Z</calendar:start>
+      <calendar:end>next Tuesday</calendar:end></calendar:dates></item>
+  <item><title>Newsletter</title><guid>newsletter</guid><pubDate>Tue, 10 Mar 2026 18:00:00 -0500</pubDate></item>
+</channel></rss>

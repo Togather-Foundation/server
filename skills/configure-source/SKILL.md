@@ -74,6 +74,13 @@ affected feed with a live dry run. Keep the live dry run and event quality
 checks for every source. Report case paths, test results, and any gaps in the
 draft or written-source handoff.
 
+## RSS and Atom event feeds
+
+Use `event_feed` with explicit event date paths and namespace URIs. Verify the
+event dates and traversal through the end of the feed. The `bibliocommons`
+profile provides the library-specific mappings and numbering. See the
+[RSS and Atom guide](../../docs/integration/scraper.md#rss-and-atom-event-feeds-extraction_method-event_feed).
+
 ## Orchestration
 
 ### Step 1 — Build the URL list
@@ -168,9 +175,9 @@ Each written source must also report:
   unset), or the existing source's configured list when editing one
 - the chosen `max_pages`
 - `cap: none | max_pages_reached | result_truncated_by_limit | manual (found N vs cap/limit M)`
-  from the dry run. Only `bibliocommons_rss` emits the two warnings;
+  from the dry run. `event_feed` and `bibliocommons_rss` emit these warnings;
   `result_truncated_by_limit` fires whenever `Limit > 0` (including an explicit
-  `--limit`) but not on a default dry run. For non-BiblioCommons paths, report the
+  `--limit`) but not on a default dry run. For other methods, report the
   manual comparison; for sitemap, use the `sitemap_total` / `scraping` discovery log.
 
 The worker also returns an **Issues** section reporting any scraper bugs, UX problems,

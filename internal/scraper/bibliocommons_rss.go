@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -34,17 +33,6 @@ import (
 // The bc: extension elements live in the namespace
 // "http://bibliocommons.com/rss/1.0/modules/event/" (spelled out in the struct tags below,
 // which cannot reference a constant).
-
-// defaultBCPageDelay is the pause between page requests to be polite to the gateway.
-const defaultBCPageDelay = 500 * time.Millisecond
-
-const (
-	bcPageMaxAttempts = 3
-	bcPageRetryDelay  = 250 * time.Millisecond
-)
-
-// defaultBCMaxBodyBytes caps a single feed page (real pages are ~75 KB).
-const defaultBCMaxBodyBytes int64 = 5 * 1024 * 1024
 
 // bcRSSPageSize is the number of items BiblioCommons puts on one RSS page. A final
 // page at the MaxPages cap that still holds this many items may have a successor,
@@ -111,24 +99,12 @@ var bcLanguageCodes = map[string]string{
 
 // BiblioCommonsRSSExtractor fetches and maps a BiblioCommons events RSS feed.
 type BiblioCommonsRSSExtractor struct {
-	client       *http.Client
-	maxBodyBytes int64
-	pageDelay    time.Duration
-	logger       zerolog.Logger
+	feedFetcher
 }
 
-// NewBiblioCommonsRSSExtractor creates an extractor. maxBodyBytes defaults to 5 MB per
-// page when <= 0.
-func NewBiblioCommonsRSSExtractor(client *http.Client, maxBodyBytes int64, logger zerolog.Logger) *BiblioCommonsRSSExtractor {
-	if maxBodyBytes <= 0 {
-		maxBodyBytes = defaultBCMaxBodyBytes
-	}
-	return &BiblioCommonsRSSExtractor{
-		client:       client,
-		maxBodyBytes: maxBodyBytes,
-		pageDelay:    defaultBCPageDelay,
-		logger:       logger,
-	}
+// NewBiblioCommonsRSSExtractor creates a BiblioCommons feed extractor.
+func NewBiblioCommonsRSSExtractor(client *http.Client, maxBodyBytes int64, _ zerolog.Logger) *BiblioCommonsRSSExtractor {
+	return &BiblioCommonsRSSExtractor{feedFetcher: newFeedFetcher(client, maxBodyBytes)}
 }
 
 // Extract walks the feed pages (?page=1..cfg.MaxPages) and returns one EventInput per
@@ -145,33 +121,20 @@ func (e *BiblioCommonsRSSExtractor) Extract(ctx context.Context, cfg SourceConfi
 	if err != nil {
 		return nil, nil, fmt.Errorf("bibliocommons_rss: load timezone %q: %w", cfg.GetTimezone(), err)
 	}
-	maxPages := cfg.MaxPages
-	if maxPages <= 0 {
-		maxPages = 10
+	if cfg.ExtractionMethod == "" {
+		cfg.ExtractionMethod = ExtractionMethodBiblioCommonsRSS
 	}
-
-	var (
-		out        []events.EventInput
-		warnings   []string
-		seen       = make(map[string]bool)
-		hitPageCap bool
-	)
-	for page := 1; page <= maxPages; page++ {
-		if page > 1 && e.pageDelay > 0 {
-			select {
-			case <-ctx.Done():
-				return out, warnings, ctx.Err()
-			case <-time.After(e.pageDelay):
-			}
-		}
-
-		feed, err := e.fetchPage(ctx, base, page, cfg.Headers)
-		if err != nil {
-			return out, warnings, fmt.Errorf("bibliocommons_rss page %d: %w", page, err)
-		}
-		itemsOnPage := len(feed.Channel.Items)
-		if itemsOnPage == 0 {
-			break
+	var out []events.EventInput
+	var warnings []string
+	seen := make(map[string]bool)
+	capItems := bcRSSPageSize
+	if cfg.ExtractionMethod == ExtractionMethodEventFeed {
+		capItems = 1
+	}
+	capped, err := e.walkFeed(ctx, cfg, base, "page", capItems, func(page fetchedFeedPage) (int, bool, error) {
+		var feed bcFeed
+		if err := xml.Unmarshal(page.data, &feed); err != nil {
+			return 0, false, fmt.Errorf("parse rss: %w", err)
 		}
 
 		organizer := organizerFromChannelTitle(feed.Channel.Title)
@@ -200,81 +163,14 @@ func (e *BiblioCommonsRSSExtractor) Extract(ctx context.Context, cfg SourceConfi
 				out = append(out, input)
 			}
 		}
-		if added == 0 {
-			break // page repeated what we already have (server ignored ?page)
-		}
-		// The walk ends at the page cap with a full final page: the feed may
-		// continue past maxPages, so the tail would be dropped silently.
-		if page == maxPages && itemsOnPage >= bcRSSPageSize {
-			hitPageCap = true
-		}
+		return len(feed.Channel.Items), added == 0, nil
+	})
+	if capped && cfg.ExtractionMethod == ExtractionMethodEventFeed {
+		warnings = append(warnings, feedPageCapWarning(cfg.MaxPages))
+	} else if capped {
+		warnings = append(warnings, fmt.Sprintf("max_pages_reached: stopped at max_pages=%d with a full final page; results may be truncated (raise max_pages to collect more)", feedPageLimit(cfg.MaxPages)))
 	}
-	if hitPageCap {
-		warnings = append(warnings, fmt.Sprintf(
-			"max_pages_reached: stopped at max_pages=%d with a full final page; results may be truncated (raise max_pages to collect more)",
-			maxPages))
-	}
-	return out, warnings, nil
-}
-
-func (e *BiblioCommonsRSSExtractor) fetchPage(ctx context.Context, base *url.URL, page int, extraHeaders map[string]string) (*bcFeed, error) {
-	u := *base
-	q := u.Query()
-	q.Set("page", strconv.Itoa(page))
-	u.RawQuery = q.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
-	}
-	req.Header.Set("Accept", "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8")
-	req.Header.Set("User-Agent", ScraperUserAgent)
-	for k, v := range extraHeaders {
-		req.Header.Set(k, v)
-	}
-
-	client := safeClient(e.client, limitRedirects(10))
-	for attempt := 1; ; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		feed, retryable, err := e.fetchPageAttempt(client, req.Clone(ctx))
-		if err == nil || !retryable || attempt == bcPageMaxAttempts {
-			return feed, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(bcPageRetryDelay * time.Duration(attempt)):
-		}
-	}
-}
-
-func (e *BiblioCommonsRSSExtractor) fetchPageAttempt(client *http.Client, req *http.Request) (*bcFeed, bool, error) {
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, resp == nil, fmt.Errorf("fetch: %w", err)
-	}
-	defer resp.Body.Close() //nolint:errcheck // best-effort close on HTTP response body
-
-	if resp.StatusCode != http.StatusOK {
-		retryable := resp.StatusCode == http.StatusRequestTimeout ||
-			(resp.StatusCode >= 500 && resp.StatusCode < 600)
-		return nil, retryable, fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, e.maxBodyBytes+1))
-	if err != nil {
-		return nil, true, fmt.Errorf("read body: %w", err)
-	}
-	if int64(len(data)) > e.maxBodyBytes {
-		return nil, false, fmt.Errorf("body exceeds %d bytes limit", e.maxBodyBytes)
-	}
-
-	var feed bcFeed
-	if err := xml.Unmarshal(data, &feed); err != nil {
-		return nil, false, fmt.Errorf("parse rss: %w", err)
-	}
-	return &feed, false, nil
+	return out, warnings, err
 }
 
 // bcEventID returns the BiblioCommons event id: the last path segment of guid or link.
@@ -397,11 +293,8 @@ func bcPlace(l *bcLocation) *events.PlaceInput {
 // parseBCTime prefers the venue-local wall-clock value ("2026-10-16T18:00") and falls
 // back to the UTC value converted to loc. Returns RFC 3339 with the zone offset.
 func parseBCTime(local, utc string, loc *time.Location) (string, bool) {
-	local = strings.TrimSpace(local)
-	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02T15:04:05"} {
-		if t, err := time.ParseInLocation(layout, local, loc); err == nil {
-			return t.Format(time.RFC3339), true
-		}
+	if parsed, ok := parseFeedLocalTime(strings.TrimSpace(local), loc); ok {
+		return parsed, true
 	}
 	if t, err := time.Parse(time.RFC3339, strings.TrimSpace(utc)); err == nil {
 		return t.In(loc).Format(time.RFC3339), true
@@ -516,40 +409,4 @@ func tidyPlainText(s string) string {
 		out = append(out, ln)
 	}
 	return strings.TrimSpace(strings.Join(out, "\n"))
-}
-
-// scrapeBiblioCommonsRSS handles extraction_method: bibliocommons_rss for a single source.
-func (s *Scraper) scrapeBiblioCommonsRSS(ctx context.Context, source SourceConfig, opts ScrapeOptions) (ScrapeResult, error) {
-	result := ScrapeResult{
-		SourceName: source.Name,
-		SourceURL:  source.URL,
-		Tier:       source.Tier,
-		DryRun:     opts.DryRun,
-	}
-
-	return s.runWithTracking(ctx, &result, func(ctx context.Context) (int, []events.EventInput, []string, error) {
-		timeout := fetchTimeout
-		if source.RequestTimeoutSeconds > 0 {
-			timeout = time.Duration(source.RequestTimeoutSeconds) * time.Second
-		}
-		opts.TLSFingerprint = source.TLSFingerprint
-		extractor := NewBiblioCommonsRSSExtractor(opts.HTTPClient(timeout), source.MaxBodyBytes, s.logger)
-		if s.bcPageDelay != nil {
-			extractor.pageDelay = *s.bcPageDelay
-		}
-
-		eventInputs, warnings, err := extractor.Extract(ctx, source)
-		if err != nil {
-			return 0, nil, warnings, err
-		}
-		if opts.Limit > 0 && len(eventInputs) > opts.Limit {
-			total := len(eventInputs)
-			kept := opts.Limit
-			eventInputs = eventInputs[:kept]
-			warnings = append(warnings, fmt.Sprintf(
-				"result_truncated_by_limit: extracted %d events but limit is %d; keeping the first %d (scheduled runs set this from scraper_config.max_batch_size)",
-				total, kept, kept))
-		}
-		return len(eventInputs), eventInputs, warnings, nil
-	}, source), nil
 }

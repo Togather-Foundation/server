@@ -1,0 +1,15 @@
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:e="urn:example:events" xml:base="/events/">
+  <entry xml:base="2026/">
+    <id>urn:example:concert</id>
+    <title type="html">Music &amp;amp; Stories</title>
+    <updated>2025-11-01T00:00:00Z</updated>
+    <link rel="self" href="concert.atom" />
+    <link href="concert" />
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Music for all ages.</p><p>Doors open early.</p></div></summary>
+    <e:start>2026-01-10 12:30</e:start><e:end>2026-01-10 14:00</e:end>
+  </entry>
+  <entry>
+    <id>urn:example:broken</id><title>Unscheduled</title>
+    <updated>2026-01-15T00:00:00Z</updated><e:start>invalid</e:start>
+  </entry>
+</feed>

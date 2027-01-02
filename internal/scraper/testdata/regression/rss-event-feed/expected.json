@@ -1,0 +1,46 @@
+{
+  "tier": 0,
+  "events_found": 4,
+  "events_submitted": 2,
+  "quality_warnings": [
+    "feed item \"Community concert\" (https://rss.example.org/concert): invalid event end date \"next Tuesday\"",
+    "feed item \"Newsletter\" (newsletter): missing event start date",
+    "skipped 2 event(s) that already ended (grace 0s)"
+  ],
+  "events": [
+    {
+      "name": "Upcoming workshop",
+      "description": "Bring a notebook \u0026 pencil.",
+      "startDate": "2026-03-09T13:30:00-04:00",
+      "endDate": "2026-03-09T14:45:00-04:00",
+      "location": {
+        "name": "Example Community Centre",
+        "addressLocality": "Toronto"
+      },
+      "url": "https://rss.example.org/workshop",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://rss.example.org/calendar?region=toronto",
+        "eventId": "workshop",
+        "name": "rss-event-feed",
+        "license": "CC0-1.0"
+      }
+    },
+    {
+      "name": "Community concert",
+      "startDate": "2026-03-10T23:00:00Z",
+      "location": {
+        "name": "Example Community Centre",
+        "addressLocality": "Toronto"
+      },
+      "url": "https://rss.example.org/concert",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://rss.example.org/calendar?region=toronto",
+        "eventId": "https://rss.example.org/concert",
+        "name": "rss-event-feed",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

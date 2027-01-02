@@ -1,0 +1,8 @@
+<rss version="2.0" xmlns:calendar="urn:example:events" xmlns:other="urn:example:other"><channel>
+  <item><title>Past workshop</title><guid>past-1</guid><link>/past-1</link>
+    <calendar:dates><calendar:start>2025-12-01T11:00</calendar:start></calendar:dates></item>
+  <item><title>Upcoming workshop</title><guid>workshop</guid><link>/workshop</link>
+    <description><![CDATA[<p>Bring a notebook &amp; pencil.</p>]]></description>
+    <calendar:dates><other:start>2025-12-01T10:00</other:start><calendar:start>2026-03-09T13:30</calendar:start>
+      <calendar:end>2026-03-09T14:45</calendar:end></calendar:dates></item>
+</channel></rss>

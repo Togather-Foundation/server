@@ -1,0 +1,4 @@
+<rss version="2.0" xmlns:calendar="urn:example:events" xmlns:other="urn:example:other"><channel>
+  <item><title>Past reading</title><guid>past-2</guid><link>/past-2</link>
+    <calendar:dates><calendar:start>2025-11-10T11:00</calendar:start></calendar:dates></item>
+</channel></rss>

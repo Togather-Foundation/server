@@ -1,0 +1,17 @@
+name: rss-event-feed
+url: https://rss.example.org/calendar?region=toronto
+extraction_method: event_feed
+timezone: America/Toronto
+license: CC0-1.0
+schedule: daily
+trust_level: 8
+default_location:
+  name: Example Community Centre
+  address_locality: Toronto
+max_pages: 5
+feed:
+  page_param: p
+  namespaces:
+    event: urn:example:events
+  start_date: event:dates/event:start
+  end_date: event:dates/event:end

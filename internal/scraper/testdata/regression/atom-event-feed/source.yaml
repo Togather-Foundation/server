@@ -1,0 +1,16 @@
+name: atom-event-feed
+url: https://atom.example.org/calendar
+extraction_method: event_feed
+timezone: America/Toronto
+license: CC0-1.0
+schedule: daily
+trust_level: 8
+default_location:
+  name: Example Community Centre
+  address_locality: Toronto
+feed:
+  namespaces:
+    event: urn:example:events
+  start_date: event:start
+  end_date: event:end
+  date_layout: "2006-01-02 15:04"

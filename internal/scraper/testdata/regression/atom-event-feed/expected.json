@@ -1,0 +1,28 @@
+{
+  "tier": 0,
+  "events_found": 1,
+  "events_submitted": 1,
+  "quality_warnings": [
+    "feed item \"Unscheduled\" (urn:example:broken): invalid event start date \"invalid\""
+  ],
+  "events": [
+    {
+      "name": "Music \u0026 Stories",
+      "description": "Music for all ages.\n\nDoors open early.",
+      "startDate": "2026-01-10T12:30:00-05:00",
+      "endDate": "2026-01-10T14:00:00-05:00",
+      "location": {
+        "name": "Example Community Centre",
+        "addressLocality": "Toronto"
+      },
+      "url": "https://atom.example.org/events/2026/concert",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://atom.example.org/calendar",
+        "eventId": "urn:example:concert",
+        "name": "atom-event-feed",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

@@ -6190,10 +6190,11 @@ components:
           description: >-
             Extraction pipeline for this source. Empty or "scraper" for
             default tier-based dispatch, "ics" for ICS feed extraction,
-            or "bibliocommons_rss" for BiblioCommons library events RSS feeds.
+            "event_feed" for RSS and Atom event feeds, or "bibliocommons_rss"
+            for BiblioCommons library events RSS feeds.
             The deprecated "civic_tech_toronto" value may be returned before
             source configs are synced. Sync source configs to replace it.
-          enum: ["", "scraper", "ics", "bibliocommons_rss", "civic_tech_toronto"]
+          enum: ["", "scraper", "ics", "bibliocommons_rss", "civic_tech_toronto", "event_feed"]
         tls_fingerprint:
           type: string
           description: >-
@@ -6261,9 +6262,10 @@ components:
         max_batch_size:
           type: integer
           description: Maximum number of events to batch per source. Scheduled
-            bibliocommons_rss runs also use this as the per-run event cap; when a
-            source extracts more, only the first N are kept and a
-            result_truncated_by_limit quality warning is recorded on the run.
+            event_feed and bibliocommons_rss runs also use this as the per-run event cap.
+            event_feed applies the cap after past-event and source exclusion
+            filtering. bibliocommons_rss applies it to extracted events. Truncation records a
+            result_truncated_by_limit quality warning on the run.
           default: 100
         rate_limit_ms:
           type: integer

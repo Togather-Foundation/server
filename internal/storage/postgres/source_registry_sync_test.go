@@ -252,3 +252,26 @@ func TestScraperSourceSync_HorizonDays(t *testing.T) {
 		require.Equal(t, days, stored.HorizonDays)
 	}
 }
+
+func TestScraperSourceSync_EventFeedConfigRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewScraperSourceRepository(pool)
+	params := scraper.UpsertParams{
+		Name: "library-feed", URL: "https://library.example.org/events",
+		Schedule: "daily", TrustLevel: 5, License: "CC0-1.0", Enabled: true, MaxPages: 5,
+		ExtractionMethod: "bibliocommons_rss",
+	}
+	legacy, err := repo.Upsert(ctx, params)
+	require.NoError(t, err)
+
+	params.ExtractionMethod = "event_feed"
+	params.FeedConfig = []byte(`{"profile":"bibliocommons"}`)
+	_, err = repo.SyncConfig(ctx, params)
+	require.NoError(t, err)
+	stored, err := repo.GetByName(ctx, params.Name)
+	require.NoError(t, err)
+	require.Equal(t, legacy.ID, stored.ID)
+	require.Equal(t, params.ExtractionMethod, stored.ExtractionMethod)
+	require.JSONEq(t, string(params.FeedConfig), string(stored.FeedConfig))
+}
