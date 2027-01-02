@@ -1,6 +1,8 @@
 -- name: ListSourcePreflightRegistry :many
-SELECT id, name, base_url, feed_url, trust_level, license_url, license_type
-FROM sources ORDER BY created_at, id;
+SELECT s.id, s.name, s.base_url, s.feed_url, s.trust_level, s.license_url, s.license_type,
+       ARRAY(SELECT f.feed_url FROM source_feed_urls f
+             WHERE f.source_id=s.id AND NOT f.is_canonical AND f.retired_at IS NULL ORDER BY f.feed_url)::text[] AS feed_aliases
+FROM sources s ORDER BY s.created_at, s.id;
 
 -- Source reconciliation uses the same snapshot for its dry run and apply.
 -- Locks prevent concurrent ingest/config writes from invalidating that snapshot.
@@ -13,7 +15,13 @@ LOCK TABLE sources, event_sources, field_provenance, event_changes, api_keys, sc
 -- name: ListSourceRepairRegistry :many
 SELECT sqlc.embed(s),
        (SELECT count(*) FROM event_sources es WHERE es.source_id=s.id) AS event_references,
-       (EXISTS(SELECT 1 FROM field_provenance fp WHERE fp.source_id=s.id)
+       ARRAY(SELECT f.feed_url FROM source_feed_urls f
+             WHERE f.source_id=s.id AND NOT f.is_canonical AND f.retired_at IS NULL ORDER BY f.feed_url)::text[] AS feed_aliases,
+       (EXISTS(SELECT 1 FROM source_feed_urls f WHERE f.source_id=s.id AND NOT f.is_canonical)
+        OR EXISTS(SELECT 1 FROM source_feed_event_identities i WHERE i.source_id=s.id)
+        OR EXISTS(SELECT 1 FROM source_feed_moves m WHERE m.source_id=s.id)
+        OR EXISTS(SELECT 1 FROM source_feed_event_link_repairs r WHERE r.source_id=s.id)
+        OR EXISTS(SELECT 1 FROM field_provenance fp WHERE fp.source_id=s.id)
         OR EXISTS(SELECT 1 FROM event_changes ec WHERE ec.source_id=s.id)
         OR EXISTS(SELECT 1 FROM api_keys ak WHERE ak.source_id=s.id))::boolean AS other_references,
        (s.trust_level <> 5 OR s.license_type <> 'CC0'
@@ -85,23 +93,39 @@ AND EXISTS (
     AND twin.source_id=sqlc.arg('target_source') AND twin.observed_at=fp.observed_at
 );
 
+-- name: ListSourceIdentityConflictFeeds :many
+SELECT s.feed_url, count(*) AS disputed_keys
+FROM (
+  SELECT source_id
+  FROM source_feed_event_identities
+  GROUP BY source_id, source_event_id, synthetic
+  HAVING count(*) > 1
+) i JOIN sources s ON s.id = i.source_id
+GROUP BY s.feed_url
+ORDER BY s.feed_url;
+
 -- name: ListSourceAuditFragments :many
-WITH frag AS (
-  SELECT rtrim(split_part(split_part(es.source_url, '#', 1), '?', 1), '/') AS feed,
-         count(DISTINCT es.source_id) AS source_rows,
-         count(DISTINCT es.event_id) AS events
-    FROM event_sources es GROUP BY 1 HAVING count(DISTINCT es.source_id) > 1
+WITH attributions AS (
+  SELECT es.source_id, es.event_id,
+         coalesce(owner.feed_url, normalized_source_feed_url(es.source_url)) AS feed
+  FROM event_sources es
+  LEFT JOIN source_feed_urls f ON f.feed_url = normalized_source_feed_url(es.source_url) AND f.retired_at IS NULL
+  LEFT JOIN sources owner ON owner.id=f.source_id
 )
-SELECT f.feed::text AS feed, f.source_rows, f.events,
+SELECT a.feed::text AS feed, count(DISTINCT a.source_id) AS source_rows,
+       count(DISTINCT a.event_id) AS events,
        bool_and(EXISTS (SELECT 1 FROM scraper_sources ss WHERE ss.name=s.name))::boolean AS all_configured
-  FROM frag f
-  JOIN event_sources es ON rtrim(split_part(split_part(es.source_url, '#', 1), '?', 1), '/')=f.feed
-  JOIN sources s ON s.id=es.source_id
- GROUP BY f.feed,f.source_rows,f.events ORDER BY f.events DESC,f.feed;
+FROM attributions a JOIN sources s ON s.id=a.source_id
+GROUP BY a.feed HAVING count(DISTINCT a.source_id) > 1
+ORDER BY events DESC, a.feed;
 
 -- name: DeleteSourceRepairOrphan :execrows
 DELETE FROM sources s WHERE s.id=sqlc.arg('source_id')
   AND NOT EXISTS (SELECT 1 FROM event_sources es WHERE es.source_id=s.id)
   AND NOT EXISTS (SELECT 1 FROM field_provenance fp WHERE fp.source_id=s.id)
   AND NOT EXISTS (SELECT 1 FROM event_changes ec WHERE ec.source_id=s.id)
-  AND NOT EXISTS (SELECT 1 FROM api_keys ak WHERE ak.source_id=s.id);
+  AND NOT EXISTS (SELECT 1 FROM api_keys ak WHERE ak.source_id=s.id)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_urls f WHERE f.source_id=s.id AND NOT f.is_canonical)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_event_identities i WHERE i.source_id=s.id)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_moves m WHERE m.source_id=s.id)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_event_link_repairs r WHERE r.source_id=s.id);

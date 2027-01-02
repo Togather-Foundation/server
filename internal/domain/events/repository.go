@@ -318,12 +318,10 @@ type Repository interface {
 	Create(ctx context.Context, params EventCreateParams) (*Event, error)
 	CreateOccurrence(ctx context.Context, params OccurrenceCreateParams) error
 	CreateSource(ctx context.Context, params EventSourceCreateParams) error
-	// FindByFeedEventID looks up an event previously ingested from a feed,
-	// identified by the pair (feedURL, sourceEventID). Identity is scoped to the
-	// feed URL, not to a `sources` row: a feed used to acquire several source
-	// rows without its events becoming duplicates. URLs are normalised before
-	// storage (query and fragment stripped) and compared with trailing slashes
-	// ignored on both sides (see feed_identity.go).
+	// FindByFeedEventID looks up an upstream event in its feed namespace.
+	// Registered aliases use the same canonical source UUID. Unregistered
+	// URLs and conflicting historical keys retain URL-scoped matching.
+	// The synthetic flag separates real events and generated fixtures.
 	FindByFeedEventID(ctx context.Context, feedURL string, sourceEventID string, synthetic bool) (*Event, error)
 	// FindByDedupHash matches events with the same synthetic classification.
 	FindByDedupHash(ctx context.Context, dedupHash string, synthetic bool) (*Event, error)

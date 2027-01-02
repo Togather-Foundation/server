@@ -10,8 +10,14 @@ SELECT pg_advisory_xact_lock_shared(hashtextextended('togather:sources:registry'
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(feed_url)::text, 0));
 
 -- name: GetCanonicalSourcePolicy :one
-SELECT id::text, trust_level, license_url, license_type
-FROM sources WHERE feed_url = sqlc.arg(feed_url)::text;
+SELECT s.id::text AS id, s.trust_level, s.license_url, s.license_type
+FROM source_feed_urls f JOIN sources s ON s.id = f.source_id
+WHERE f.feed_url = sqlc.arg(feed_url)::text AND f.retired_at IS NULL;
+
+-- name: SourceHasMoved :one
+SELECT EXISTS (
+    SELECT 1 FROM source_feed_moves WHERE source_id = sqlc.arg(source_id)::text::uuid
+)::boolean;
 
 -- name: ListLegacyFeedSources :many
 SELECT s.id::text, s.trust_level, s.license_url, s.license_type,
@@ -38,7 +44,7 @@ RETURNING id::text;
 
 -- name: RelabelCanonicalSource :exec
 UPDATE sources SET name = sqlc.arg(name)::text
-WHERE feed_url = sqlc.arg(feed_url)::text AND name <> sqlc.arg(name)::text;
+WHERE id = sqlc.arg(source_id)::text::uuid AND name <> sqlc.arg(name)::text;
 
 -- name: InsertCanonicalSource :one
 INSERT INTO sources (name, source_type, base_url, feed_url, license_url, license_type, trust_level)

@@ -223,6 +223,110 @@ func (q *Queries) FindEventByDedupHash(ctx context.Context, arg FindEventByDedup
 	return i, err
 }
 
+const findEventByFeedEventID = `-- name: FindEventByFeedEventID :one
+WITH registry AS MATERIALIZED (
+    SELECT f.source_id, EXISTS (
+        SELECT 1 FROM source_feed_moves m WHERE m.source_id = f.source_id
+    ) AS moved
+    FROM source_feed_urls f
+    WHERE f.feed_url = $2::text AND f.retired_at IS NULL
+),
+indexed AS MATERIALIZED (
+    SELECT i.event_id
+    FROM registry r
+    JOIN source_feed_event_identities i ON i.source_id = r.source_id
+    WHERE i.source_event_id = $3::text
+      AND i.synthetic = $1::boolean
+),
+prefer_registry AS (
+    SELECT (SELECT count(*) FROM indexed) = 1
+        OR EXISTS (SELECT 1 FROM registry WHERE moved)
+        OR EXISTS (
+            SELECT 1 FROM source_feed_urls f
+            WHERE f.feed_url = $2::text AND f.retired_at IS NOT NULL
+        ) AS enabled
+),
+candidates AS (
+    SELECT event_id FROM indexed WHERE (SELECT enabled FROM prefer_registry)
+    UNION ALL
+    SELECT es.event_id
+    FROM event_sources es
+    WHERE es.source_event_id = $3::text
+      AND rtrim(es.source_url, '/') = $2::text
+      AND NOT (SELECT enabled FROM prefer_registry)
+)
+SELECT e.id, e.ulid, e.name, e.description, e.lifecycle_state, e.event_status, e.attendance_mode, e.organizer_id, e.primary_venue_id, e.series_id, e.image_url, e.public_url, e.virtual_url, e.keywords, e.in_language, e.default_language, e.is_accessible_for_free, e.accessibility_features, e.event_domain, e.origin_node_id, e.federation_uri, e.dedup_hash, e.license_url, e.license_status, e.takedown_requested, e.takedown_requested_at, e.takedown_request_notes, e.confidence, e.quality_score, e.version, e.created_at, e.updated_at, e.published_at, e.deleted_at, e.merged_into_id, e.deletion_reason, e.first_published_at, e.synthetic, e.license_attributions, e.public_locality, e.virtual_location_disclosure
+FROM candidates c JOIN events e ON e.id = c.event_id
+WHERE e.synthetic = $1::boolean
+ORDER BY (e.deleted_at IS NULL) DESC,
+         (e.lifecycle_state = 'published') DESC,
+         e.created_at ASC,
+         e.id ASC
+LIMIT 1
+`
+
+type FindEventByFeedEventIDParams struct {
+	Synthetic     bool   `json:"synthetic"`
+	FeedUrl       string `json:"feed_url"`
+	SourceEventID string `json:"source_event_id"`
+}
+
+type FindEventByFeedEventIDRow struct {
+	Event Event `json:"event"`
+}
+
+// Keep pre-migration ordering for keys that are still disputed on an unmoved
+// feed. On a moved feed, consider every claim in the canonical namespace so a
+// later duplicate cannot make a previous URL stop resolving the original key.
+func (q *Queries) FindEventByFeedEventID(ctx context.Context, arg FindEventByFeedEventIDParams) (FindEventByFeedEventIDRow, error) {
+	row := q.db.QueryRow(ctx, findEventByFeedEventID, arg.Synthetic, arg.FeedUrl, arg.SourceEventID)
+	var i FindEventByFeedEventIDRow
+	err := row.Scan(
+		&i.Event.ID,
+		&i.Event.Ulid,
+		&i.Event.Name,
+		&i.Event.Description,
+		&i.Event.LifecycleState,
+		&i.Event.EventStatus,
+		&i.Event.AttendanceMode,
+		&i.Event.OrganizerID,
+		&i.Event.PrimaryVenueID,
+		&i.Event.SeriesID,
+		&i.Event.ImageUrl,
+		&i.Event.PublicUrl,
+		&i.Event.VirtualUrl,
+		&i.Event.Keywords,
+		&i.Event.InLanguage,
+		&i.Event.DefaultLanguage,
+		&i.Event.IsAccessibleForFree,
+		&i.Event.AccessibilityFeatures,
+		&i.Event.EventDomain,
+		&i.Event.OriginNodeID,
+		&i.Event.FederationUri,
+		&i.Event.DedupHash,
+		&i.Event.LicenseUrl,
+		&i.Event.LicenseStatus,
+		&i.Event.TakedownRequested,
+		&i.Event.TakedownRequestedAt,
+		&i.Event.TakedownRequestNotes,
+		&i.Event.Confidence,
+		&i.Event.QualityScore,
+		&i.Event.Version,
+		&i.Event.CreatedAt,
+		&i.Event.UpdatedAt,
+		&i.Event.PublishedAt,
+		&i.Event.DeletedAt,
+		&i.Event.MergedIntoID,
+		&i.Event.DeletionReason,
+		&i.Event.FirstPublishedAt,
+		&i.Event.Synthetic,
+		&i.Event.LicenseAttributions,
+		&i.Event.PublicLocality,
+		&i.Event.VirtualLocationDisclosure,
+	)
+	return i, err
+}
+
 const getEventByULID = `-- name: GetEventByULID :many
 
 SELECT e.id,

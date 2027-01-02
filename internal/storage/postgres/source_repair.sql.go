@@ -91,6 +91,10 @@ DELETE FROM sources s WHERE s.id=$1
   AND NOT EXISTS (SELECT 1 FROM field_provenance fp WHERE fp.source_id=s.id)
   AND NOT EXISTS (SELECT 1 FROM event_changes ec WHERE ec.source_id=s.id)
   AND NOT EXISTS (SELECT 1 FROM api_keys ak WHERE ak.source_id=s.id)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_urls f WHERE f.source_id=s.id AND NOT f.is_canonical)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_event_identities i WHERE i.source_id=s.id)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_moves m WHERE m.source_id=s.id)
+  AND NOT EXISTS (SELECT 1 FROM source_feed_event_link_repairs r WHERE r.source_id=s.id)
 `
 
 func (q *Queries) DeleteSourceRepairOrphan(ctx context.Context, sourceID pgtype.UUID) (int64, error) {
@@ -102,18 +106,19 @@ func (q *Queries) DeleteSourceRepairOrphan(ctx context.Context, sourceID pgtype.
 }
 
 const listSourceAuditFragments = `-- name: ListSourceAuditFragments :many
-WITH frag AS (
-  SELECT rtrim(split_part(split_part(es.source_url, '#', 1), '?', 1), '/') AS feed,
-         count(DISTINCT es.source_id) AS source_rows,
-         count(DISTINCT es.event_id) AS events
-    FROM event_sources es GROUP BY 1 HAVING count(DISTINCT es.source_id) > 1
+WITH attributions AS (
+  SELECT es.source_id, es.event_id,
+         coalesce(owner.feed_url, normalized_source_feed_url(es.source_url)) AS feed
+  FROM event_sources es
+  LEFT JOIN source_feed_urls f ON f.feed_url = normalized_source_feed_url(es.source_url) AND f.retired_at IS NULL
+  LEFT JOIN sources owner ON owner.id=f.source_id
 )
-SELECT f.feed::text AS feed, f.source_rows, f.events,
+SELECT a.feed::text AS feed, count(DISTINCT a.source_id) AS source_rows,
+       count(DISTINCT a.event_id) AS events,
        bool_and(EXISTS (SELECT 1 FROM scraper_sources ss WHERE ss.name=s.name))::boolean AS all_configured
-  FROM frag f
-  JOIN event_sources es ON rtrim(split_part(split_part(es.source_url, '#', 1), '?', 1), '/')=f.feed
-  JOIN sources s ON s.id=es.source_id
- GROUP BY f.feed,f.source_rows,f.events ORDER BY f.events DESC,f.feed
+FROM attributions a JOIN sources s ON s.id=a.source_id
+GROUP BY a.feed HAVING count(DISTINCT a.source_id) > 1
+ORDER BY events DESC, a.feed
 `
 
 type ListSourceAuditFragmentsRow struct {
@@ -148,9 +153,48 @@ func (q *Queries) ListSourceAuditFragments(ctx context.Context) ([]ListSourceAud
 	return items, nil
 }
 
+const listSourceIdentityConflictFeeds = `-- name: ListSourceIdentityConflictFeeds :many
+SELECT s.feed_url, count(*) AS disputed_keys
+FROM (
+  SELECT source_id
+  FROM source_feed_event_identities
+  GROUP BY source_id, source_event_id, synthetic
+  HAVING count(*) > 1
+) i JOIN sources s ON s.id = i.source_id
+GROUP BY s.feed_url
+ORDER BY s.feed_url
+`
+
+type ListSourceIdentityConflictFeedsRow struct {
+	FeedUrl      pgtype.Text `json:"feed_url"`
+	DisputedKeys int64       `json:"disputed_keys"`
+}
+
+func (q *Queries) ListSourceIdentityConflictFeeds(ctx context.Context) ([]ListSourceIdentityConflictFeedsRow, error) {
+	rows, err := q.db.Query(ctx, listSourceIdentityConflictFeeds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSourceIdentityConflictFeedsRow{}
+	for rows.Next() {
+		var i ListSourceIdentityConflictFeedsRow
+		if err := rows.Scan(&i.FeedUrl, &i.DisputedKeys); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSourcePreflightRegistry = `-- name: ListSourcePreflightRegistry :many
-SELECT id, name, base_url, feed_url, trust_level, license_url, license_type
-FROM sources ORDER BY created_at, id
+SELECT s.id, s.name, s.base_url, s.feed_url, s.trust_level, s.license_url, s.license_type,
+       ARRAY(SELECT f.feed_url FROM source_feed_urls f
+             WHERE f.source_id=s.id AND NOT f.is_canonical AND f.retired_at IS NULL ORDER BY f.feed_url)::text[] AS feed_aliases
+FROM sources s ORDER BY s.created_at, s.id
 `
 
 type ListSourcePreflightRegistryRow struct {
@@ -161,6 +205,7 @@ type ListSourcePreflightRegistryRow struct {
 	TrustLevel  int32       `json:"trust_level"`
 	LicenseUrl  string      `json:"license_url"`
 	LicenseType string      `json:"license_type"`
+	FeedAliases []string    `json:"feed_aliases"`
 }
 
 func (q *Queries) ListSourcePreflightRegistry(ctx context.Context) ([]ListSourcePreflightRegistryRow, error) {
@@ -180,6 +225,7 @@ func (q *Queries) ListSourcePreflightRegistry(ctx context.Context) ([]ListSource
 			&i.TrustLevel,
 			&i.LicenseUrl,
 			&i.LicenseType,
+			&i.FeedAliases,
 		); err != nil {
 			return nil, err
 		}
@@ -273,7 +319,13 @@ func (q *Queries) ListSourceRepairConfigs(ctx context.Context) ([]ListSourceRepa
 const listSourceRepairRegistry = `-- name: ListSourceRepairRegistry :many
 SELECT s.id, s.name, s.source_type, s.base_url, s.api_endpoint, s.trust_level, s.license_url, s.license_type, s.requires_authentication, s.api_key_encrypted, s.rate_limit_requests, s.rate_limit_window_seconds, s.contact_email, s.contact_url, s.is_active, s.last_successful_fetch, s.last_error, s.last_error_message, s.config, s.notes, s.created_at, s.updated_at, s.feed_url,
        (SELECT count(*) FROM event_sources es WHERE es.source_id=s.id) AS event_references,
-       (EXISTS(SELECT 1 FROM field_provenance fp WHERE fp.source_id=s.id)
+       ARRAY(SELECT f.feed_url FROM source_feed_urls f
+             WHERE f.source_id=s.id AND NOT f.is_canonical AND f.retired_at IS NULL ORDER BY f.feed_url)::text[] AS feed_aliases,
+       (EXISTS(SELECT 1 FROM source_feed_urls f WHERE f.source_id=s.id AND NOT f.is_canonical)
+        OR EXISTS(SELECT 1 FROM source_feed_event_identities i WHERE i.source_id=s.id)
+        OR EXISTS(SELECT 1 FROM source_feed_moves m WHERE m.source_id=s.id)
+        OR EXISTS(SELECT 1 FROM source_feed_event_link_repairs r WHERE r.source_id=s.id)
+        OR EXISTS(SELECT 1 FROM field_provenance fp WHERE fp.source_id=s.id)
         OR EXISTS(SELECT 1 FROM event_changes ec WHERE ec.source_id=s.id)
         OR EXISTS(SELECT 1 FROM api_keys ak WHERE ak.source_id=s.id))::boolean AS other_references,
        (s.trust_level <> 5 OR s.license_type <> 'CC0'
@@ -288,10 +340,11 @@ FROM sources s ORDER BY s.created_at, s.id
 `
 
 type ListSourceRepairRegistryRow struct {
-	Source            Source `json:"source"`
-	EventReferences   int64  `json:"event_references"`
-	OtherReferences   bool   `json:"other_references"`
-	MetadataProtected bool   `json:"metadata_protected"`
+	Source            Source   `json:"source"`
+	EventReferences   int64    `json:"event_references"`
+	FeedAliases       []string `json:"feed_aliases"`
+	OtherReferences   bool     `json:"other_references"`
+	MetadataProtected bool     `json:"metadata_protected"`
 }
 
 func (q *Queries) ListSourceRepairRegistry(ctx context.Context) ([]ListSourceRepairRegistryRow, error) {
@@ -328,6 +381,7 @@ func (q *Queries) ListSourceRepairRegistry(ctx context.Context) ([]ListSourceRep
 			&i.Source.UpdatedAt,
 			&i.Source.FeedUrl,
 			&i.EventReferences,
+			&i.FeedAliases,
 			&i.OtherReferences,
 			&i.MetadataProtected,
 		); err != nil {

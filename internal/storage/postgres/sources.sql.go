@@ -44,8 +44,9 @@ func (q *Queries) CountAllSources(ctx context.Context) (int64, error) {
 }
 
 const getCanonicalSourcePolicy = `-- name: GetCanonicalSourcePolicy :one
-SELECT id::text, trust_level, license_url, license_type
-FROM sources WHERE feed_url = $1::text
+SELECT s.id::text AS id, s.trust_level, s.license_url, s.license_type
+FROM source_feed_urls f JOIN sources s ON s.id = f.source_id
+WHERE f.feed_url = $1::text AND f.retired_at IS NULL
 `
 
 type GetCanonicalSourcePolicyRow struct {
@@ -170,17 +171,30 @@ func (q *Queries) LockSourceRegistry(ctx context.Context) error {
 
 const relabelCanonicalSource = `-- name: RelabelCanonicalSource :exec
 UPDATE sources SET name = $1::text
-WHERE feed_url = $2::text AND name <> $1::text
+WHERE id = $2::text::uuid AND name <> $1::text
 `
 
 type RelabelCanonicalSourceParams struct {
-	Name    string `json:"name"`
-	FeedUrl string `json:"feed_url"`
+	Name     string `json:"name"`
+	SourceID string `json:"source_id"`
 }
 
 func (q *Queries) RelabelCanonicalSource(ctx context.Context, arg RelabelCanonicalSourceParams) error {
-	_, err := q.db.Exec(ctx, relabelCanonicalSource, arg.Name, arg.FeedUrl)
+	_, err := q.db.Exec(ctx, relabelCanonicalSource, arg.Name, arg.SourceID)
 	return err
+}
+
+const sourceHasMoved = `-- name: SourceHasMoved :one
+SELECT EXISTS (
+    SELECT 1 FROM source_feed_moves WHERE source_id = $1::text::uuid
+)::boolean
+`
+
+func (q *Queries) SourceHasMoved(ctx context.Context, sourceID string) (bool, error) {
+	row := q.db.QueryRow(ctx, sourceHasMoved, sourceID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const upsertSourceWithoutURL = `-- name: UpsertSourceWithoutURL :one

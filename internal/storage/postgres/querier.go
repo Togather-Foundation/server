@@ -15,6 +15,7 @@ type Querier interface {
 	AcceptDeveloperInvitation(ctx context.Context, id pgtype.UUID) error
 	ActivateUser(ctx context.Context, id pgtype.UUID) error
 	AdoptLegacyFeedSource(ctx context.Context, arg AdoptLegacyFeedSourceParams) (string, error)
+	ApplySourceMoveLinkRepair(ctx context.Context, arg ApplySourceMoveLinkRepairParams) (int64, error)
 	// Mark review as approved
 	ApproveReview(ctx context.Context, arg ApproveReviewParams) (EventReviewQueue, error)
 	ArchiveSourceRepairAttribution(ctx context.Context, arg ArchiveSourceRepairAttributionParams) (int64, error)
@@ -53,6 +54,7 @@ type Querier interface {
 	CountRunningScraperRuns(ctx context.Context) (int64, error)
 	// Count submissions with optional status filter (for pagination total).
 	CountScraperSubmissions(ctx context.Context, status pgtype.Text) (int64, error)
+	CountSourceMoveContinuityMatches(ctx context.Context, arg CountSourceMoveContinuityMatchesParams) (int64, error)
 	CountSourceRepairArchivedAttributions(ctx context.Context) (int64, error)
 	CountSourceRepairRetainedFields(ctx context.Context, arg CountSourceRepairRetainedFieldsParams) (int64, error)
 	// Count entities of a type that have no external identifiers
@@ -105,6 +107,7 @@ type Querier interface {
 	// superseded_by_id records the *immediate successor* at demotion time, not necessarily
 	// the current primary: if that successor is later demoted, it keeps pointing at it.
 	DemotePrimaryAndSupersede(ctx context.Context, arg DemotePrimaryAndSupersedeParams) error
+	DemoteSourceMoveOrigin(ctx context.Context, arg DemoteSourceMoveOriginParams) (int64, error)
 	// Atomically strips all companion warning entries referencing the given event_ulid
 	// from a specific review row. Handles three warning types:
 	//   near_duplicate_of_new_event  — stripped when duplicate_of_event_id matches
@@ -138,6 +141,10 @@ type Querier interface {
 	// so callers can update the warning details to point to a surviving canonical.
 	FindCrossWeekCompanionTargets(ctx context.Context, retireUlids []string) ([]FindCrossWeekCompanionTargetsRow, error)
 	FindEventByDedupHash(ctx context.Context, arg FindEventByDedupHashParams) (FindEventByDedupHashRow, error)
+	// Keep pre-migration ordering for keys that are still disputed on an unmoved
+	// feed. On a moved feed, consider every claim in the canonical namespace so a
+	// later duplicate cannot make a previous URL stop resolving the original key.
+	FindEventByFeedEventID(ctx context.Context, arg FindEventByFeedEventIDParams) (FindEventByFeedEventIDRow, error)
 	// Retain the exact reconciliation key, following only recorded merge redirects.
 	// UNION deduplicates visited rows so corrupt merge cycles terminate.
 	// Prefer a live direct match; redirect retired aliases only to a unique live destination.
@@ -243,6 +250,7 @@ type Querier interface {
 	GetScraperSourceJobTimeout(ctx context.Context, name string) (int32, error)
 	// Retrieves source metadata by ID
 	GetSourceByID(ctx context.Context, id pgtype.UUID) (GetSourceByIDRow, error)
+	GetSourceMoveURLs(ctx context.Context, arg GetSourceMoveURLsParams) ([]GetSourceMoveURLsRow, error)
 	// Gets all sources that contributed to an event (deduplicated)
 	GetSourcesByEventID(ctx context.Context, eventID pgtype.UUID) ([]GetSourcesByEventIDRow, error)
 	// SQLc queries for authentication.
@@ -250,6 +258,8 @@ type Querier interface {
 	GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error)
 	GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error)
 	GetUserInvitationByTokenHash(ctx context.Context, tokenHash string) (UserInvitation, error)
+	HasAppliedSourceMove(ctx context.Context, arg HasAppliedSourceMoveParams) (bool, error)
+	HasSourceMoveDestinationHistory(ctx context.Context, feedUrl string) (bool, error)
 	InsertCanonicalSource(ctx context.Context, arg InsertCanonicalSourceParams) (string, error)
 	// Records a source's contribution to an event with source and received timestamps (FR-029)
 	InsertEventSource(ctx context.Context, arg InsertEventSourceParams) (EventSource, error)
@@ -276,6 +286,7 @@ type Querier interface {
 	// SQLc queries for scraper_submissions.
 	// Insert a new URL submission and return the full row.
 	InsertScraperSubmission(ctx context.Context, arg InsertScraperSubmissionParams) (ScraperSubmission, error)
+	InspectSourceMoveLink(ctx context.Context, arg InspectSourceMoveLinkParams) (InspectSourceMoveLinkRow, error)
 	// Check if a pair of events has been marked as not-duplicates.
 	// Uses canonical ordering to match regardless of argument order.
 	IsNotDuplicate(ctx context.Context, arg IsNotDuplicateParams) (bool, error)
@@ -365,6 +376,9 @@ type Querier interface {
 	// Paginated list of submissions, optionally filtered by status (for admin).
 	ListScraperSubmissions(ctx context.Context, arg ListScraperSubmissionsParams) ([]ScraperSubmission, error)
 	ListSourceAuditFragments(ctx context.Context) ([]ListSourceAuditFragmentsRow, error)
+	ListSourceIdentityConflictFeeds(ctx context.Context) ([]ListSourceIdentityConflictFeedsRow, error)
+	ListSourceMoveActiveLinks(ctx context.Context, sourceID string) ([]ListSourceMoveActiveLinksRow, error)
+	ListSourceMoveIdentityConflicts(ctx context.Context, sourceID string) ([]ListSourceMoveIdentityConflictsRow, error)
 	ListSourcePreflightRegistry(ctx context.Context) ([]ListSourcePreflightRegistryRow, error)
 	ListSourceRepairAttributions(ctx context.Context) ([]ListSourceRepairAttributionsRow, error)
 	ListSourceRepairConfigs(ctx context.Context) ([]ListSourceRepairConfigsRow, error)
@@ -381,6 +395,9 @@ type Querier interface {
 	// Run cleanup takes the registry lock first, then parent tables before children.
 	LockLoadtestRunTables(ctx context.Context) error
 	LockSourceFeed(ctx context.Context, feedUrl string) error
+	LockSourceMoveAttributions(ctx context.Context) error
+	// Lock URL edits while allowing foreign key checks from concurrent attribution writes.
+	LockSourceMoveRepairEvents(ctx context.Context, eventUlids []string) ([]string, error)
 	LockSourceRegistry(ctx context.Context) error
 	// Source reconciliation uses the same snapshot for its dry run and apply.
 	// Locks prevent concurrent ingest/config writes from invalidating that snapshot.
@@ -395,6 +412,7 @@ type Querier interface {
 	MoveSourceRepairAttribution(ctx context.Context, arg MoveSourceRepairAttributionParams) (int64, error)
 	MoveSourceRepairChanges(ctx context.Context, arg MoveSourceRepairChangesParams) (int64, error)
 	MoveSourceRepairFields(ctx context.Context, arg MoveSourceRepairFieldsParams) (int64, error)
+	RecordSourceMove(ctx context.Context, arg RecordSourceMoveParams) error
 	// Run after updating the event hash in the same transaction. A separate
 	// statement can see review rows committed while the event update waited.
 	RefreshPendingReviewDedupHash(ctx context.Context, arg RefreshPendingReviewDedupHashParams) error
@@ -414,6 +432,7 @@ type Querier interface {
 	SoftDeleteEvent(ctx context.Context, arg SoftDeleteEventParams) error
 	SoftDeleteOrganization(ctx context.Context, arg SoftDeleteOrganizationParams) error
 	SoftDeletePlace(ctx context.Context, arg SoftDeletePlaceParams) error
+	SourceHasMoved(ctx context.Context, sourceID string) (bool, error)
 	// Atomically strips all duplicate warning entries referencing any of the given retire_ulids
 	// from a specific review row. Handles three warning types:
 	//   near_duplicate_of_new_event  — stripped when duplicate_of_event_id points to a retired event
@@ -476,6 +495,7 @@ type Querier interface {
 	UpdateScraperRunFailed(ctx context.Context, arg UpdateScraperRunFailedParams) error
 	// Update last_scraped_at timestamp after a successful scrape run.
 	UpdateScraperSourceLastScraped(ctx context.Context, name string) error
+	UpdateSourceMoveProjection(ctx context.Context, arg UpdateSourceMoveProjectionParams) (int64, error)
 	// Update status and optional notes for a given row (admin PATCH).
 	// Returns the full updated row.
 	UpdateSubmissionAdminReview(ctx context.Context, arg UpdateSubmissionAdminReviewParams) (ScraperSubmission, error)

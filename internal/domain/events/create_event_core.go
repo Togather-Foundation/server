@@ -220,11 +220,10 @@ func (s *IngestService) createEventCore(
 
 				// Standard ingest: auto-merge.
 				//
-				// Identity is (feed URL, sourceEventID) — trailing slashes
-				// ignored — so the feed owns this event: a rename in the feed
-				// renames the event instead of creating a second one. Trust level
-				// only decides gap-filling for fields the feed leaves empty
-				// (AutoMergeFields below).
+				// Exact identity belongs to this feed's upstream ID namespace,
+				// so a rename in the feed renames the same event. Use the
+				// standard trust rules for other fields, while preserving a
+				// moved feed's recorded link until an explicit repair.
 				existingTrust, err := s.repo.GetSourceTrustLevel(ctx, existing.ID)
 				if err != nil {
 					return nil, fmt.Errorf("get existing source trust for feed event-ID match: %w", err)
@@ -233,7 +232,21 @@ func (s *IngestService) createEventCore(
 				if err != nil {
 					return nil, fmt.Errorf("get new source trust for feed event-ID match: %w", err)
 				}
-				updates, changed := AutoMergeFields(existing, validated, existingTrust, newTrust)
+				mergeInput := validated
+				if existing.PublicURL != "" && validated.URL != existing.PublicURL && newTrust > existingTrust {
+					if registry, ok := s.repo.(interface {
+						SourceHasMoved(context.Context, string) (bool, error)
+					}); ok {
+						moved, err := registry.SourceHasMoved(ctx, sourceID)
+						if err != nil {
+							return nil, fmt.Errorf("check feed link replacement policy: %w", err)
+						}
+						if moved {
+							mergeInput.URL = ""
+						}
+					}
+				}
+				updates, changed := AutoMergeFields(existing, mergeInput, existingTrust, newTrust)
 
 				// AutoMergeFields deliberately never merges Name (the dedup hash
 				// was built from it). For a feed-owned event the feed is

@@ -14,7 +14,7 @@ import (
 
 // Provenance source-row audit and cleanup.
 //
-// A canonical row identifies one normalized feed URL. Reconciliation repairs
+// A canonical row identifies a feed and can have multiple URL mappings. Reconciliation repairs
 // old host/name attribution, and pruning protects configuration and metadata.
 
 type sourceAuditRow struct {
@@ -32,11 +32,17 @@ type fragmentedFeedRow struct {
 	ConfigOwned bool `json:"configOwned"`
 }
 
+type sourceAuditIdentityConflict struct {
+	Feed string `json:"feed"`
+	Keys int64  `json:"keys"`
+}
+
 type sourceAuditReport struct {
-	ZeroEventRows   int                         `json:"zeroEventSourceRows"`
-	Counts          postgres.SourceRepairCounts `json:"counts"`
-	FragmentedFeeds int                         `json:"fragmentedFeeds"`
-	FragmentedRows  int                         `json:"sourceRowsInFragmentedFeeds"`
+	IdentityConflicts []sourceAuditIdentityConflict `json:"identityConflicts"`
+	ZeroEventRows     int                           `json:"zeroEventSourceRows"`
+	Counts            postgres.SourceRepairCounts   `json:"counts"`
+	FragmentedFeeds   int                           `json:"fragmentedFeeds"`
+	FragmentedRows    int                           `json:"sourceRowsInFragmentedFeeds"`
 	// FragmentedConfigOwned counts feeds whose every row is a configured source
 	// (these can still require canonical reconciliation).
 	FragmentedConfigOwned int `json:"fragmentedConfigOwned"`
@@ -49,11 +55,12 @@ type sourceAuditReport struct {
 var (
 	sourceCmd = &cobra.Command{
 		Use:   "source",
-		Short: "Audit and clean up provenance source rows",
-		Long: `Audit and clean up provenance source rows.
+		Short: "Manage provenance sources and feed URLs",
+		Long: `Manage provenance sources and feed URLs.
 
-A source row represents one normalized feed URL. Historical host-level and
-name-based rows can be reconciled with the canonical feed registry.
+A canonical source identifies a feed and can have multiple URL mappings.
+Use the move command to change the canonical URL and retain the old alias.
+Historical host-level and name-based rows can be reconciled with the feed registry.
 ` + "`audit`" + ` reports them; ` + "`prune-empty`" + ` deletes the ones that reference
 nothing at all.
 
@@ -140,7 +147,15 @@ SELECT s.name, coalesce(s.base_url, ''), s.is_active
 	}
 	zeroRows.Close()
 
-	fragments, err := postgres.New(pool).ListSourceAuditFragments(ctx)
+	q := postgres.New(pool)
+	conflicts, err := q.ListSourceIdentityConflictFeeds(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list feed identity conflicts: %w", err)
+	}
+	for _, conflict := range conflicts {
+		report.IdentityConflicts = append(report.IdentityConflicts, sourceAuditIdentityConflict{Feed: conflict.FeedUrl.String, Keys: conflict.DisputedKeys})
+	}
+	fragments, err := q.ListSourceAuditFragments(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list fragmented feeds: %w", err)
 	}
@@ -201,6 +216,15 @@ func runSourceAudit(cmd *cobra.Command, args []string) error {
 	_, _ = fmt.Fprintf(out, "  %d where every row belongs to a configured source (may require reconciliation)\n", report.FragmentedConfigOwned)
 	_, _ = fmt.Fprintf(out, "  %d with a row no config owns (historical fragmentation — needs attention)\n", report.FragmentedUnowned)
 
+	if len(report.IdentityConflicts) > 0 {
+		_, _ = fmt.Fprintf(out, "\nDisputed upstream event identities: %d\n", report.Counts.IdentityConflicts)
+		for i, conflict := range report.IdentityConflicts {
+			if sourceAuditLimit > 0 && i >= sourceAuditLimit {
+				break
+			}
+			_, _ = fmt.Fprintf(out, "  %s (%d disputed keys)\n", conflict.Feed, conflict.Keys)
+		}
+	}
 	unowned := make([]fragmentedFeedRow, 0, len(report.Fragments))
 	for _, row := range report.Fragments {
 		if !row.ConfigOwned {

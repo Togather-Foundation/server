@@ -1082,111 +1082,71 @@ SET retrieved_at = now(),
 	return nil
 }
 
-// FindByFeedEventID returns the event previously ingested from the feed at
-// feedURL carrying the source's own id sourceEventID.
-//
-// Identity is scoped to the feed URL — stored per attribution in
-// event_sources.source_url — rather than to a `sources` row. One feed can be
-// resolved into more than one source row (the sources upsert key is the
-// host-only base_url plus the config name), so row-scoped identity split a
-// single feed event into two events whenever a feed was ingested under two
-// names.
-//
-// URLs are compared in their normalised form — validation strips the query and
-// fragment from source.url before it is stored — except that trailing slashes
-// are ignored on both sides. Event sources are append-like provenance: the
-// stored URL is written once and never rewritten, and thousands of rows written
-// before this rule carry a trailing slash. Comparing with rtrim on both sides
-// matches them (and the currently-configured feed URLs) without a backfill. The
-// normalised form also means two configs that differ only by query resolve to
-// the same feed; see feed_identity.go.
-//
-// When several events match (historical duplicate pairs), prefer a live twin
-// over a soft-deleted one and a published event over any other lifecycle state,
-// then the oldest row (id breaks ties deterministically). Note that this only
-// helps when both rows match: MergeEvents soft-deletes the duplicate without
-// moving its event_sources rows, so after a consolidation the tombstone can be
-// the only match. Tombstone resolution (merged_into_id) is the open gap tracked
-// by specs/006-curator-protection/plan.md; filtering deleted events here is not
-// the fix — it would re-create occurrences that were deliberately retired.
+// FindByFeedEventID resolves canonical and previous URLs to the same feed
+// namespace. Unregistered URLs and disputed historical keys retain legacy
+// matching and ordering, including tombstones.
 func (r *EventRepository) FindByFeedEventID(ctx context.Context, feedURL string, sourceEventID string, synthetic bool) (*events.Event, error) {
-	if strings.TrimSpace(feedURL) == "" || strings.TrimSpace(sourceEventID) == "" {
+	feed := events.NormalizeFeedURL(feedURL)
+	if feed == "" || strings.TrimSpace(sourceEventID) == "" {
 		return nil, events.ErrNotFound
 	}
-	queryer := r.queryer()
-	row := queryer.QueryRow(ctx, `
-SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
-	   e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,
-	   e.virtual_url, e.image_url, e.public_url, e.synthetic, e.keywords, e.created_at, e.updated_at,
-	   e.public_locality, e.virtual_location_disclosure
-  FROM events e
-  JOIN event_sources es ON es.event_id = e.id
- WHERE rtrim(es.source_url, '/') = rtrim($1, '/') AND es.source_event_id = $2 AND e.synthetic = $3
- ORDER BY (e.deleted_at IS NULL) DESC,
-          (e.lifecycle_state = 'published') DESC,
-          e.created_at ASC,
-          e.id ASC
- LIMIT 1
-`, feedURL, sourceEventID, synthetic)
-
-	var data eventRow
-	if err := row.Scan(
-		&data.ID,
-		&data.ULID,
-		&data.Name,
-		&data.Description,
-		&data.LicenseURL,
-		&data.LicenseStatus,
-		&data.Attributions,
-		&data.DedupHash,
-		&data.LifecycleState,
-		&data.EventDomain,
-		&data.OrganizerID,
-		&data.PrimaryVenueID,
-		&data.VirtualURL,
-		&data.ImageURL,
-		&data.PublicURL,
-		&data.Synthetic,
-		&data.Keywords,
-		&data.CreatedAt,
-		&data.UpdatedAt,
-		&data.PublicLocality,
-		&data.VirtualLocationDisclosure,
-	); err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, events.ErrNotFound
-		}
+	match, err := (&Queries{db: r.queryer()}).FindEventByFeedEventID(ctx, FindEventByFeedEventIDParams{
+		FeedUrl: feed, SourceEventID: sourceEventID, Synthetic: synthetic,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, events.ErrNotFound
+	}
+	if err != nil {
 		return nil, fmt.Errorf("find event by feed event id: %w", err)
 	}
-
-	event := &events.Event{
-		ID:                        data.ID,
-		ULID:                      data.ULID,
+	data := match.Event
+	var attributions []events.LicenseAttribution
+	if err := json.Unmarshal(data.LicenseAttributions, &attributions); err != nil {
+		return nil, fmt.Errorf("decode feed event license attributions: %w", err)
+	}
+	var locality *events.PublicLocality
+	if data.PublicLocality != nil {
+		if err := json.Unmarshal(data.PublicLocality, &locality); err != nil {
+			return nil, fmt.Errorf("decode feed event public locality: %w", err)
+		}
+	}
+	return &events.Event{
+		ID:                        data.ID.String(),
+		ULID:                      data.Ulid,
 		Name:                      data.Name,
-		Description:               derefString(data.Description),
-		LicenseURL:                derefString(data.LicenseURL),
-		LicenseStatus:             derefString(data.LicenseStatus),
-		Attributions:              data.Attributions,
-		DedupHash:                 derefString(data.DedupHash),
+		Description:               data.Description.String,
+		LicenseURL:                data.LicenseUrl,
+		LicenseStatus:             data.LicenseStatus,
+		Attributions:              attributions,
+		DedupHash:                 data.DedupHash.String,
 		LifecycleState:            data.LifecycleState,
-		EventDomain:               data.EventDomain,
-		OrganizerID:               data.OrganizerID,
-		PrimaryVenueID:            data.PrimaryVenueID,
-		PublicLocality:            data.PublicLocality,
+		EventDomain:               data.EventDomain.String,
+		OrganizerID:               optionalUUIDString(data.OrganizerID),
+		PrimaryVenueID:            optionalUUIDString(data.PrimaryVenueID),
+		PublicLocality:            locality,
 		VirtualLocationDisclosure: data.VirtualLocationDisclosure,
-		VirtualURL:                derefString(data.VirtualURL),
-		ImageURL:                  derefString(data.ImageURL),
-		PublicURL:                 derefString(data.PublicURL),
+		VirtualURL:                data.VirtualUrl.String,
+		ImageURL:                  data.ImageUrl.String,
+		PublicURL:                 data.PublicUrl.String,
 		Synthetic:                 data.Synthetic,
 		Keywords:                  data.Keywords,
+		CreatedAt:                 data.CreatedAt.Time,
+		UpdatedAt:                 data.UpdatedAt.Time,
+	}, nil
+}
+
+func optionalUUIDString(id pgtype.UUID) *string {
+	if !id.Valid {
+		return nil
 	}
-	if data.CreatedAt.Valid {
-		event.CreatedAt = data.CreatedAt.Time
-	}
-	if data.UpdatedAt.Valid {
-		event.UpdatedAt = data.UpdatedAt.Time
-	}
-	return event, nil
+	value := id.String()
+	return &value
+}
+
+// SourceHasMoved reports whether a source is governed by the explicit
+// replacement-link policy for feed moves.
+func (r *EventRepository) SourceHasMoved(ctx context.Context, sourceID string) (bool, error) {
+	return (&Queries{db: r.queryer()}).SourceHasMoved(ctx, sourceID)
 }
 
 func (r *EventRepository) FindByDedupHash(ctx context.Context, dedupHash string, synthetic bool) (*events.Event, error) {
@@ -1297,7 +1257,7 @@ func resolveFeedSource(ctx context.Context, q *Queries, feed string, params even
 			return "", fmt.Errorf("source policy conflict for feed %q: canonical trust/license differs from config; reconcile policy explicitly before syncing", feed)
 		}
 		if params.AllowNameUpdate {
-			if err := q.RelabelCanonicalSource(ctx, RelabelCanonicalSourceParams{Name: params.Name, FeedUrl: feed}); err != nil {
+			if err := q.RelabelCanonicalSource(ctx, RelabelCanonicalSourceParams{Name: params.Name, SourceID: policy.ID}); err != nil {
 				return "", sourceIdentityError(feed, err)
 			}
 		}
@@ -1330,7 +1290,7 @@ func resolveFeedSource(ctx context.Context, q *Queries, feed string, params even
 		return "", sourceIdentityError(feed, err)
 	}
 	if params.AllowNameUpdate {
-		if err := q.RelabelCanonicalSource(ctx, RelabelCanonicalSourceParams{Name: params.Name, FeedUrl: feed}); err != nil {
+		if err := q.RelabelCanonicalSource(ctx, RelabelCanonicalSourceParams{Name: params.Name, SourceID: id}); err != nil {
 			return "", sourceIdentityError(feed, err)
 		}
 	}
@@ -3156,12 +3116,9 @@ func (r *EventRepository) UpdateEvent(ctx context.Context, ulid string, params e
 		}
 	}
 
-	// Map back to domain Event (convert pgtype values to native Go types)
-	var eventID string
-	_ = row.ID.Scan(&eventID)
-
+	// Map back to domain Event (convert pgtype values to native Go types).
 	event := &events.Event{
-		ID:             eventID,
+		ID:             row.ID.String(),
 		ULID:           row.Ulid,
 		Name:           row.Name,
 		Description:    row.Description.String,

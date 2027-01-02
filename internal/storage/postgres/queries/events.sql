@@ -25,6 +25,50 @@ SELECT e.id,
  WHERE e.ulid = $1
   ORDER BY o.start_time ASC;
 
+-- name: FindEventByFeedEventID :one
+-- Keep pre-migration ordering for keys that are still disputed on an unmoved
+-- feed. On a moved feed, consider every claim in the canonical namespace so a
+-- later duplicate cannot make a previous URL stop resolving the original key.
+WITH registry AS MATERIALIZED (
+    SELECT f.source_id, EXISTS (
+        SELECT 1 FROM source_feed_moves m WHERE m.source_id = f.source_id
+    ) AS moved
+    FROM source_feed_urls f
+    WHERE f.feed_url = sqlc.arg(feed_url)::text AND f.retired_at IS NULL
+),
+indexed AS MATERIALIZED (
+    SELECT i.event_id
+    FROM registry r
+    JOIN source_feed_event_identities i ON i.source_id = r.source_id
+    WHERE i.source_event_id = sqlc.arg(source_event_id)::text
+      AND i.synthetic = sqlc.arg(synthetic)::boolean
+),
+prefer_registry AS (
+    SELECT (SELECT count(*) FROM indexed) = 1
+        OR EXISTS (SELECT 1 FROM registry WHERE moved)
+        OR EXISTS (
+            SELECT 1 FROM source_feed_urls f
+            WHERE f.feed_url = sqlc.arg(feed_url)::text AND f.retired_at IS NOT NULL
+        ) AS enabled
+),
+candidates AS (
+    SELECT event_id FROM indexed WHERE (SELECT enabled FROM prefer_registry)
+    UNION ALL
+    SELECT es.event_id
+    FROM event_sources es
+    WHERE es.source_event_id = sqlc.arg(source_event_id)::text
+      AND rtrim(es.source_url, '/') = sqlc.arg(feed_url)::text
+      AND NOT (SELECT enabled FROM prefer_registry)
+)
+SELECT sqlc.embed(e)
+FROM candidates c JOIN events e ON e.id = c.event_id
+WHERE e.synthetic = sqlc.arg(synthetic)::boolean
+ORDER BY (e.deleted_at IS NULL) DESC,
+         (e.lifecycle_state = 'published') DESC,
+         e.created_at ASC,
+         e.id ASC
+LIMIT 1;
+
 -- name: FindEventByDedupHash :one
 SELECT e.id, e.ulid, e.name, e.description, e.license_url, e.license_status, e.license_attributions, e.dedup_hash,
        e.lifecycle_state, e.event_domain, e.organizer_id, e.primary_venue_id,

@@ -624,6 +624,43 @@ type Source struct {
 	FeedUrl                pgtype.Text        `json:"feed_url"`
 }
 
+type SourceFeedEventIdentity struct {
+	SourceID      pgtype.UUID `json:"source_id"`
+	SourceEventID string      `json:"source_event_id"`
+	Synthetic     bool        `json:"synthetic"`
+	EventID       pgtype.UUID `json:"event_id"`
+}
+
+type SourceFeedEventLinkRepair struct {
+	ID              int64              `json:"id"`
+	SourceID        pgtype.UUID        `json:"source_id"`
+	EventID         pgtype.UUID        `json:"event_id"`
+	OldUrl          string             `json:"old_url"`
+	NewUrl          string             `json:"new_url"`
+	OldHttpStatus   int16              `json:"old_http_status"`
+	RepairedAt      pgtype.Timestamptz `json:"repaired_at"`
+	OperatorSubject pgtype.Text        `json:"operator_subject"`
+}
+
+type SourceFeedMove struct {
+	ID                int64              `json:"id"`
+	SourceID          pgtype.UUID        `json:"source_id"`
+	FromUrl           string             `json:"from_url"`
+	ToUrl             string             `json:"to_url"`
+	AppliedAt         pgtype.Timestamptz `json:"applied_at"`
+	ContinuitySamples int32              `json:"continuity_samples"`
+	ContinuityMatches int32              `json:"continuity_matches"`
+	OperatorSubject   pgtype.Text        `json:"operator_subject"`
+}
+
+type SourceFeedUrl struct {
+	ID          int64              `json:"id"`
+	SourceID    pgtype.UUID        `json:"source_id"`
+	FeedUrl     string             `json:"feed_url"`
+	IsCanonical bool               `json:"is_canonical"`
+	RetiredAt   pgtype.Timestamptz `json:"retired_at"`
+}
+
 type SourceRepairAttributionArchive struct {
 	OriginalAttributionID  pgtype.UUID        `json:"original_attribution_id"`
 	CanonicalAttributionID pgtype.UUID        `json:"canonical_attribution_id"`

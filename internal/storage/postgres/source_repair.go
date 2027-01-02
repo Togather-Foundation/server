@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -96,7 +97,7 @@ func PreflightSourcePolicies(ctx context.Context, pool *pgxpool.Pool, configs []
 				}
 				var source *ListSourcePreflightRegistryRow
 				for _, row := range registry {
-					if row.FeedUrl.Valid && row.FeedUrl.String == feed {
+					if row.FeedUrl.String == feed || slices.Contains(row.FeedAliases, feed) {
 						copy := row
 						source = &copy
 						break
@@ -128,8 +129,12 @@ func PreflightSourcePolicies(ctx context.Context, pool *pgxpool.Pool, configs []
 				}
 				// A label shared by another legacy row with the same exact base URL
 				// would reject the relabel/insert even when policy otherwise agrees.
+				labelURL := feed
+				if source != nil {
+					labelURL = source.BaseUrl.String
+				}
 				for _, row := range registry {
-					if row.Name == cfg.Name && row.BaseUrl.Valid && row.BaseUrl.String == feed && row.ID.String() != entry.SourceID {
+					if row.Name == cfg.Name && row.BaseUrl.Valid && row.BaseUrl.String == labelURL && row.ID.String() != entry.SourceID {
 						entry.Conflicts = append(entry.Conflicts, "canonical_ownership_conflict")
 						break
 					}
@@ -172,6 +177,7 @@ type SourceTrustChange struct {
 }
 
 type SourceRepairCounts struct {
+	IdentityConflicts        int64 `json:"identityConflicts"`
 	ArchivedAttributions     int64 `json:"archivedAttributions"`
 	NoncanonicalAttributions int   `json:"noncanonicalAttributions"`
 	UnregisteredAttributions int   `json:"unregisteredAttributions"`
@@ -219,14 +225,14 @@ func sourceRepairConfigs(ctx context.Context, q *Queries, supplied []SourceRepai
 	return configs, nil
 }
 
-func sourceRepairConfigured(row Source, configs []SourceRepairConfig) bool {
+func sourceRepairConfigured(row Source, aliases []string, configs []SourceRepairConfig) bool {
 	for _, cfg := range configs {
 		if cfg.Name == row.Name {
 			return true
 		}
 		for _, raw := range cfg.URLs {
 			feed := events.NormalizeFeedURL(raw)
-			if feed != "" && (feed == events.NormalizeFeedURL(row.BaseUrl.String) || feed == row.FeedUrl.String) {
+			if feed != "" && (feed == events.NormalizeFeedURL(row.BaseUrl.String) || feed == row.FeedUrl.String || slices.Contains(aliases, feed)) {
 				return true
 			}
 		}
@@ -236,25 +242,31 @@ func sourceRepairConfigured(row Source, configs []SourceRepairConfig) bool {
 
 func sourceRepairCounts(rows []ListSourceRepairRegistryRow, attrs []ListSourceRepairAttributionsRow, configs []SourceRepairConfig) SourceRepairCounts {
 	counts := SourceRepairCounts{SourceRows: len(rows), AttributionRows: len(attrs)}
-	canonical := map[string]pgtype.UUID{}
+	canonical := map[string]Source{}
 	for _, row := range rows {
 		if row.Source.FeedUrl.Valid {
-			canonical[row.Source.FeedUrl.String] = row.Source.ID
+			canonical[row.Source.FeedUrl.String] = row.Source
+			for _, alias := range row.FeedAliases {
+				canonical[alias] = row.Source
+			}
 		}
 	}
 	feeds := map[string]map[pgtype.UUID]bool{}
 	for _, item := range attrs {
 		a := item.EventSource
 		feed := events.NormalizeFeedURL(a.SourceUrl)
+		if target, ok := canonical[feed]; !ok {
+			counts.UnregisteredAttributions++
+		} else {
+			feed = target.FeedUrl.String
+			if target.ID != a.SourceID {
+				counts.NoncanonicalAttributions++
+			}
+		}
 		if feeds[feed] == nil {
 			feeds[feed] = map[pgtype.UUID]bool{}
 		}
 		feeds[feed][a.SourceID] = true
-		if target, ok := canonical[feed]; !ok {
-			counts.UnregisteredAttributions++
-		} else if target != a.SourceID {
-			counts.NoncanonicalAttributions++
-		}
 	}
 	for _, sources := range feeds {
 		if len(sources) > 1 {
@@ -267,7 +279,7 @@ func sourceRepairCounts(rows []ListSourceRepairRegistryRow, attrs []ListSourceRe
 			continue
 		}
 		counts.ZeroEventRows++
-		if sourceRepairConfigured(row.Source, configs) {
+		if sourceRepairConfigured(row.Source, row.FeedAliases, configs) {
 			counts.ConfiguredIdle++
 		} else {
 			counts.OrphanedIdle++
@@ -289,6 +301,13 @@ func sourceRepairSnapshot(ctx context.Context, q *Queries, configs []SourceRepai
 		return SourceRepairCounts{}, fmt.Errorf("list attributions: %w", err)
 	}
 	counts := sourceRepairCounts(rows, attrs, configs)
+	conflicts, err := q.ListSourceIdentityConflictFeeds(ctx)
+	if err != nil {
+		return SourceRepairCounts{}, fmt.Errorf("list source identity conflicts: %w", err)
+	}
+	for _, conflict := range conflicts {
+		counts.IdentityConflicts += conflict.DisputedKeys
+	}
 	archived, err := q.CountSourceRepairArchivedAttributions(ctx)
 	if err != nil {
 		return SourceRepairCounts{}, fmt.Errorf("count archived attributions: %w", err)
@@ -379,23 +398,48 @@ func ReconcileSources(ctx context.Context, pool *pgxpool.Pool, options SourceRep
 	}
 	targets := map[string]pgtype.UUID{}
 	for _, row := range registry {
-		if row.Source.FeedUrl.Valid && !blockedFeeds[row.Source.FeedUrl.String] {
-			if group := byFeed[row.Source.FeedUrl.String]; len(group) > 0 {
-				params := events.SourceParamsForFeed(group[0].Name, row.Source.FeedUrl.String, group[0].License, group[0].TrustLevel)
-				matches, change, trustErr := useConfiguredRepairTrust(ctx, q, row.Source, params, options.UseConfigTrust)
-				if trustErr != nil {
-					return nil, trustErr
-				}
-				if !matches {
-					report.Issues = append(report.Issues, "canonical policy differs from configured feed; retained unchanged: "+row.Source.FeedUrl.String)
-					continue
-				}
-				if change != nil {
-					report.TrustChanges = append(report.TrustChanges, *change)
-					report.TrustChangesCount++
-				}
+		if !row.Source.FeedUrl.Valid {
+			continue
+		}
+		canonical := row.Source.FeedUrl.String
+		feeds := append([]string{canonical}, row.FeedAliases...)
+		group := []SourceRepairConfig{}
+		for _, feed := range feeds {
+			group = append(group, byFeed[feed]...)
+		}
+		if len(group) > 0 {
+			compatible := true
+			for _, cfg := range group[1:] {
+				compatible = compatible && repairPolicy(cfg) == repairPolicy(group[0])
 			}
-			targets[row.Source.FeedUrl.String] = row.Source.ID
+			if !compatible {
+				for _, feed := range feeds {
+					blockedFeeds[feed] = true
+				}
+				report.Issues = append(report.Issues, "conflicting configured policies share source "+row.Source.ID.String())
+				continue
+			}
+			params := events.SourceParamsForFeed(group[0].Name, canonical, group[0].License, group[0].TrustLevel)
+			matches, change, trustErr := useConfiguredRepairTrust(ctx, q, row.Source, params, options.UseConfigTrust)
+			if trustErr != nil {
+				return nil, trustErr
+			}
+			if !matches {
+				for _, feed := range feeds {
+					blockedFeeds[feed] = true
+				}
+				report.Issues = append(report.Issues, "canonical policy differs from configured feed; retained unchanged: "+canonical)
+				continue
+			}
+			if change != nil {
+				report.TrustChanges = append(report.TrustChanges, *change)
+				report.TrustChangesCount++
+			}
+		}
+		for _, feed := range feeds {
+			if !blockedFeeds[feed] {
+				targets[feed] = row.Source.ID
+			}
 		}
 	}
 	attrs, err := q.ListSourceRepairAttributions(ctx)
@@ -720,7 +764,7 @@ func PruneEmptySources(ctx context.Context, pool *pgxpool.Pool, options SourceRe
 	report.OrphanedIdle = report.Before.OrphanedIdle
 	report.MetadataProtected = report.Before.MetadataProtected
 	for _, row := range rows {
-		if row.EventReferences != 0 || row.OtherReferences || row.MetadataProtected || sourceRepairConfigured(row.Source, configs) {
+		if row.EventReferences != 0 || row.OtherReferences || row.MetadataProtected || sourceRepairConfigured(row.Source, row.FeedAliases, configs) {
 			continue
 		}
 		n, deleteErr := q.DeleteSourceRepairOrphan(ctx, row.Source.ID)
