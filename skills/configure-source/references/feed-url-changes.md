@@ -44,3 +44,7 @@ Resolve stale or otherwise blocked repairs before apply, or omit those entries
 from the manifest and preview again.
 If the environment has older binaries, keep the normalized URL change in a
 draft until the mapping-aware rollout is complete.
+
+Keep migration 74 installed after applying a move. If an attempted downgrade
+is refused and reports dirty version 73, follow the
+[migration 74 recovery procedure](../../../docs/deploy/migrations.md#recover-after-migration-74-refuses-a-downgrade).

@@ -1,3 +1,35 @@
+<!-- AGENT:NAV
+purpose:~database;migration;migrations;sql;url;version;rollback;bash
+lines:1272
+nav[26]{s,n,name,about}:
+33,1240,#Database Migration Troubleshooting Guide,~database;migration;migrations;sql;url
+37,13,##Overview,~migration;migrations;deployment;lock;migrate
+50,36,##Quick Diagnosis,~database;bash;dirty;migration;migrations
+86,364,##Common Issues,~database;migration;bash;migrations;togather
+88,46,###Issue 1: Migration Lock Exists,~lock;migration;production;togather;process
+134,100,###Issue 2: Dirty Migration State,~database;migration;url;version;migrate>Recover after migration 74 refuses a downgrade
+234,72,###Issue 3: Migration Failed,~database;error;migration;sql;table
+306,42,###Issue 4: Version Mismatch,~database;version;codebase;migrations;bash
+348,50,###Issue 5: Concurrent Migration Detected,~lock;deploy;migration;production;togather
+398,52,###Issue 6: Snapshot Creation Failed,~database;snapshots;togather;lib;var
+450,75,##Advanced Troubleshooting,~sql;lock;migration;migrations;database>Simulate Migration Dry-Run;Restore Specific Snapshot;Check Migration Lock Internals;Query Schema Migrations Table;Manually Inspect Migration Files
+525,74,##Prevention Best Practices,~sql;table;database;migration;migrations>5. Review Migration Logs;4. Always Write Down Migrations;6. Monitor Snapshot Disk Usage;1. Test Migrations Locally First;2. Use Transactional Migrations;3. Write Idempotent Migrations
+599,60,##Emergency Procedures,~database;version;migrations;url;docker>Complete Database Restore;Reset Migration State
+659,533,##Migration Rollback Procedures,~database;rollback;sql;migrations;url
+663,13,###When to Rollback Migrations,~application;migration;migrations;rollback;schema
+676,12,###Understanding Migration Rollback,~sql;table;users;20260128001;changes
+688,98,###Rollback Methods,~database;sql;migrations;version;rollback>Method 1: Automatic Rollback;Method 3: Manual SQL Rollback;Method 2: Manual Rollback with Snapshot Restore
+786,118,###Rollback Scenarios,~database;rollback;url;migrations;version>Scenario 1: Rollback Last Migration;Scenario 4: Dirty Migration State + Rollback;Scenario 3: Rollback with Data Preservation;Scenario 2: Rollback Multiple Migrations
+904,85,###Rollback Best Practices,~rollback;database;migrations;bash;url>2. Create Snapshot Before Rollback;1. Always Test Rollback Before Production;4. Document Rollback Reasons;5. Verify Data Integrity After Rollback;3. Coordinate Application and Database Rollback
+989,78,###Writing Rollback-Safe Migrations,~sql;table;column;users;alter
+1067,26,###Rollback Checklist,~rollback;application;data;deployment;health
+1093,70,###Troubleshooting Rollback Issues,~database;rollback;migrations;sql;url>Rollback Command Fails;.down.sql File Missing;Foreign Key Constraint Violations
+1163,29,###Recovery After Failed Rollback,~database;deploy;snapshot;state;url
+1192,58,##Reference Commands,~database;migrations;dir;snapshot;migrate>Snapshot Management;Health Checks;Migration Management
+1250,10,##Support,~database;deployment;logs;migrations;001
+1260,13,##Related Documentation,~deploy;architecture;deployment;health;server
+-->
+
 # Database Migration Troubleshooting Guide
 
 Comprehensive guide for diagnosing and resolving database migration issues in Togather server deployments.
@@ -162,6 +194,40 @@ migrate -path internal/storage/postgres/migrations -database "$DATABASE_URL" dow
 # Reapply
 migrate -path internal/storage/postgres/migrations -database "$DATABASE_URL" up
 ```
+
+#### Recover after migration 74 refuses a downgrade
+
+After a feed move, keep migration 74 installed and use a mapping-aware binary
+for any config rollback. If `make migrate-down` fails with
+`source feed moves exist; restore a pre-move backup or retain mapping-aware schema and writers`,
+the guard stopped the downgrade before changing the schema. The migration
+runner can still report version 73 with `dirty = true`.
+
+Pause other migration jobs. Confirm the logged refusal matches the message above,
+the tracker shows dirty version 73, and the four feed-move tables still exist:
+
+```bash
+psql "$DATABASE_URL" -c 'SELECT version, dirty FROM schema_migrations;'
+psql "$DATABASE_URL" -c "
+SELECT to_regclass('public.source_feed_urls'),
+       to_regclass('public.source_feed_event_identities'),
+       to_regclass('public.source_feed_moves'),
+       to_regclass('public.source_feed_event_link_repairs');"
+```
+
+If those checks agree, use the same migration binary that `make migrate-down`
+used, such as `./migrate` if bundled. Confirm both tools target the same database
+and schema. Restore the migration record to version 74 and verify that it reports
+`dirty = false`. This changes migration metadata only. For any other error or
+schema state, diagnose the failure before forcing a version.
+
+```bash
+migrate -path internal/storage/postgres/migrations -database "$DATABASE_URL" force 74
+psql "$DATABASE_URL" -c 'SELECT version, dirty FROM schema_migrations;'
+```
+
+Retain the mapping-aware schema and writers after recovery. To revert a fetch
+config, use the old feed alias with a mapping-aware binary.
 
 ---
 
