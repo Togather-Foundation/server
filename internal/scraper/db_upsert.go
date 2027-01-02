@@ -148,6 +148,7 @@ func SourceConfigToUpsertParams(cfg SourceConfig) (domainScraper.UpsertParams, e
 		DefaultLocation:               defaultLocationJSON,
 		ExtractionMethod:              cfg.ExtractionMethod,
 		InsecureSkipVerify:            cfg.InsecureSkipVerify,
+		JobTimeoutSeconds:             cfg.JobTimeoutSeconds,
 		RequestTimeoutSeconds:         cfg.RequestTimeoutSeconds,
 		MaxBodyBytes:                  cfg.MaxBodyBytes,
 	}, nil

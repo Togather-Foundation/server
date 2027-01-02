@@ -158,6 +158,9 @@ type SourceConfig struct {
 	// in production as it disables certificate validation.
 	InsecureSkipVerify bool `yaml:"insecure_skip_verify,omitempty" json:"insecure_skip_verify,omitempty"`
 
+	// JobTimeoutSeconds overrides the global deadline for a queued source scrape and ingest.
+	JobTimeoutSeconds int32 `yaml:"job_timeout_seconds,omitempty" json:"job_timeout_seconds,omitempty"`
+
 	// RequestTimeoutSeconds overrides the default HTTP client timeout for this source.
 	// Value is in seconds (e.g. 120). When 0, uses the global default (30s).
 	// Use for slow sources that need longer timeouts.
@@ -620,6 +623,10 @@ func ValidateConfigWithWarnings(cfg SourceConfig) ([]string, error) {
 
 	if strings.TrimSpace(cfg.Name) == "" {
 		errs = append(errs, "name: required")
+	}
+
+	if cfg.JobTimeoutSeconds < 0 {
+		errs = append(errs, "job_timeout_seconds: must be non-negative")
 	}
 
 	hasURL := strings.TrimSpace(cfg.URL) != ""

@@ -770,3 +770,42 @@ func TestScrapeSourceWorker_StandaloneScraperError_PropagatesWithName(t *testing
 		t.Errorf("expected error containing source name, got %v", err)
 	}
 }
+
+type scrapeSourceTimeoutReaderFunc func(context.Context, string) (int32, error)
+
+func (f scrapeSourceTimeoutReaderFunc) GetScraperSourceJobTimeout(ctx context.Context, name string) (int32, error) {
+	return f(ctx, name)
+}
+
+func TestScrapeSourceWorker_SourceTimeout(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		seconds int32
+		err     error
+		want    time.Duration
+	}{
+		{name: "longer", seconds: 900, want: 15 * time.Minute},
+		{name: "shorter", seconds: 60, want: time.Minute},
+		{name: "unset", want: 5 * time.Minute},
+		{name: "database unavailable", err: errors.New("database unavailable"), want: 5 * time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := ScrapeSourceWorker{
+				JobTimeout: 5 * time.Minute,
+				SourceTimeouts: scrapeSourceTimeoutReaderFunc(func(ctx context.Context, name string) (int32, error) {
+					if name != "tpl-events" {
+						t.Fatalf("source lookup name = %q", name)
+					}
+					if _, ok := ctx.Deadline(); !ok {
+						t.Fatal("the source timeout lookup must have a deadline")
+					}
+					return tc.seconds, tc.err
+				}),
+			}
+			if got := w.Timeout(newTestJob("tpl-events")); got != tc.want {
+				t.Fatalf("timeout = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

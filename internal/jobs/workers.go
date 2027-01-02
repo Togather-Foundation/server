@@ -1207,6 +1207,7 @@ func NewWorkersWithScraper(pool *pgxpool.Pool, ingestService *events.IngestServi
 			ConfigQueries:  cfgQueries,
 			Logger:         logger,
 			JobTimeout:     scrapeSourceJobTimeout,
+			SourceTimeouts: postgres.New(pool),
 			EnqueueTimeout: chainEnqueueTimeout,
 			EnqueueRetries: chainEnqueueRetries,
 			Slot:           slot,

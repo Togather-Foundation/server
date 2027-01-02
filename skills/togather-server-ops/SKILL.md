@@ -220,9 +220,9 @@ Operational rules that prevent silent data loss and provenance mistakes:
 - **Per-run caps are global settings, not per-feed.** `scraper_config.max_batch_size`
   (default 100, one `scraper_config` row) is the per-run event cap the scheduled job
   passes as `ScrapeOptions.Limit` — it is **not** the ingest POST size, which is a
-  separate hardcoded chunk of 100 events. `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS`
-  (process-wide env, default 300) wraps scrape **and** ingest. Set both for large
-  inventories. See
+  separate chunk of 100 events. A source YAML can set `job_timeout_seconds`
+  for scrape and ingest. The process-wide `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS`
+  supplies the default (300 seconds). Check both limits for large inventories. See
   [Coverage caps and truncation warnings](https://github.com/Togather-Foundation/server/blob/main/docs/integration/scraper.md#coverage-caps-and-truncation-warnings).
 - **Feed coverage caps.** `event_feed` and `bibliocommons_rss` emit
   `max_pages_reached` (stopped at `max_pages` with a possible successor) and

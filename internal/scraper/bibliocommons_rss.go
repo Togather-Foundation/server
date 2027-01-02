@@ -103,8 +103,10 @@ type BiblioCommonsRSSExtractor struct {
 }
 
 // NewBiblioCommonsRSSExtractor creates a BiblioCommons feed extractor.
-func NewBiblioCommonsRSSExtractor(client *http.Client, maxBodyBytes int64, _ zerolog.Logger) *BiblioCommonsRSSExtractor {
-	return &BiblioCommonsRSSExtractor{feedFetcher: newFeedFetcher(client, maxBodyBytes)}
+func NewBiblioCommonsRSSExtractor(client *http.Client, maxBodyBytes int64, logger zerolog.Logger) *BiblioCommonsRSSExtractor {
+	fetcher := newFeedFetcher(client, maxBodyBytes)
+	fetcher.logger = logger
+	return &BiblioCommonsRSSExtractor{feedFetcher: fetcher}
 }
 
 // Extract walks the feed pages (?page=1..cfg.MaxPages) and returns one EventInput per

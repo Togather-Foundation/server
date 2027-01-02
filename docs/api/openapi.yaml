@@ -3862,7 +3862,9 @@ paths:
       description: |
         Dispatches a background scrape for the named source and returns 202
         immediately. Returns 503 if this node has no scraper configured, and 404
-        if the source name is unknown.
+        if the source name is unknown. The runtime limit uses the source YAML
+        `job_timeout_seconds` override when positive, otherwise
+        `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` (default 300).
       tags: [Admin]
       x-internal: true
       security:
@@ -3995,7 +3997,7 @@ paths:
         daily or weekly schedules. Returns immediately with 202 after queuing.
 
         Serial chaining timeout behavior is configurable via:
-        - `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` (default 300)
+        - `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` (default 300), overridable per source via `job_timeout_seconds` in source YAML
         - `SCRAPER_CHAIN_ENQUEUE_TIMEOUT_MS` (default 5000)
         - `SCRAPER_CHAIN_ENQUEUE_RETRIES` (default 3)
 

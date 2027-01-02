@@ -583,6 +583,7 @@ type ScraperSource struct {
 	AttributionUrl                string             `json:"attribution_url"`
 	EnrichConfig                  []byte             `json:"enrich_config"`
 	FeedConfig                    []byte             `json:"feed_config"`
+	JobTimeoutSeconds             int32              `json:"job_timeout_seconds"`
 }
 
 type ScraperSubmission struct {

@@ -2589,11 +2589,13 @@ func TestSourceConfig_DBRoundTrip(t *testing.T) {
 				HeadlessIntercept:             params.HeadlessIntercept,
 				GraphQLConfig:                 params.GraphQLConfig,
 				RestConfig:                    params.RestConfig,
+				FeedConfig:                    params.FeedConfig,
 				SitemapConfig:                 params.SitemapConfig,
 				EnrichConfig:                  params.EnrichConfig,
 				DefaultLocation:               params.DefaultLocation,
 				ExtractionMethod:              params.ExtractionMethod,
 				InsecureSkipVerify:            params.InsecureSkipVerify,
+				JobTimeoutSeconds:             params.JobTimeoutSeconds,
 				RequestTimeoutSeconds:         params.RequestTimeoutSeconds,
 				MaxBodyBytes:                  params.MaxBodyBytes,
 			}

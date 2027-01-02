@@ -924,7 +924,8 @@ calendars, including Toronto Public Library (`tpl.bibliocommons.com`).
 - `https://<lib>.bibliocommons.com/v2/events` listing, `cp-events-search-item` cards
 - A `<script type="application/json">` blob (~600 KB) with `entities.events`
 
-**Recommended approach:** the **events RSS feed**, via `extraction_method: bibliocommons_rss`:
+**Recommended approach:** the **events RSS feed**, via `extraction_method: event_feed`
+with `feed: {profile: bibliocommons}`:
 
 ```
 https://gateway.bibliocommons.com/v2/libraries/<lib>/rss/events?types=<id>&programs=<id>&q=<text>&page=N
@@ -932,9 +933,8 @@ https://gateway.bibliocommons.com/v2/libraries/<lib>/rss/events?types=<id>&progr
 
 - Filters are server-side and combinable: `types=` (category), `programs=`, `audiences=`,
   `q=` (keyword). 25 items/page; the extractor pages until an empty page or `max_pages`.
-  Omitting every filter returns the library's **full upcoming inventory** — for TPL that is
-  `max_pages: 260`, page capacity for ~6,500 events at 25/page (measured inventory
-  ~6,111 on 2026-11-07). Find ids from the `?types=` / `?programs=` links on the HTML event pages.
+  Omitting all filters returns the full feed inventory, which can include
+  past events. Find IDs in the `?types=` and `?programs=` links on event pages.
 - Items carry `bc:start_date_local` / `end_date_local` (venue wall-clock — used; the UTC
   values are 4–5 h ahead), `bc:location` (name, street, city, zip, **latitude/longitude**,
   room), `bc:is_virtual`, `bc:is_cancelled`, `bc:registration_info`
@@ -946,12 +946,9 @@ https://gateway.bibliocommons.com/v2/libraries/<lib>/rss/events?types=<id>&progr
 - Descriptions are converted HTML → text; TPL's "Information Collection Notice" privacy
   boilerplate is dropped; room and registration state are appended as plain lines.
 
-**TPL coverage (measured 2026-11-07):**
-- `tpl-events.yaml` is the **full-coverage** TPL source: no `types=` / `programs=` /
-  `audiences=` / `q=` filter, `max_pages: 260` at 25 items/page (page capacity for ~6,500
-  events), paging stops at the first empty page. It is the source that covers TPL's whole
-  calendar. A full walk on 2026-11-07 returned **~6,111 upcoming events** (6,061 non-cancelled
-  after 50 cancelled items were skipped), so 260 pages is capacity, not the measured size.
+**TPL coverage:**
+- `tpl-events.yaml` reads the full TPL feed using the `event_feed` BiblioCommons
+  profile. It requests up to 500 pages and stops at an empty or repeated page.
   The four narrower feeds are **subsets of the same feed** and are kept enabled:
   `tpl-career-job-search` (`types=`), `tpl-artificial-intelligence` (`types=`),
   `tpl-career-coaches-in-residence` (`programs=`), `tpl-innovator-in-residence`
@@ -964,27 +961,13 @@ https://gateway.bibliocommons.com/v2/libraries/<lib>/rss/events?types=<id>&progr
   can be reconciled explicitly with `server source reconcile`; policy conflicts and
   payload collisions are reported without losing history. See
   [source identity](scraper.md#per-feed-provenance-and-source-identity).
-- **Prerequisite 1 — `max_batch_size`:** the scrape job copies `scraper_config.max_batch_size`
-  into `ScrapeOptions.Limit`, and the `bibliocommons_rss` extractor truncates its output to
-  that limit. It must therefore be **at least the inventory size (~6,500)**; a smaller value
-  (e.g. the observed staging value of 100) keeps only the first N events — about one day of
-  TPL's date-ordered calendar. This is no longer silent: the run emits a
-  `result_truncated_by_limit` quality warning (persisted in `scraper_runs.metadata`), but
-  the events past the limit are still not submitted. The ingest client already chunks POSTs
-  at 100 internally, so `max_batch_size` is acting as a per-run cap, not a batch size.
-- **Prerequisite 2 — `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS`:** raise it to roughly **900-1800 s**.
-  A full run is ~235 s of extraction plus ~6,100 event submissions; the 300 s default wraps
-  scrape + ingest for the whole source and will cancel the job part-way.
-- Daily cost: the source re-submits ~6,100 mostly-duplicate events every day. Ingest dedup
-  absorbs the duplicates, but the extraction and submission load is paid on every run.
-- Scale: TPL Open Data's "Branch Programs and Events Feed" reports ~7,078 upcoming
-  occurrences (measured 2026-11-07); an earlier count cited 7,290 events. The BiblioCommons
-  RSS carries ~5,700-6,111 upcoming events (vs. ~103 upcoming TPL events in staging when
-  only the four subset feeds existed).
-- The feed only serves **upcoming** occurrences (it does not return fully-past events);
-  the scraper's past-event guard (`SCRAPER_PAST_EVENT_GRACE_HOURS`, events that have
-  already ended are skipped during the scrape run) is a second line of defence against
-  historical or stale items.
+- **Event cap.** Set `scraper_config.max_batch_size` to cover the retained
+  inventory. The parser reads every page, then applies retention and the
+  submission cap. The run records a `result_truncated_by_limit` warning
+  if the cap drops events. The ingest client submits chunks of up to 100.
+- **Job deadline.** TPL sets `job_timeout_seconds: 900` for extraction and ingest.
+  The feed walker fetches serially with 500 ms minimum spacing between page
+  starts. Fetch, decode and pacing durations appear in debug logs.
 
 **Why not the other surfaces:**
 - **HTML listing (Tier 1 CSS):** works, but BiblioCommons' terms
@@ -1028,10 +1011,10 @@ https://gateway.bibliocommons.com/v2/libraries/<lib>/rss/events?types=<id>&progr
   See [Event licence and attribution](scraper.md#event-licence-and-attribution).
 - Not legal advice; this reflects only the text retrieved on 2026-10-15.
 
-The four TPL RSS subset sources were enabled 2026-10-16 on the operator's instruction; the full-coverage `tpl-events` source was added 2026-11-07 on the same instruction. The operator is confirming the terms with TPL directly. With the full feed, the unresolved republication exposure now covers essentially TPL's whole calendar, not only four programme/category feeds. Disable them (YAML `enabled: false` + `server scrape sync`) if TPL objects. Source inventory and coverage: see **TPL coverage (measured 2026-11-07)** above.
+The four TPL RSS subset sources were enabled 2026-10-16 on the operator's instruction; the full-coverage `tpl-events` source was added 2026-11-07 on the same instruction. The operator is confirming the terms with TPL directly. With the full feed, the unresolved republication exposure now covers essentially TPL's whole calendar, not only four programme/category feeds. Disable them (YAML `enabled: false` + `server scrape sync`) if TPL objects. Source inventory and coverage: see **TPL coverage** above.
 
 **Known examples:**
-- `tpl-events.yaml` — RSS, full feed (no filter), `max_pages: 260` — enabled
+- `tpl-events.yaml` — RSS, full feed (no filter), `max_pages: 500` — enabled
 - `tpl-career-job-search.yaml`, `tpl-artificial-intelligence.yaml`,
   `tpl-career-coaches-in-residence.yaml`, `tpl-innovator-in-residence.yaml` — RSS subsets, enabled
 - `toronto-reference-library.yaml` — **legacy HTML Tier 1** (disabled 2026-10-16). Page 1 only,

@@ -76,7 +76,9 @@ draft or written-source handoff.
 
 ## RSS and Atom event feeds
 
-Use `event_feed` with explicit event date paths and namespace URIs. Verify the
+Use `event_feed` with explicit event date paths and namespace URIs. Set
+`job_timeout_seconds` for sources that need more time for a queued scrape and
+ingest. Omit it to inherit the global deadline. Verify the
 event dates and traversal through the end of the feed. The `bibliocommons`
 profile provides the library-specific mappings and numbering. See the
 [RSS and Atom guide](../../docs/integration/scraper.md#rss-and-atom-event-feeds-extraction_method-event_feed).

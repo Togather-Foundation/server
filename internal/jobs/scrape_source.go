@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"log/slog"
@@ -55,6 +56,9 @@ type ScrapeSourceWorker struct {
 	ConfigQueries  scraperConfigReader
 	Logger         *slog.Logger
 	JobTimeout     time.Duration
+	SourceTimeouts interface {
+		GetScraperSourceJobTimeout(context.Context, string) (int32, error)
+	}
 	EnqueueTimeout time.Duration
 	EnqueueRetries int
 	// Slot is the deployment slot (blue/green). It is reserved for structured
@@ -63,7 +67,19 @@ type ScrapeSourceWorker struct {
 	Slot string
 }
 
-func (w ScrapeSourceWorker) Timeout(*river.Job[ScrapeSourceArgs]) time.Duration {
+func (w ScrapeSourceWorker) Timeout(job *river.Job[ScrapeSourceArgs]) time.Duration {
+	if w.SourceTimeouts != nil && job != nil {
+		// River resolves the runtime deadline before Work and during stuck-job recovery.
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		seconds, err := w.SourceTimeouts.GetScraperSourceJobTimeout(ctx, job.Args.SourceName)
+		if err == nil && seconds > 0 {
+			return time.Duration(seconds) * time.Second
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) && w.Logger != nil {
+			w.Logger.WarnContext(ctx, "scrape_source: could not read source job timeout, using default", "source", job.Args.SourceName, "error", err)
+		}
+	}
 	if w.JobTimeout > 0 {
 		return w.JobTimeout
 	}

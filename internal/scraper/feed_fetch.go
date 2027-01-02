@@ -8,9 +8,11 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/rs/zerolog"
 )
 
-// defaultFeedPageDelay is the pause between page requests to be polite to the gateway.
+// defaultFeedPageDelay is the minimum interval between the starts of page requests.
 const defaultFeedPageDelay = 500 * time.Millisecond
 
 const (
@@ -22,6 +24,7 @@ const (
 const defaultFeedMaxBodyBytes int64 = 5 * 1024 * 1024
 
 type feedFetcher struct {
+	logger       zerolog.Logger
 	client       *http.Client
 	maxBodyBytes int64
 	pageDelay    time.Duration
@@ -46,6 +49,7 @@ func feedPageCapWarning(maxPages int) string {
 }
 
 type fetchedFeedPage struct {
+	started time.Time
 	data    []byte
 	address *url.URL
 }
@@ -58,12 +62,26 @@ func (e feedFetcher) walkFeed(ctx context.Context, cfg SourceConfig, base *url.U
 		maxPages = 1
 	}
 
+	start := time.Now()
+	var fetchTime, decodeTime, pacingTime time.Duration
+	var pages, items int
+	var nextRequest time.Time
+	defer func() {
+		e.logger.Debug().Str("source", cfg.Name).Int("pages", pages).Int("items", items).
+			Dur("fetch_duration", fetchTime).Dur("decode_duration", decodeTime).
+			Dur("pacing_duration", pacingTime).Dur("elapsed", time.Since(start)).
+			Msg("Feed pagination timing")
+	}()
+
 	for page := 1; page <= maxPages; page++ {
-		if page > 1 && e.pageDelay > 0 {
+		if delay := time.Until(nextRequest); delay > 0 {
+			waitStart := time.Now()
 			select {
 			case <-ctx.Done():
+				pacingTime += time.Since(waitStart)
 				return false, ctx.Err()
-			case <-time.After(e.pageDelay):
+			case <-time.After(delay):
+				pacingTime += time.Since(waitStart)
 			}
 		}
 
@@ -73,11 +91,18 @@ func (e feedFetcher) walkFeed(ctx context.Context, cfg SourceConfig, base *url.U
 			query.Set(pageParam, strconv.Itoa(page))
 			address.RawQuery = query.Encode()
 		}
+		fetchStart := time.Now()
 		response, err := e.fetchFeedPage(ctx, &address, cfg.Headers)
+		fetchTime += time.Since(fetchStart)
 		if err != nil {
 			return false, fmt.Errorf("%s page %d: %w", cfg.ExtractionMethod, page, err)
 		}
+		nextRequest = response.started.Add(e.pageDelay)
+		decodeStart := time.Now()
 		count, repeated, err := decode(response)
+		decodeTime += time.Since(decodeStart)
+		pages++
+		items += count
 		if err != nil {
 			return false, fmt.Errorf("%s page %d: %w", cfg.ExtractionMethod, page, err)
 		}
@@ -107,8 +132,10 @@ func (e feedFetcher) fetchFeedPage(ctx context.Context, address *url.URL, extraH
 		if err := ctx.Err(); err != nil {
 			return fetchedFeedPage{}, err
 		}
+		started := time.Now()
 		feed, retryable, err := e.fetchFeedPageAttempt(client, req.Clone(ctx))
 		if err == nil || !retryable || attempt == feedPageMaxAttempts {
+			feed.started = started
 			return feed, err
 		}
 		select {

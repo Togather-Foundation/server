@@ -9,7 +9,8 @@ license: "CC0-1.0"
 domain: education
 timezone: "America/Toronto"
 enabled: true
-max_pages: 260
+max_pages: 500
+job_timeout_seconds: 900
 
 exclude_title_pattern: '(?i)^\[\*Standard Template for Local Programs\*\]$'
 

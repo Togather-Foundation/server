@@ -137,6 +137,7 @@ func SourceConfigFromDomain(src domainScraper.Source, logger zerolog.Logger) (So
 
 	cfg.ExtractionMethod = src.ExtractionMethod
 	cfg.InsecureSkipVerify = src.InsecureSkipVerify
+	cfg.JobTimeoutSeconds = src.JobTimeoutSeconds
 	cfg.RequestTimeoutSeconds = src.RequestTimeoutSeconds
 	cfg.MaxBodyBytes = src.MaxBodyBytes
 

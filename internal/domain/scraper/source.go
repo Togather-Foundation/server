@@ -70,6 +70,7 @@ type Source struct {
 	ExtractionMethod string
 	// ICS per-source overrides
 	InsecureSkipVerify    bool  // skip TLS verification for this source
+	JobTimeoutSeconds     int32 // 0 means global job timeout
 	RequestTimeoutSeconds int   // 0 means global default
 	MaxBodyBytes          int64 // 0 means global default
 }
@@ -128,6 +129,7 @@ type UpsertParams struct {
 	ExtractionMethod string
 	// ICS per-source overrides
 	InsecureSkipVerify    bool  // skip TLS verification for this source
+	JobTimeoutSeconds     int32 // 0 means global job timeout
 	RequestTimeoutSeconds int   // 0 means global default
 	MaxBodyBytes          int64 // 0 means global default
 }

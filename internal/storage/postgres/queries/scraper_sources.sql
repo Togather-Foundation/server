@@ -18,6 +18,7 @@ INSERT INTO scraper_sources (
   default_location,
   extraction_method,
   insecure_skip_verify,
+  job_timeout_seconds,
   request_timeout_seconds,
   max_body_bytes,
   horizon_days,
@@ -64,6 +65,7 @@ INSERT INTO scraper_sources (
   sqlc.arg('default_location'),
   sqlc.arg('extraction_method'),
   sqlc.arg('insecure_skip_verify'),
+  sqlc.arg('job_timeout_seconds'),
   sqlc.arg('request_timeout_seconds'),
   sqlc.arg('max_body_bytes'),
   sqlc.narg('horizon_days'),
@@ -109,6 +111,7 @@ ON CONFLICT (name) DO UPDATE SET
   default_location         = EXCLUDED.default_location,
   extraction_method        = EXCLUDED.extraction_method,
   insecure_skip_verify     = EXCLUDED.insecure_skip_verify,
+  job_timeout_seconds      = EXCLUDED.job_timeout_seconds,
   request_timeout_seconds          = EXCLUDED.request_timeout_seconds,
   max_body_bytes           = EXCLUDED.max_body_bytes,
   horizon_days             = EXCLUDED.horizon_days,
@@ -214,3 +217,6 @@ LEFT JOIN LATERAL (
 WHERE (sqlc.narg('enabled')::boolean IS NULL OR s.enabled = sqlc.narg('enabled'))
 ORDER BY s.name ASC;
 
+
+-- name: GetScraperSourceJobTimeout :one
+SELECT job_timeout_seconds FROM scraper_sources WHERE name = $1;

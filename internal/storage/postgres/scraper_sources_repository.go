@@ -97,6 +97,7 @@ func (r *ScraperSourceRepository) Upsert(ctx context.Context, params scraper.Ups
 		DefaultLocation:         params.DefaultLocation,
 		ExtractionMethod:        params.ExtractionMethod,
 		InsecureSkipVerify:      params.InsecureSkipVerify,
+		JobTimeoutSeconds:       params.JobTimeoutSeconds,
 		RequestTimeoutSeconds:   int32(params.RequestTimeoutSeconds),
 		MaxBodyBytes:            params.MaxBodyBytes,
 		HorizonDays:             horizonDays,
@@ -291,6 +292,7 @@ func (s *ScraperSource) toDomain() *scraper.Source {
 		DefaultLocation:               s.DefaultLocation,
 		ExtractionMethod:              s.ExtractionMethod,
 		InsecureSkipVerify:            s.InsecureSkipVerify,
+		JobTimeoutSeconds:             s.JobTimeoutSeconds,
 		RequestTimeoutSeconds:         int(s.RequestTimeoutSeconds),
 		MaxBodyBytes:                  s.MaxBodyBytes,
 	}

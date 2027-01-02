@@ -240,6 +240,7 @@ type Querier interface {
 	GetScraperSourceByID(ctx context.Context, id int64) (GetScraperSourceByIDRow, error)
 	// Get a single scraper source by unique name.
 	GetScraperSourceByName(ctx context.Context, name string) (GetScraperSourceByNameRow, error)
+	GetScraperSourceJobTimeout(ctx context.Context, name string) (int32, error)
 	// Retrieves source metadata by ID
 	GetSourceByID(ctx context.Context, id pgtype.UUID) (GetSourceByIDRow, error)
 	// Gets all sources that contributed to an event (deduplicated)
