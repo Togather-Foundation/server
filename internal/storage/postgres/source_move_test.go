@@ -19,17 +19,23 @@ func TestSourceMove_PreviewApplyAndRetry(t *testing.T) {
 		deadLink    = "https://luma.com/old-event"
 		newLink     = "https://luma.com/new-event"
 		workingLink = "https://luma.com/another-event"
+		noIDLink    = "https://luma.com/without-id"
 	)
 	id := insertSourceMoveRegistry(t, ctx, pool, "1rg", origin)
 	org := insertOrganization(t, ctx, pool, "1RG")
 	place := insertPlace(t, ctx, pool, "1RG Venue", "Toronto", "ON")
 	repairULID := insertEvent(t, ctx, pool, "Needs link repair", "", org, place, "community", "published", nil, clock.FutureTime(2))
 	workingULID := insertEvent(t, ctx, pool, "Working link", "", org, place, "community", "published", nil, clock.FutureTime(2))
+	noIDULID := insertEvent(t, ctx, pool, "Missing upstream ID", "", org, place, "community", "published", nil, clock.FutureTime(2))
+	insertFeedAttribution(t, ctx, pool, noIDULID, id, origin, "")
 	insertFeedAttribution(t, ctx, pool, repairULID, id, origin+"/?view=1", "evt-old")
 	insertFeedAttribution(t, ctx, pool, workingULID, id, origin, "evt-working")
 	_, err := pool.Exec(ctx, "UPDATE events SET public_url = $1 WHERE ulid = $2", deadLink, repairULID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, "UPDATE events SET public_url = $1 WHERE ulid = $2", workingLink, workingULID)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, "UPDATE events SET public_url = $1 WHERE ulid = $2", noIDLink, noIDULID)
 	require.NoError(t, err)
 
 	input := SourceMoveOptions{
@@ -47,7 +53,10 @@ func TestSourceMove_PreviewApplyAndRetry(t *testing.T) {
 	require.Equal(t, 2, preview.ContinuitySamples)
 	require.EqualValues(t, 1, preview.ContinuityMatches)
 	require.Len(t, preview.ProposedRepairs, 1)
-	require.Equal(t, []SourceMoveLinkResult{{EventULID: workingULID, OldURL: workingLink}}, preview.ActiveLinksUnassessed)
+	require.ElementsMatch(t, []SourceMoveLinkResult{
+		{EventULID: workingULID, OldURL: workingLink},
+		{EventULID: noIDULID, OldURL: noIDLink},
+	}, preview.ActiveLinksUnassessed)
 
 	var canonical, visibleLink string
 	require.NoError(t, pool.QueryRow(ctx, "SELECT feed_url FROM sources WHERE id = $1", id).Scan(&canonical))

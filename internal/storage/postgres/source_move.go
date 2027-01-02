@@ -163,10 +163,11 @@ func inspectSourceMoveOwnership(ctx context.Context, q *Queries, input SourceMov
 	if err != nil {
 		return fmt.Errorf("inspect source feed ownership: %w", err)
 	}
-	var originOwner string
+	var originOwner, canonicalURL string
 	for _, mapping := range mappings {
 		if mapping.SourceID == input.SourceID && mapping.IsCanonical {
-			report.CanonicalURL = mapping.FeedUrl
+			canonicalURL = mapping.FeedUrl
+			report.CanonicalURL = publicLinkForSourceMoveReport(canonicalURL)
 		}
 		switch mapping.FeedUrl {
 		case input.FromURL:
@@ -192,13 +193,13 @@ func inspectSourceMoveOwnership(ctx context.Context, q *Queries, input SourceMov
 		}
 	}
 
-	if report.CanonicalURL == input.ToURL && originOwner == input.SourceID {
+	if canonicalURL == input.ToURL && originOwner == input.SourceID {
 		report.MoveAlreadyApplied, err = q.HasAppliedSourceMove(ctx, HasAppliedSourceMoveParams(keys))
 		if err != nil {
 			return fmt.Errorf("inspect prior source move: %w", err)
 		}
 	}
-	if report.CanonicalURL != input.FromURL && !report.MoveAlreadyApplied {
+	if canonicalURL != input.FromURL && !report.MoveAlreadyApplied {
 		report.Blockers = append(report.Blockers, "the canonical URL differs from the requested origin")
 	}
 	return nil

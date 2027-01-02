@@ -59,20 +59,26 @@ SELECT EXISTS (
 SELECT e.ulid, e.public_url FROM events e
 WHERE e.public_url IS NOT NULL AND e.public_url <> ''
   AND e.deleted_at IS NULL AND e.lifecycle_state NOT IN ('deleted', 'cancelled', 'completed')
-  AND EXISTS (
+  AND (EXISTS (
     SELECT 1 FROM source_feed_event_identities i
     WHERE i.source_id = sqlc.arg(source_id)::text::uuid AND i.event_id = e.id
-  )
+  ) OR EXISTS (
+    SELECT 1 FROM event_sources es JOIN source_feed_urls f
+      ON f.feed_url = normalized_source_feed_url(es.source_url)
+    WHERE es.event_id = e.id AND f.source_id = sqlc.arg(source_id)::text::uuid
+      AND f.retired_at IS NULL
+  ))
   AND EXISTS (
     SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id
       AND COALESCE(o.end_time, o.start_time) >= statement_timestamp()
   )
 ORDER BY e.ulid;
 
+-- Lock URL edits while allowing foreign key checks from concurrent attribution writes.
 -- name: LockSourceMoveRepairEvents :many
 SELECT e.ulid FROM events e
 WHERE e.ulid = ANY(sqlc.arg(event_ulids)::text[])
-ORDER BY e.id FOR UPDATE;
+ORDER BY e.id FOR NO KEY UPDATE;
 
 -- name: InspectSourceMoveLink :one
 SELECT e.id,
