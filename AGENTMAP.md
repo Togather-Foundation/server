@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:52
-files[33]{path,lines,about}:
+lines:53
+files[34]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 configs/sources/
 README.md,515,events;enabled;event;page;tier;url;disabled;selectors
@@ -31,6 +31,7 @@ docs/contributors/meta/
 agent_workflows.md,211,code;commits;test;beads;docs;lines;tests;feb
 docs/deploy/
 deployment-testing.md,1059,deploy;server;togather;bash;deployment;ssh;slot;docker
+migrations.md,1272,database;migration;migrations;sql;url;version;rollback;bash
 releasing.md,410,release;version;deploy;github;validation;staging;git;rollback
 docs/integration/
 api-guide.md,1418,event;api;events;url;https;json;name;source
