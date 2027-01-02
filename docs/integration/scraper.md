@@ -28,7 +28,7 @@ nav[104]{s,n,name,about}:
 622,54,###Tier 3 — API: GraphQL or REST JSON,~event;field;json;arrays;objects>GraphQL variant;REST JSON variant
 676,66,###Shared scraper enrichment,html;matching;registration;json-ld>Registration links from Tier 0 event pages;Online attendance from Tier 0 event pages
 742,42,###Shared selector enrichment stage,raw events;detail pages;ics join;identity;request budgets
-784,1315,##Source Configuration,~event;url;source;date;selectors
+784,1316,##Source Configuration,~event;url;source;date;selectors
 795,27,###Event licence and attribution,~licence;attribution;toronto;event;credit
 822,111,###Per-Feed Provenance and Source Identity,~source;feed;trust;config;url>Reconciling historical source rows
 933,114,###Event Identity: `(feed URL sourceEventId)`,feed;url;sourceEventId;rename;dedup_hash;pending;review
@@ -42,44 +42,44 @@ nav[104]{s,n,name,about}:
 1275,52,####Multi-Element Description Selectors,~description;selectors;event;class;div
 1327,40,###Quality Warnings,~selector;date;matched;events;container
 1367,38,###Full Config with Tier 2 Headless,~iframe;wait;event;events;selector
-1405,75,###RSS and Atom event feeds,feed;rss;atom;namespace;date;pagination;profile
-1480,56,###BiblioCommons RSS,~events;run;bibliocommons;limit;rss>Coverage caps and truncation warnings
-1536,232,###Reusable linked details and supplemental feeds,~event;url;venue;detail;pages
-1538,19,####Venue names embedded in other text,~location;venue;text;capture;extracted
-1557,42,####Linked event and venue details,detail;selector;venue;address;origin
-1599,47,####Performance calendars on event detail pages,~month;calendar;detail;event;pages
-1646,14,####Discovering programs from a linked index,~index;pages;listing;program;detail
-1660,33,####Venues on event detail pages,inline;venue;address;fetch_origin;listing dates
-1693,53,####Enriching a primary source from a supplemental feed,ics;join;identity;enrich
-1746,22,####Civic Tech Toronto config migration,linked details;venue;source identity
-1768,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
-1808,51,###Full Config with Tier 3 REST,~url;field;name;json;template
-1859,8,###Required Fields,~string;name;scrape;url;api
-1867,27,###Optional Fields,~source;event;tier;url;default
-1894,24,###Per-source event exclusions,~pattern;event;private;exclude;url
-1918,84,###Per-source review-warning suppression,~review;event;series;duplicate;api
-2002,37,###Headless Config Fields,~wait;selector;button;iframe;string
-2039,18,###Intercept Config Fields,~field;map;events;json;response
-2057,17,###GraphQL Config Fields,~field;date;graphql;start;url
-2074,25,###REST Config Fields,~field;json;url;string;array
-2099,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
-2116,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
-2125,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
-2160,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
-2170,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
-2183,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
-2193,16,###Validation Rules,~sitemap;url;non;urls;valid
-2209,9,###Database Storage,~config;export;scrape;server;sitemap
-2218,25,##Periodic Scheduling,~sources;periodic;registered;schedule;scraper
-2243,64,##Scraper Global Config,~admin;scraper;api;job;scrape
-2257,9,###Admin API,~admin;api;config;key;scraper
-2266,22,###Admin SSE Push,~admin;job;events;scraper;cookie
-2288,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
-2307,46,##Database Run Tracking,~default;events;int;scrape;completed
-2313,21,###Schema,~default;int;events;text;completed
-2334,19,###Lifecycle,~scrape;completed;events;runs;started
-2353,62,##Environment Variables,~scraper;event;timeout;default;source
-2362,21,###Polling Configuration,~scraper;timeout;source;job;chain
+1405,76,###RSS and Atom event feeds,feed;rss;atom;namespace;date;pagination;profile
+1481,56,###BiblioCommons RSS,~events;run;bibliocommons;limit;rss>Coverage caps and truncation warnings
+1537,232,###Reusable linked details and supplemental feeds,~event;url;venue;detail;pages
+1539,19,####Venue names embedded in other text,~location;venue;text;capture;extracted
+1558,42,####Linked event and venue details,detail;selector;venue;address;origin
+1600,47,####Performance calendars on event detail pages,~month;calendar;detail;event;pages
+1647,14,####Discovering programs from a linked index,~index;pages;listing;program;detail
+1661,33,####Venues on event detail pages,inline;venue;address;fetch_origin;listing dates
+1694,53,####Enriching a primary source from a supplemental feed,ics;join;identity;enrich
+1747,22,####Civic Tech Toronto config migration,linked details;venue;source identity
+1769,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
+1809,51,###Full Config with Tier 3 REST,~url;field;name;json;template
+1860,8,###Required Fields,~string;name;scrape;url;api
+1868,27,###Optional Fields,~source;event;tier;url;default
+1895,24,###Per-source event exclusions,~pattern;event;private;exclude;url
+1919,84,###Per-source review-warning suppression,~review;event;series;duplicate;api
+2003,37,###Headless Config Fields,~wait;selector;button;iframe;string
+2040,18,###Intercept Config Fields,~field;map;events;json;response
+2058,17,###GraphQL Config Fields,~field;date;graphql;start;url
+2075,25,###REST Config Fields,~field;json;url;string;array
+2100,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
+2117,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
+2126,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
+2161,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
+2171,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
+2184,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
+2194,16,###Validation Rules,~sitemap;url;non;urls;valid
+2210,9,###Database Storage,~config;export;scrape;server;sitemap
+2219,25,##Periodic Scheduling,~sources;periodic;registered;schedule;scraper
+2244,64,##Scraper Global Config,~admin;scraper;api;job;scrape
+2258,9,###Admin API,~admin;api;config;key;scraper
+2267,22,###Admin SSE Push,~admin;job;events;scraper;cookie
+2289,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
+2308,46,##Database Run Tracking,~default;events;int;scrape;completed
+2314,21,###Schema,~default;int;events;text;completed
+2335,19,###Lifecycle,~scrape;completed;events;runs;started
+2354,61,##Environment Variables,~scraper;event;timeout;default;source
+2363,20,###Polling Configuration,~scraper;timeout;source;job;chain
 2383,32,###Past-Event Filtering,~event;day;2026;dates;enddate
 2415,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
 2421,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
@@ -1475,7 +1475,8 @@ Keep the URL and other source settings, and compare a dry run with the legacy
 configuration before syncing the replacement. For high-volume feeds, verify
 a natural endpoint using a safety cap beyond the observed page count, and
 check both job timeout and batch limits. Existing `bibliocommons_rss` configs
-remain supported. Apply migration 000072 before syncing new configs.
+remain supported. Apply migration 000072 for event feed configuration and
+migration 000073 for source job timeout overrides before syncing configs.
 
 ### BiblioCommons RSS (`extraction_method: bibliocommons_rss`)
 
@@ -2370,7 +2371,6 @@ These variables control the batch status polling behavior during scrape ingestio
 | `SCRAPER_POLL_TIMEOUT_MS` | 30000 | Total time (ms) spent polling for a single batch result |
 | `SCRAPER_HTTP_CLIENT_TIMEOUT_MS` | 30000 | HTTP client timeout (ms) for scraper requests |
 | `SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` | 300 | Default runtime limit (seconds) for a single `scrape_source` River job, including extraction and ingestion |
-
 | `SCRAPER_CHAIN_ENQUEUE_TIMEOUT_MS` | 5000 | Timeout (ms) when enqueueing the next source in a serial run-all chain |
 | `SCRAPER_CHAIN_ENQUEUE_RETRIES` | 3 | Retry attempts for enqueueing the next source in a serial run-all chain |
 

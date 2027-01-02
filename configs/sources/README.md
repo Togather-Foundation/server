@@ -1,27 +1,27 @@
 <!-- AGENT:NAV
 purpose:~events;enabled;event;page;tier;url;disabled;selectors
-lines:520
+lines:515
 nav[20]{s,n,name,about}:
-27,494,#GTA Event Source Configs,~events;event;enabled;page;tier
-34,40,##Tiers,~source;extraction;ics;scrape;selectors
-74,27,##Headless Config Fields,~wait;headless;selector;button;card
-101,7,##Top-Level Fields,~review;arts;companion;cross;source
-108,156,##Status Summary,~enabled;events;disabled;page;url
-110,11,###Tier 0,~json;enabled;auto;event;extracted
-121,42,###Tier 1,~enabled;page;disabled;events;tpl
-163,32,###Tier 2,~enabled;disabled;url;events;containers
-195,69,###Tier 3,~org;eventbrite;events;date;start
-264,113,##Selector Syntax,~event;selectors;url;attribute;description>Standard CSS selectors
-266,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
-285,23,###URL-based event IDs after an origin change,~event;identity;origin;publisher;provenance
-308,19,###Explicit calendar and clock fields,~detail;pages;date;docs;integration
-332,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
-353,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
-377,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;crows-theatre.yaml;rcmusic;toronto-reference-library.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;coc.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;roy-thomson-massey-hall.yaml;imagine-native.yaml;four-oh-one-richmond.yaml;harbourfront-centre.yaml;tarragon-theatre.yaml;dance-immersion.yaml;lula-lounge.yaml;hot-docs.yaml;moca.yaml;toronto-symphony-orchestra.yaml
-417,5,###rom.yaml,~events;whats;rom;url;120
-493,8,###xtsc.yaml,~event;events;zuluru;data;dates
-501,10,###york-university.yaml,~mec;ics;feed;tier;events
-511,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
+27,489,#GTA Event Source Configs,~events;event;enabled;page;tier
+34,35,##Tiers,~ics;selectors;source;event;extraction
+69,27,##Headless Config Fields,~wait;headless;selector;button;card
+96,7,##Top-Level Fields,~review;arts;companion;cross;source
+103,156,##Status Summary,~enabled;events;disabled;page;url
+105,11,###Tier 0,~json;enabled;auto;event;extracted
+116,42,###Tier 1,~enabled;page;disabled;events;tpl
+158,32,###Tier 2,~enabled;disabled;url;events;containers
+190,69,###Tier 3,~org;eventbrite;events;date;start
+259,113,##Selector Syntax,~event;selectors;url;attribute;description>Standard CSS selectors
+261,19,###Publisher occurrence IDs,~occurrence;url;ids;stable;changes
+280,23,###URL-based event IDs after an origin change,~event;url;ids;origin;current
+303,19,###Explicit calendar and clock fields,~detail;pages;date;docs;integration
+327,21,###Attribute extraction with `::attribute` syntax,~data;attribute;event;attributes;text
+348,24,###Multi-Element Description Selectors,~description;selectors;warning;event;content
+372,134,##Individual Source Notes,~events;yaml;tier;listing;event>thepowerplant;workman-arts.yaml;inside-out.yaml;glad-day-bookshop.yaml;ago;crows-theatre.yaml;rcmusic;toronto-reference-library.yaml;gardiner-museum.yaml;soulpepper.yaml;heritage-toronto.yaml;factory-theatre.yaml;st-lawrence-market.yaml;coc.yaml;national-ballet.yaml;theatre-passe-muraille.yaml;east-end-arts.yaml;roy-thomson-massey-hall.yaml;imagine-native.yaml;four-oh-one-richmond.yaml;harbourfront-centre.yaml;tarragon-theatre.yaml;dance-immersion.yaml;lula-lounge.yaml;hot-docs.yaml;moca.yaml;toronto-symphony-orchestra.yaml
+412,5,###rom.yaml,~events;whats;rom;url;120
+488,8,###xtsc.yaml,~event;events;zuluru;data;dates
+496,10,###york-university.yaml,~mec;ics;feed;tier;events
+506,10,##Research Archive: Unverified Candidates,~https;events;tiff;toronto;animerevolution
 -->
 
 # GTA Event Source Configs
@@ -43,24 +43,19 @@ and extend the shared scraper when a new reusable capability is needed. See the
 source. ICS feed extraction (via `extraction_method: ics`) bypasses CSS selectors and parses calendar events
 directly. For detailed ICS configuration, see [ics-feeds.md](ics-feeds.md).
 
-**BiblioCommons RSS notes** (`extraction_method: bibliocommons_rss`): the events feed paginates at
-**25 items per page**, so `max_pages` must be large enough to cover the source's full upcoming
-inventory — e.g. `max_pages: 260` is page capacity for ~6,500 events, which covers Toronto Public
-Library's ~6,111 measured upcoming events (2026-11-07). Paging stops at the first empty page (or a
-page that repeats what was already seen), so generous headroom is cheap.
+**BiblioCommons RSS notes:** Toronto Public Library uses `extraction_method: event_feed`
+with the `bibliocommons` profile. The feed serves 25 items per page. The scraper
+reads every page until it reaches an empty page, a repeated page, or the source's
+`max_pages` limit. TPL uses a 500-page cap and applies past-event filtering
+before the submission cap.
 
-Two operational prerequisites for full coverage:
-- **`max_batch_size` must be at least the inventory size** (~6,500 for TPL). The scrape job copies
-  `max_batch_size` into the per-run limit and the extractor truncates its result to it, so a smaller
-  value keeps only the first N events. The run now reports this as a `result_truncated_by_limit`
-  quality warning (persisted in `scraper_runs.metadata`), but the tail is still not submitted
-  (the ingest client already chunks POSTs at 100 internally, so this is a per-run cap, not a batch
-  size).
-- **`SCRAPER_SOURCE_JOB_TIMEOUT_SECONDS` must accommodate extraction + submissions** — raising it to
-  roughly 900-1800 s for a full TPL run; the 300 s default is not enough for ~235 s of extraction
-  plus ~6,100 submissions.
+The verified staging run found 8,278 eligible events and completed extraction and
+ingest in 4m45s. TPL uses `job_timeout_seconds: 900` to allow for slower runs.
+Staging's `scraper_config.max_batch_size` is 10,000. This setting caps submissions
+per run. Ingest sends chunks of up to 100 events. Check for `max_pages_reached` or
+`result_truncated_by_limit` in the run's quality warnings when reviewing coverage.
 
-Platform details: `docs/integration/event-platforms.md` § "BiblioCommons (public libraries)".
+See [BiblioCommons platform notes](../../docs/integration/event-platforms.md#23-bibliocommons-public-libraries).
 
 **Civic Tech Toronto** uses the organizer's meetup index as its primary source,
 same-origin event and venue detail selectors, and a Guild ICS calendar as a
@@ -124,7 +119,7 @@ For JSON-LD listings missing a public registration link, see [Registration links
 |--------|--------|--------|-------|
 | harbourfront-centre | **enabled** | 106/page | CSS selectors on /whats-on/ |
 | toronto-reference-library | disabled (superseded by tpl-* RSS sources) | 21/page | tpl.bibliocommons.com/v2/events |
-| tpl-events | **enabled** | ~6,100 | BiblioCommons RSS, full feed (no filter); 25/page, `max_pages: 260` |
+| tpl-events | **enabled** | 8,278 eligible in verified staging run | Full RSS feed via the BiblioCommons profile, 25/page, `max_pages: 500`, `job_timeout_seconds: 900` |
 | tpl-career-job-search | **enabled** | 33 | BiblioCommons RSS `types=68b050d1…` |
 | tpl-artificial-intelligence | **enabled** | 79 | BiblioCommons RSS `types=68caafcb…` |
 | tpl-career-coaches-in-residence | **enabled** | 12 | BiblioCommons RSS `programs=68b0553a…` |

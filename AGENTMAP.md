@@ -4,7 +4,7 @@ lines:51
 files[32]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 configs/sources/
-README.md,520,events;enabled;event;page;tier;url;disabled;selectors
+README.md,515,events;enabled;event;page;tier;url;disabled;selectors
 docs/
 README.md,202,2026;api;admin;guide;living;interop;integration;sel
 docs/admin/
