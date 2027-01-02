@@ -1,0 +1,22 @@
+[
+  {
+    "method": "GET",
+    "url": "https://soraurenpark.com/robots.txt",
+    "response_file": "robots.txt",
+    "headers": {
+      "Content-Type": [
+        "text/plain"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://soraurenpark.com/all-events/",
+    "response_file": "listing.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  }
+]

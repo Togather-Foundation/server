@@ -22,6 +22,7 @@ selectors:
   event_list: "#dm_content"
   name: "#1338798650 h1"
   url: "link[rel='canonical']"
+  location: "#1486653780 p:has(strong:contains('Location:')) > span:last-of-type"
   date_selectors:
     - ".dmTable td.cell:first-child"
     - ".dmTable td.cell:nth-child(2)"

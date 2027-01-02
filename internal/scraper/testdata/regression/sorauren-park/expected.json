@@ -1,0 +1,31 @@
+{
+  "tier": 0,
+  "events_found": 1,
+  "events_submitted": 1,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "FOSP January 7 meeting",
+      "startDate": "2027-01-07T19:00:00-05:00",
+      "endDate": "2027-01-07T21:00:00-05:00",
+      "eventDomain": "community",
+      "location": {
+        "name": "Sorauren Park Fieldhouse",
+        "streetAddress": "50 Wabash Avenue",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "postalCode": "M6R 1N2",
+        "addressCountry": "Canada"
+      },
+      "url": "https://soraurenpark.com/event/fosp-january-7-meeting/",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://soraurenpark.com/all-events/",
+        "eventId": "https://soraurenpark.com/event/fosp-january-7-meeting/",
+        "name": "sorauren-park",
+        "license": "CC0-1.0"
+      }
+    }
+  ]
+}

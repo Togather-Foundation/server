@@ -1,0 +1,110 @@
+{
+  "tier": 1,
+  "events_found": 6,
+  "events_submitted": 6,
+  "quality_warnings": [],
+  "events": [
+    {
+      "@type": "Event",
+      "name": "NEDERLANDS DANS THEATER - NDT 2",
+      "startDate": "2027-04-23T20:00:00-04:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Meridian Arts Centre, Lyric Theatre, North York"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.luminatofestival.com/ndt2",
+        "eventId": "scraped:luminato:-5057990445782035339",
+        "name": "luminato",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "NEDERLANDS DANS THEATER - NDT 2",
+      "startDate": "2027-04-24T14:00:00-04:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Meridian Arts Centre, Lyric Theatre, North York"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.luminatofestival.com/ndt2",
+        "eventId": "scraped:luminato:-5057990445782035339",
+        "name": "luminato",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "NEDERLANDS DANS THEATER - NDT 2",
+      "startDate": "2027-04-24T20:00:00-04:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Meridian Arts Centre, Lyric Theatre, North York"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.luminatofestival.com/ndt2",
+        "eventId": "scraped:luminato:-5057990445782035339",
+        "name": "luminato",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "NEDERLANDS DANS THEATER - NDT 2",
+      "startDate": "2027-04-25T14:00:00-04:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Meridian Arts Centre, Lyric Theatre, North York"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.luminatofestival.com/ndt2",
+        "eventId": "scraped:luminato:-5057990445782035339",
+        "name": "luminato",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "LYRE LIAR",
+      "startDate": "2027-10-24T21:00:00-04:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Jane Mallett Theatre"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.luminatofestival.com/lyre-liar",
+        "eventId": "scraped:luminato:1738782561082062305",
+        "name": "luminato",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    },
+    {
+      "@type": "Event",
+      "name": "LYRE LIAR",
+      "startDate": "2027-10-25T15:30:00-04:00",
+      "eventDomain": "arts",
+      "location": {
+        "name": "Jane Mallett Theatre"
+      },
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://www.luminatofestival.com/lyre-liar",
+        "eventId": "scraped:luminato:1738782561082062305",
+        "name": "luminato",
+        "license": "CC0-1.0"
+      },
+      "yearWasInferred": true
+    }
+  ]
+}

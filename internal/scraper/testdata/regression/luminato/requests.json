@@ -1,0 +1,32 @@
+[
+  {
+    "method": "GET",
+    "url": "https://www.luminatofestival.com/sitemap.xml",
+    "response_file": "sitemap.xml",
+    "headers": {
+      "Content-Type": [
+        "application/xml"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.luminatofestival.com/ndt2",
+    "response_file": "ndt2.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://www.luminatofestival.com/lyre-liar",
+    "response_file": "lyre-liar.html",
+    "headers": {
+      "Content-Type": [
+        "text/html"
+      ]
+    }
+  }
+]

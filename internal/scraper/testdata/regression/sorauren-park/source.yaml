@@ -1,0 +1,10 @@
+name: "sorauren-park"
+# Tier 0 (JSON-LD). WordPress with The Events Calendar. Use the canonical URL to avoid redirects.
+url: "https://soraurenpark.com/all-events/"
+tier: 0
+schedule: "daily"
+trust_level: 6
+license: "CC0-1.0"
+domain: community
+enabled: true
+max_pages: 3
