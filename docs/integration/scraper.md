@@ -31,7 +31,7 @@ nav[104]{s,n,name,about}:
 784,1342,##Source Configuration,~event;url;source;date;events
 795,27,###Event licence and attribution,~licence;attribution;toronto;event;credit
 822,130,###Per-Feed Provenance and Source Identity,~source;feed;url;config;trust>Moving a feed to a new URL;Reconciling historical source rows
-952,121,###Exact event identity,
+952,121,###Exact event identity,~event;feed;source;alias;matching
 1073,10,###Minimal Tier 0 Config,~arts;tier;com;config;domain
 1083,17,###Multiple Entry-Point URLs,~urls;events;com;https;multiple
 1100,253,###Full Config with Tier 1 Selectors,~date;selectors;event;time;detail
