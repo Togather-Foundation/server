@@ -301,3 +301,55 @@ func TestSourceMoveReportRedactsURLSecrets(t *testing.T) {
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "secret")
 }
+
+func TestSourceMove_AllDayLinkRepairStaysActiveThroughLocalEndDate(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	const origin = "https://example.org/calendar"
+	id := insertSourceMoveRegistry(t, ctx, pool, "example", origin)
+	org := insertOrganization(t, ctx, pool, "Publisher")
+	place := insertPlace(t, ctx, pool, "Hall", "Toronto", "ON")
+
+	repairs := make([]SourceMoveLinkRepair, 0, 2)
+	for daysAgo, name := range []string{"ends today", "ended yesterday"} {
+		event := insertEvent(t, ctx, pool, name, "", org, place, "community", "published", nil, clock.FutureTime(2))
+		oldLink := "https://example.org/old/" + event
+		_, err := pool.Exec(ctx, "UPDATE events SET public_url = $1 WHERE ulid = $2", oldLink, event)
+		require.NoError(t, err)
+		insertFeedAttribution(t, ctx, pool, event, id, origin, event)
+		_, err = pool.Exec(ctx, `
+UPDATE event_occurrences SET is_all_day = TRUE, timezone = 'America/Toronto',
+  start_time = ((statement_timestamp() AT TIME ZONE 'America/Toronto')::date - ($1::integer + 1))::timestamp AT TIME ZONE 'America/Toronto',
+  end_time = ((statement_timestamp() AT TIME ZONE 'America/Toronto')::date - $1::integer)::timestamp AT TIME ZONE 'America/Toronto'
+WHERE event_id = (SELECT id FROM events WHERE ulid = $2)`, daysAgo, event)
+		require.NoError(t, err)
+		repairs = append(repairs, SourceMoveLinkRepair{
+			EventULID: event, SourceEventID: event, OldURL: oldLink, NewURL: "https://example.org/new/" + event,
+			OldHTTPStatus: 404, ReplacementVerified: true,
+		})
+	}
+	input := SourceMoveOptions{SourceID: id, FromURL: origin, ToURL: "https://example.org/new"}
+	report, err := MoveSource(ctx, pool, input)
+	require.NoError(t, err)
+	require.Len(t, report.ActiveLinksUnassessed, 1)
+	require.Equal(t, repairs[0].EventULID, report.ActiveLinksUnassessed[0].EventULID)
+
+	input.Repairs = repairs
+	report, err = MoveSource(ctx, pool, input)
+	require.ErrorIs(t, err, ErrSourceMoveBlocked)
+	require.Len(t, report.ProposedRepairs, 1)
+	require.Equal(t, repairs[0].EventULID, report.ProposedRepairs[0].EventULID)
+	require.Len(t, report.UnresolvedLinkRepairs, 1)
+	require.Equal(t, repairs[1].EventULID, report.UnresolvedLinkRepairs[0].EventULID)
+
+	input.Repairs = repairs[:1]
+	input.Apply = true
+	report, err = MoveSource(ctx, pool, input)
+	require.NoError(t, err)
+	require.Len(t, report.AppliedLinkRepairs, 1)
+	var visibleLink string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT public_url FROM events WHERE ulid = $1", repairs[0].EventULID).Scan(&visibleLink))
+	require.Equal(t, repairs[0].NewURL, visibleLink)
+	require.NoError(t, pool.QueryRow(ctx, "SELECT public_url FROM events WHERE ulid = $1", repairs[1].EventULID).Scan(&visibleLink))
+	require.Equal(t, repairs[1].OldURL, visibleLink)
+}

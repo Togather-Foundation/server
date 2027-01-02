@@ -70,7 +70,9 @@ WHERE e.public_url IS NOT NULL AND e.public_url <> ''
   ))
   AND EXISTS (
     SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id
-      AND COALESCE(o.end_time, o.start_time) >= statement_timestamp()
+      AND CASE WHEN o.is_all_day THEN
+        (COALESCE(o.end_time, o.start_time) AT TIME ZONE o.timezone)::date >= (statement_timestamp() AT TIME ZONE o.timezone)::date
+      ELSE COALESCE(o.end_time, o.start_time) >= statement_timestamp() END
   )
 ORDER BY e.ulid;
 
@@ -86,7 +88,9 @@ SELECT e.id,
        coalesce(e.public_url = sqlc.arg(new_url)::text, false)::boolean AS new_link_matches,
        (e.deleted_at IS NULL AND e.lifecycle_state NOT IN ('deleted', 'cancelled', 'completed')
        AND EXISTS (SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id
-          AND COALESCE(o.end_time, o.start_time) >= statement_timestamp()))::boolean AS active,
+          AND CASE WHEN o.is_all_day THEN
+            (COALESCE(o.end_time, o.start_time) AT TIME ZONE o.timezone)::date >= (statement_timestamp() AT TIME ZONE o.timezone)::date
+          ELSE COALESCE(o.end_time, o.start_time) >= statement_timestamp() END))::boolean AS active,
        EXISTS (SELECT 1 FROM source_feed_event_identities i
          WHERE i.source_id = sqlc.arg(source_id)::text::uuid
            AND i.event_id = e.id AND i.source_event_id = sqlc.arg(source_event_id)::text
@@ -103,7 +107,9 @@ WITH repaired AS (
     AND e.public_url = sqlc.arg(old_url)::text
     AND e.deleted_at IS NULL AND e.lifecycle_state NOT IN ('deleted', 'cancelled', 'completed')
     AND EXISTS (SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id
-       AND COALESCE(o.end_time, o.start_time) >= statement_timestamp())
+       AND CASE WHEN o.is_all_day THEN
+         (COALESCE(o.end_time, o.start_time) AT TIME ZONE o.timezone)::date >= (statement_timestamp() AT TIME ZONE o.timezone)::date
+       ELSE COALESCE(o.end_time, o.start_time) >= statement_timestamp() END)
   RETURNING e.id
 )
 INSERT INTO source_feed_event_link_repairs (source_id, event_id, old_url, new_url, operator_subject, old_http_status)
