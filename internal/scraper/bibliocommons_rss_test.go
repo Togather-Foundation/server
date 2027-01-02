@@ -3,7 +3,6 @@ package scraper
 import (
 	"context"
 	"fmt"
-	"github.com/Togather-Foundation/server/internal/domain/events"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Togather-Foundation/server/internal/domain/events"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -210,6 +210,78 @@ func TestBiblioCommonsRSS_RespectsMaxPages(t *testing.T) {
 	assert.Len(t, evs, 3)
 	assert.Equal(t, 3, n)
 	assert.Equal(t, "X Library", evs[0].Organizer.Name, "organizer comes from the channel title")
+}
+
+func TestBiblioCommonsRSS_RetriesPage(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		failures     int
+		status       int
+		wantRequests []string
+	}{
+		{"recovers from 503", 2, http.StatusServiceUnavailable, []string{"1", "2", "2", "2", "3"}},
+		{"recovers from 408", 1, http.StatusRequestTimeout, []string{"1", "2", "2", "3"}},
+		{"recovers from request timeout", 1, 0, []string{"1", "2", "2", "3"}},
+		{"exhausts retries", 3, http.StatusServiceUnavailable, []string{"1", "2", "2", "2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page1 := readBCFixture(t, "bibliocommons_rss_page1.xml")
+			// Give the second page distinct items so that a successful retry
+			// must continue to the third page rather than stop on duplicates.
+			page2 := []byte(strings.ReplaceAll(string(page1), "/events/", "/events/second-"))
+			empty := readBCFixture(t, "bibliocommons_rss_empty.xml")
+			var mu sync.Mutex
+			var requests []string
+			var secondPageAttempts int
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				page := r.URL.Query().Get("page")
+				mu.Lock()
+				requests = append(requests, page)
+				if page == "2" {
+					secondPageAttempts++
+				}
+				attempt := secondPageAttempts
+				mu.Unlock()
+
+				switch page {
+				case "1":
+					_, _ = w.Write(page1)
+				case "2":
+					if attempt <= tc.failures {
+						if tc.status == 0 {
+							<-r.Context().Done()
+						} else {
+							w.WriteHeader(tc.status)
+						}
+						return
+					}
+					_, _ = w.Write(page2)
+				default:
+					_, _ = w.Write(empty)
+				}
+			}))
+			defer srv.Close()
+
+			e := newBCTestExtractor()
+			if tc.status == 0 {
+				e.client = &http.Client{Timeout: 200 * time.Millisecond}
+			}
+			evs, warnings, err := e.Extract(context.Background(), bcTestSource(srv.URL))
+			if tc.failures == 3 {
+				require.ErrorContains(t, err, "bibliocommons_rss page 2: HTTP 503")
+				assert.Len(t, evs, 3)
+				assert.Len(t, warnings, 1)
+			} else {
+				require.NoError(t, err)
+				assert.Len(t, evs, 6)
+				assert.Len(t, warnings, 2, "only the two cancelled events generate warnings")
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, tc.wantRequests, requests)
+		})
+	}
 }
 
 func TestBiblioCommonsRSS_Errors(t *testing.T) {

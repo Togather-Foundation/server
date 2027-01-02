@@ -1,0 +1,15 @@
+name: "tpl-events"
+url: "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events"
+extraction_method: bibliocommons_rss
+schedule: "daily"
+trust_level: 8
+license: "CC0-1.0"
+domain: education
+timezone: "America/Toronto"
+enabled: true
+max_pages: 260
+
+exclude_title_pattern: '(?i)^\[\*Standard Template for Local Programs\*\]$'
+
+suppress_review_warnings:
+  - cross_week_series_companion

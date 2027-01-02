@@ -16,6 +16,7 @@ response types listed below.
 | Music Toronto | Synthetic HTML matching source layout | Tier 1 listing dates and inline detail venue, with canonical source provenance and URL identity |
 | Repair Café Toronto | Reduced public capture | Published iCalendar feed and its configured horizon |
 | The Rex | Reduced public capture | CSS date, start-time and end-time selectors across a year boundary |
+| Toronto Public Library | Synthetic RSS matching source format | Retry a transient page failure and replay the complete feed through the empty terminating page |
 | Toronto Railway Museum | Reduced public capture | JSON-LD listing with an event-detail request |
 | Young People's Theatre | Synthetic HTML matching source layout | Public calendar performances across a year boundary, excluding school performances, with program title recovery and deduplication |
 

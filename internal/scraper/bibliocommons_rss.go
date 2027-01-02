@@ -38,6 +38,11 @@ import (
 // defaultBCPageDelay is the pause between page requests to be polite to the gateway.
 const defaultBCPageDelay = 500 * time.Millisecond
 
+const (
+	bcPageMaxAttempts = 3
+	bcPageRetryDelay  = 250 * time.Millisecond
+)
+
 // defaultBCMaxBodyBytes caps a single feed page (real pages are ~75 KB).
 const defaultBCMaxBodyBytes int64 = 5 * 1024 * 1024
 
@@ -128,6 +133,9 @@ func NewBiblioCommonsRSSExtractor(client *http.Client, maxBodyBytes int64, logge
 
 // Extract walks the feed pages (?page=1..cfg.MaxPages) and returns one EventInput per
 // non-cancelled item. It stops early on an empty page or a page that adds nothing new.
+// Each page gets up to three attempts for transport errors, body read errors,
+// HTTP 408 or HTTP 5xx. Permanent errors and exhausted retries fail the scrape
+// with a page-numbered error. Callers must discard accumulated events on error.
 func (e *BiblioCommonsRSSExtractor) Extract(ctx context.Context, cfg SourceConfig) ([]events.EventInput, []string, error) {
 	base, err := url.Parse(cfg.URL)
 	if err != nil {
@@ -225,30 +233,48 @@ func (e *BiblioCommonsRSSExtractor) fetchPage(ctx context.Context, base *url.URL
 		req.Header.Set(k, v)
 	}
 
-	client := *e.client
-	client.CheckRedirect = limitRedirects(10)
+	client := safeClient(e.client, limitRedirects(10))
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		feed, retryable, err := e.fetchPageAttempt(client, req.Clone(ctx))
+		if err == nil || !retryable || attempt == bcPageMaxAttempts {
+			return feed, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(bcPageRetryDelay * time.Duration(attempt)):
+		}
+	}
+}
+
+func (e *BiblioCommonsRSSExtractor) fetchPageAttempt(client *http.Client, req *http.Request) (*bcFeed, bool, error) {
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetch: %w", err)
+		return nil, resp == nil, fmt.Errorf("fetch: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // best-effort close on HTTP response body
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		retryable := resp.StatusCode == http.StatusRequestTimeout ||
+			(resp.StatusCode >= 500 && resp.StatusCode < 600)
+		return nil, retryable, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, e.maxBodyBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("read body: %w", err)
+		return nil, true, fmt.Errorf("read body: %w", err)
 	}
 	if int64(len(data)) > e.maxBodyBytes {
-		return nil, fmt.Errorf("body exceeds %d bytes limit", e.maxBodyBytes)
+		return nil, false, fmt.Errorf("body exceeds %d bytes limit", e.maxBodyBytes)
 	}
 
 	var feed bcFeed
 	if err := xml.Unmarshal(data, &feed); err != nil {
-		return nil, fmt.Errorf("parse rss: %w", err)
+		return nil, false, fmt.Errorf("parse rss: %w", err)
 	}
-	return &feed, nil
+	return &feed, false, nil
 }
 
 // bcEventID returns the BiblioCommons event id: the last path segment of guid or link.

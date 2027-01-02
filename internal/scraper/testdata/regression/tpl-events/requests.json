@@ -1,0 +1,38 @@
+[
+  {
+    "method": "GET",
+    "url": "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events?page=1",
+    "response_file": "page-1.xml",
+    "headers": {
+      "Content-Type": [
+        "application/rss+xml"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events?page=2",
+    "response_file": "service-unavailable.txt",
+    "status": 503
+  },
+  {
+    "method": "GET",
+    "url": "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events?page=2",
+    "response_file": "page-2.xml",
+    "headers": {
+      "Content-Type": [
+        "application/rss+xml"
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "url": "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events?page=3",
+    "response_file": "empty.xml",
+    "headers": {
+      "Content-Type": [
+        "application/rss+xml"
+      ]
+    }
+  }
+]

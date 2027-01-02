@@ -1,0 +1,64 @@
+{
+  "tier": 0,
+  "events_found": 2,
+  "events_submitted": 2,
+  "quality_warnings": [],
+  "events": [
+    {
+      "name": "Reading Circle",
+      "description": "No registration required.",
+      "startDate": "2026-01-10T10:00:00-05:00",
+      "endDate": "2026-01-10T11:00:00-05:00",
+      "eventDomain": "education",
+      "location": {
+        "name": "Example Branch",
+        "streetAddress": "42 Example Street",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA"
+      },
+      "organizer": {
+        "name": "Toronto Public Library"
+      },
+      "url": "https://tpl.bibliocommons.com/events/reading-circle",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events",
+        "eventId": "reading-circle",
+        "name": "tpl-events",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    },
+    {
+      "name": "Winter Storytime",
+      "description": "No registration required.",
+      "startDate": "2026-01-11T10:00:00-05:00",
+      "endDate": "2026-01-11T11:00:00-05:00",
+      "eventDomain": "education",
+      "location": {
+        "name": "Example Branch",
+        "streetAddress": "42 Example Street",
+        "addressLocality": "Toronto",
+        "addressRegion": "ON",
+        "addressCountry": "CA"
+      },
+      "organizer": {
+        "name": "Toronto Public Library"
+      },
+      "url": "https://tpl.bibliocommons.com/events/winter-storytime",
+      "license": "CC0-1.0",
+      "source": {
+        "url": "https://gateway.bibliocommons.com/v2/libraries/tpl/rss/events",
+        "eventId": "winter-storytime",
+        "name": "tpl-events",
+        "license": "CC0-1.0"
+      },
+      "suppress_review_warnings": [
+        "cross_week_series_companion"
+      ]
+    }
+  ]
+}
