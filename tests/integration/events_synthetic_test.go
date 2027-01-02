@@ -159,9 +159,13 @@ func TestSyntheticEventRejectionIsolated(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, result.RowsAffected())
 
-	// Reach the review lookup with the same source key after removing the direct attribution.
+	// Reach the review lookup with the same source key after removing both
+	// exact-match paths. The feed identity index survives attribution deletion.
 	_, err = env.Pool.Exec(env.Context, `DELETE FROM event_sources WHERE event_id = (SELECT id FROM events WHERE ulid = $1)`, rejectedID)
 	require.NoError(t, err)
+	result, err = env.Pool.Exec(env.Context, `DELETE FROM source_feed_event_identities WHERE event_id = (SELECT id FROM events WHERE ulid = $1)`, rejectedID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, result.RowsAffected())
 	payload["name"] = "Provenance Workshop Evening"
 	problem := postSyntheticEventFixture(t, env.Server, key, payload, http.StatusBadRequest)
 	require.Equal(t, "https://sel.events/problems/previously-rejected", problem["type"])
