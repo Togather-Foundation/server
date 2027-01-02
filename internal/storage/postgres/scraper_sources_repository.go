@@ -29,6 +29,10 @@ func (r *ScraperSourceRepository) queries() *Queries {
 
 // Upsert inserts or updates a scraper source by name.
 func (r *ScraperSourceRepository) Upsert(ctx context.Context, params scraper.UpsertParams) (*scraper.Source, error) {
+	return persistScraperSource(ctx, r.queries(), params)
+}
+
+func persistScraperSource(ctx context.Context, q *Queries, params scraper.UpsertParams) (*scraper.Source, error) {
 	var lastScraped pgtype.Timestamptz
 	if params.LastScrapedAt != nil {
 		lastScraped = pgtype.Timestamptz{Time: *params.LastScrapedAt, Valid: true}
@@ -49,7 +53,7 @@ func (r *ScraperSourceRepository) Upsert(ctx context.Context, params scraper.Ups
 		suppressReviewWarnings = []string{}
 	}
 
-	row, err := r.queries().UpsertScraperSource(ctx, UpsertScraperSourceParams{
+	row, err := q.UpsertScraperSource(ctx, UpsertScraperSourceParams{
 		Name:                          params.Name,
 		Url:                           params.URL,
 		Urls:                          urls,

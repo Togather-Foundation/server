@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"strconv"
 	"testing"
 
 	"github.com/Togather-Foundation/server/internal/domain/scraper"
@@ -41,9 +42,8 @@ func TestScraperSourceSync_RenameBeforeAttribution(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM event_sources`).Scan(&n))
 	require.Zero(t, n, "rename identity must work before any attribution")
 
-	// A conflicting query-view policy must be reported instead of silently
-	// succeeding with a different canonical trust/license. Config policy remains
-	// stored for operator reconciliation, and canonical policy is preserved.
+	// A conflicting query-view policy must leave the canonical policy and
+	// the persisted configuration intact.
 	view := params
 	view.Name = "query-view"
 	view.URLs = []string{"https://sync.example.org/feed.ics?view=2"}
@@ -52,11 +52,8 @@ func TestScraperSourceSync_RenameBeforeAttribution(t *testing.T) {
 	view.SuppressReviewWarnings = []string{"missing_description"}
 	_, err = repo.SyncConfig(ctx, view)
 	require.ErrorContains(t, err, "source policy conflict")
-	stored, err = repo.GetByName(ctx, view.Name)
-	require.NoError(t, err)
-	require.Equal(t, 3, stored.TrustLevel)
-	require.Equal(t, view.License, stored.License)
-	require.Equal(t, view.SuppressReviewWarnings, stored.SuppressReviewWarnings)
+	_, err = repo.GetByName(ctx, view.Name)
+	require.ErrorIs(t, err, scraper.ErrNotFound)
 	var trust int
 	var license string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT trust_level,license_type FROM sources WHERE id=$1`, original).Scan(&trust, &license))
@@ -66,6 +63,56 @@ func TestScraperSourceSync_RenameBeforeAttribution(t *testing.T) {
 	require.Equal(t, "renamed", label, "a rejected policy must not rename the source")
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM sources`).Scan(&n))
 	require.Equal(t, 2, n)
+}
+
+func TestScraperSourceSync_RollsBackOnMovedAliasPolicyConflict(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	repo := NewScraperSourceRepository(pool)
+	const (
+		origin        = "https://sync.example.org/old-calendar"
+		destination   = "https://sync.example.org/calendar"
+		firstFeed     = "https://sync.example.org/first"
+		existingFeed  = "https://sync.example.org/existing"
+		unclaimedFeed = "https://sync.example.org/unclaimed"
+	)
+
+	params := scraper.UpsertParams{
+		Name: "moving calendar", URL: origin, Schedule: "manual", TrustLevel: 9,
+		License: "CC-BY-4.0", Enabled: true, MaxPages: 5,
+	}
+	_, err := repo.SyncConfig(ctx, params)
+	require.NoError(t, err)
+	var movingID string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT id::text FROM sources WHERE feed_url = $1", origin).Scan(&movingID))
+	_, err = MoveSource(ctx, pool, SourceMoveOptions{SourceID: movingID, FromURL: origin, ToURL: destination, Apply: true})
+	require.NoError(t, err)
+
+	params.Name, params.URL, params.TrustLevel, params.License = "first source", firstFeed, 5, "CC0-1.0"
+	_, err = repo.SyncConfig(ctx, params)
+	require.NoError(t, err)
+	params.Name, params.URL = "updated config", existingFeed
+	before, err := repo.SyncConfig(ctx, params)
+	require.NoError(t, err)
+
+	params.URLs = []string{firstFeed, unclaimedFeed, origin}
+	params.Enabled = false
+	_, err = repo.SyncConfig(ctx, params)
+	require.ErrorContains(t, err, "source policy conflict for feed "+strconv.Quote(origin))
+
+	after, err := repo.GetByName(ctx, params.Name)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	var label string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT name FROM sources WHERE feed_url = $1", firstFeed).Scan(&label))
+	require.Equal(t, "first source", label, "the first relabel must be rolled back")
+	var created int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM source_feed_urls WHERE feed_url = $1", unclaimedFeed).Scan(&created))
+	require.Zero(t, created, "the new feed registration must be rolled back")
+	var canonicalURL string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT name, feed_url FROM sources WHERE id = $1", movingID).Scan(&label, &canonicalURL))
+	require.Equal(t, "moving calendar", label)
+	require.Equal(t, destination, canonicalURL)
 }
 
 func TestScraperSourceSync_EnrichmentConfigRoundTrip(t *testing.T) {
