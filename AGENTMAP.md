@@ -1,7 +1,7 @@
 <!-- AGENT:NAV
 purpose:Index of markdown files with agentmap nav blocks:
-lines:51
-files[32]{path,lines,about}:
+lines:52
+files[33]{path,lines,about}:
 SETUP.md,53,install;opencode;agent;env;https;kit;local;openskills
 configs/sources/
 README.md,515,events;enabled;event;page;tier;url;disabled;selectors
@@ -17,6 +17,7 @@ docs/contributors/
 README.md,122,test;agents;development;tests;agent;guide;race;architecture
 agent-tooling.md,116,codex;agents;repository;mcp;configuration;skills;configure;files
 architecture.md,1480,event;events;api;json;data;sel;artsdata;https
+database.md,1286,event;events;name;sql;err;queries;create;time
 development.md,552,validation;logger;server;pyshacl;ttl;log;shacl;event
 security.md,583,security;admin;rate;server;api;key;data;agent
 testing.md,1144,test;tests;name;event;testing;require;coverage;env
@@ -36,7 +37,7 @@ api-guide.md,1418,event;api;events;url;https;json;name;source
 ics-feeds.md,624,ics;event;feed;series;source;url;run;events
 kanban-review.md,97,review;reviewer;branch;ticket;default;detail;handoff;revision
 mcp-server.md,788,mcp;key;api;tools;json;server;event;http
-scraper.md,2941,source;url;event;events;scrape;sources;server;scraper
+scraper.md,2966,source;url;event;events;scrape;sources;server;scraper
 source-discovery.md,209,node;discovery;maintenance;repair;inventory;ledger;platform;draft
 tg-review.md,581,review;server;batch;evt;name;queue;date;event
 docs/interop/

@@ -822,31 +822,17 @@ CREATE INDEX idx_event_sources_external_id ON event_sources (source_id, source_e
 CREATE INDEX idx_event_sources_feed_identity ON event_sources (source_event_id, rtrim(source_url, '/'));
 ```
 
-**Event identity is `(source_url, source_event_id)`, not `source_id`.**
-`source_url` is the feed URL in its validated form — validation strips the query string
-and fragment — and `source_event_id` is the source's own id for the event. Ingest looks up an already-ingested event with `FindByFeedEventID` on this
-pair, because one feed can own more than one `sources` row — the `sources` upsert key is
-the host-only `base_url` plus the name. Scoping identity to `source_id` duplicated every
-event from a feed that was ingested under two names.
+**Exact event matching uses the canonical source UUID, upstream event ID, and
+synthetic classification.** A source's canonical URL and its active aliases
+resolve to the same UUID. Historical attributions retain their observed feed
+URLs and payloads. Unregistered URLs and conflicting historical identity claims
+use URL-based matching, which prefers a live event when one exists and can still
+match a tombstone.
 
-URLs are compared in that validated form, except that trailing slashes are ignored on both
-sides (`rtrim(es.source_url, '/') = rtrim($1, '/')`). Two configs that differ only by query
-are therefore the same feed. Provenance rows predate this rule and many store a trailing
-slash, so the tolerant comparison matches them and the live configs without a backfill; the
-stored value is never rewritten after validation, which keeps re-scrapes hitting the
-`UNIQUE (event_id, source_id, source_url)` upsert target. Within one key the lookup prefers
-a live twin over a soft-deleted event, then a published event, then the oldest row (id
-breaks ties). That preference only applies when both rows match: the lookup does not
-resolve `merged_into_id` yet, so after a consolidation the tombstone can be the only match —
-the open gap tracked by `specs/006-curator-protection/plan.md`; filtering deleted events is
-not the fix, because it would re-create the retired occurrences.
-
-The feed that owns the id is authoritative for the **name**; every other field keeps the
-existing trust-based auto-merge and ingest never moves dates, so a rename in the feed
-renames the event (rebuilding `dedup_hash` when the other identity fields are unchanged)
-rather than inserting a new one. A rename therefore overwrites an admin-edited name — a
-known temporary conflict with `specs/006-curator-protection/plan.md`. See
-[docs/integration/scraper.md § Event Identity](integration/scraper.md#event-identity-feed-url-sourceeventid).
+The exact-match path can update the name of an existing event while retaining
+its ULID. Schedule changes go to review. For moved feeds, ingest preserves
+existing public links and the operator can explicitly repair verified broken
+active links. See [exact event identity](integration/scraper.md#exact-event-identity).
 
 
 ### 3.3 Field Provenance (Field-Level Attribution)

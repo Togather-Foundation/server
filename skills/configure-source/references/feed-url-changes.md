@@ -18,8 +18,29 @@ IDs. An independent calendar gets its own source UUID. The
 defaults for splits, merges, and URL reuse, and the requirements for a
 previewable move.
 
-The feed move operation is proposed. This checkout has no identity-preserving
-move command. Config sync can register a new source for a changed normalized URL,
-and ingest can miss existing event matches. When continuity is required, keep
-`url` and `urls` edits in a draft and report the missing capability as a blocker. A dry run verifies extraction. Include the redirect and matching
-evidence in the handoff so an implementation worker can validate continuity.
+Once the feed URL migration is installed and all sync, ingest, and rollback
+binaries support aliases, use the read-only operator preview:
+
+```sh
+server source move --source-id "$source_id" --from "$old_url" --to "$new_url"
+```
+
+Pass `--upstream-id` for each verified destination ID you want compared with
+historical observations. The command compares supplied IDs against stored
+observations and lists unassessed active links. Verify destination content and
+link health separately with the approved scraper checks. Check the preview for
+destination ownership, identity conflicts, and unresolved links. After an authorized operator confirms the
+publisher and ID namespace, rerun with `--confirm`, update the fetch URL in
+the source config, and sync. Verify that the old and new URLs resolve to the
+same source and that a previously ingested event keeps its Togather ID. The
+old fetch URL remains usable as an alias for a config rollback.
+
+Repairs are opt-in. Leave working links in place. For confirmed broken active
+links, pass `--repairs FILE` to preview and apply the same JSON array. Each
+entry needs `eventUlid`, `sourceEventId`, `oldUrl`, `newUrl`, `oldStatus`
+(404 or 410), and `replacementVerified: true` after a same-event check. Use
+distinct HTTP(S) URLs without credentials, query parameters, or fragments.
+Resolve stale or otherwise blocked repairs before apply, or omit those entries
+from the manifest and preview again.
+If the environment has older binaries, keep the normalized URL change in a
+draft until the mapping-aware rollout is complete.

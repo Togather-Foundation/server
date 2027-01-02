@@ -1,30 +1,31 @@
 <!-- AGENT:NAV
 purpose:~event;source;url;feed;keep;existing;new;uuid
-lines:116
+lines:119
 nav[7]{s,n,name,about}:
-14,103,#Source feed moves,~event;source;url;feed;keep
-18,11,##Context,~feed;source;event;exact;identity
-29,18,##Defaults,~feed;event;keep;links;uuid
-47,28,##Identity and storage,~source;url;canonical;event;feed
-75,22,##Operator workflow and rollout,~conflicts;source;url;alias;canonical
-97,9,##Security,~url;ownership;scraper;applied;authorize
-106,11,##Acceptance scenarios,~event;source;link;move;url
+14,106,#Source feed moves,~event;source;url;feed;keep
+18,12,##Context,~feed;source;event;exact;identity
+30,18,##Defaults,~feed;event;keep;links;uuid
+48,28,##Identity and storage,~source;url;canonical;event;feed
+76,24,##Operator workflow and rollout,~conflicts;move;source;url;alias
+100,9,##Security,~url;ownership;scraper;applied;authorize
+109,11,##Acceptance scenarios,~event;source;link;move;url
 -->
 
 # Source feed moves
 
-Status: Proposed implementation reference
+Status: Implementation specification
 
 ## Context
 
-[Config sync](../../internal/storage/postgres/source_registry_sync.go) registers
-normalized feed URLs. [Event ingest](../../internal/domain/events/feed_identity.go)
-uses the normalized feed URL and upstream event ID for exact matching within
-the same synthetic classification.
+Before feed moves, [config sync](../../internal/storage/postgres/source_registry_sync.go)
+registered normalized feed URLs, and
+[event ingest](../../internal/domain/events/feed_identity.go) used the normalized
+feed URL and upstream event ID for exact matching within the same synthetic
+classification.
 [Existing provenance rules](../../docs/integration/scraper.md#per-feed-provenance-and-source-identity)
 explain URL normalization and historical source-row fragmentation. A path change
-can therefore create a second source and bypass exact matching even when the
-publisher still supplies the same upstream IDs.
+could create a second source and bypass exact matching even when the publisher
+still supplied the same upstream IDs.
 
 ## Defaults
 
@@ -77,7 +78,9 @@ upstream IDs as explicit mapping decisions, even when the publisher is the same.
 1. Ship the shared resolver and backfill before changing production or staging
    feed URLs. Verify existing matches and report unresolved conflicts. Ensure all
    sync and ingest writers, including manual and rollback binaries, understand the
-   new mapping before enabling moves.
+   new mapping before enabling moves. After applying a move, keep the migration
+   installed during config or binary rollback so the aliases and move history
+   remain available.
 2. Add a `source move` operation with a read-only preview by default. Identify
    the intended source and origin and destination URLs. Report the source UUID,
    canonical URL change, destination ownership, exact identity conflicts, and

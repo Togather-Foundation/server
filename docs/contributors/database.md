@@ -1,3 +1,29 @@
+<!-- AGENT:NAV
+purpose:~event;events;name;sql;err;queries;create;time
+lines:1286
+nav[20]{s,n,name,about}:
+27,1260,#Database Guide,~event;events;name;sql;err
+39,16,##Table of Contents,~database;core;design;discovery;events
+55,40,##Database Overview,~create;exists;extension;json;layer
+95,48,##Schema Design Principles,~event;events;license;schema;uri
+143,142,##Core Tables,~event;events;public;published;venue>Persons Table;Event Performers Table;Organizations Table;Places Table;Event Occurrences Table;Events Table
+285,142,##Working with Events,~event;name;events;input;time>Handling Recurring Events;Querying Events
+287,72,###Creating Events with SQLc,~input;event;err;name;nil
+427,128,##Provenance and Trust,~source;value;field;name;feed>Sources Registry;Conflict Resolution;Field-Level Provenance
+555,153,##Federation and Sync,~event;changes;changed;create;fields
+557,16,###Federation Nodes Registry,~nodes;sync;text;federation;last
+573,80,###Event Changes Outbox,~event;changed;create;changes;fields
+653,55,###Sync Protocol Implementation,~changes;cursor;ctx;err;number
+708,94,##Search and Discovery,~event;name;events;text;vector>Fuzzy Matching;Full-Text Search;Vector Search
+802,109,##Migrations Workflow,~sql;migrations;series;event;migrate>Migration Tool;Migration Files;Migration Best Practices;Running Migrations;Creating Migrations
+911,105,##Query Patterns,~err;event;ctx;queries;events>Transaction Patterns
+913,54,###Common Queries with SQLc,~event;events;time;start;name
+1016,84,##Performance Optimization,~index;events;lifecycle;queries;time>Prepared Statements;Connection Pooling;Query Performance Checks;Indexing Strategy
+1100,144,##Testing with Database,~test;err;name;database;func>Test Fixtures;Table-Driven Tests
+1102,69,###Integration Tests with Testcontainers,~test;postgres;err;cleanup;container
+1244,43,##Best Practices Summary,~schema;index;indexes;test;always
+-->
+
 # Database Guide
 
 **Version:** 0.1.0  
@@ -410,23 +436,24 @@ Every data source is registered with:
 
 **Source identity rules (per-feed provenance)**
 
-A provenance row represents one normalized feed URL. The nullable `feed_url`
-column has a partial unique index (`sources_feed_url_unique`); canonical rows also
-store that full URL in `base_url`. Names are labels and do not participate in feed
-identity. URL normalization strips query/fragment and trailing slashes, preserves
-host spelling, and keeps paths significant. URL-less sources retain the partial
-unique name index.
+A registered feed has a durable source UUID. `source_feed_urls` maps each
+active normalized feed URL to its owner and marks one URL as canonical. A
+move retains the old URL as an alias. `sources.feed_url` and `base_url`
+store the canonical URL. Feed URLs drop queries, fragments, and trailing
+slashes, preserving host spelling and paths. URL-less sources retain the
+partial unique name index.
 
-Ingest and scraper config sync call the same resolver. A transaction-scoped advisory
-lock serializes registration by normalized feed. Existing canonical rows are reused;
-an unambiguous legacy full-feed row may be adopted without replacing its trust or
-license. Mixed-feed host catch-alls are excluded. Migration `000060` leaves historical
-rows and references intact; explicit reconciliation performs safe attribution moves.
+Ingest and scraper config sync use the same resolver. Advisory locks serialize
+registration and moves. The resolver can adopt an unambiguous legacy row with
+the full feed URL and preserve its trust and license.
 
-Event identity remains `(feed URL, sourceEventId)`, independent of source-row ids.
-Reconciliation and safe orphan retirement are described in
-[Per-Feed Provenance and Source Identity](../integration/scraper.md#per-feed-provenance-and-source-identity).
-Warning suppression belongs to `scraper_sources`, not `sources`.
+The identity index keys publisher event IDs and synthetic classification by
+canonical source UUID. Legacy URL-based matching remains available where the
+registry has no unambiguous match. Event source attributions retain their
+observed feed URLs and payloads. See
+[per-feed provenance and source identity](../integration/scraper.md#per-feed-provenance-and-source-identity)
+for reconciliation and pruning. Warning suppression belongs to `scraper_sources`.
+
 
 **Creating a Source**
 

@@ -1,8 +1,8 @@
 <!-- AGENT:NAV
 purpose:~source;url;event;events;scrape;sources;server;scraper
-lines:2944
+lines:2966
 nav[104]{s,n,name,about}:
-111,2834,#Integrated Event Scraper,~source;event;url;events;scrape
+111,2856,#Integrated Event Scraper,~source;url;event;events;scrape
 126,19,##Table of Contents,~config;database;workflow;adding;agentic
 145,69,##Config Storage: YAML + Database,~source;yaml;configs;file;scrape
 154,10,###How the scraper resolves configs at runtime,~source;scraper;configs;database;file
@@ -28,84 +28,84 @@ nav[104]{s,n,name,about}:
 622,54,###Tier 3 — API: GraphQL or REST JSON,~event;field;json;arrays;objects>GraphQL variant;REST JSON variant
 676,66,###Shared scraper enrichment,html;matching;registration;json-ld>Registration links from Tier 0 event pages;Online attendance from Tier 0 event pages
 742,42,###Shared selector enrichment stage,raw events;detail pages;ics join;identity;request budgets
-784,1319,##Source Configuration,~event;url;source;date;selectors
+784,1341,##Source Configuration,~event;url;source;date;events
 795,27,###Event licence and attribution,~licence;attribution;toronto;event;credit
-822,114,###Per-Feed Provenance and Source Identity,~source;feed;trust;config;url>Reconciling historical source rows
-936,114,###Event Identity: `(feed URL sourceEventId)`,feed;url;sourceEventId;rename;dedup_hash;pending;review
-1050,10,###Minimal Tier 0 Config,~arts;tier;com;config;domain
-1060,17,###Multiple Entry-Point URLs,~urls;events;com;https;multiple
-1077,253,###Full Config with Tier 1 Selectors,~date;selectors;event;time;detail
-1105,32,####Explicit date and time fields,date;time;doors;selectors
-1137,59,####Dates from listing detail pages,detail;listing;date;timeout
-1196,54,####Composite Date Selectors,~date;time;selectors;end;start
-1250,28,####Multi-Occurrence Consolidation,~date;row;selectors;event;events
-1278,52,####Multi-Element Description Selectors,~description;selectors;event;class;div
-1330,40,###Quality Warnings,~selector;date;matched;events;container
-1370,38,###Full Config with Tier 2 Headless,~iframe;wait;event;events;selector
-1408,76,###RSS and Atom event feeds,feed;rss;atom;namespace;date;pagination;profile
-1484,56,###BiblioCommons RSS,~events;run;bibliocommons;limit;rss>Coverage caps and truncation warnings
-1540,232,###Reusable linked details and supplemental feeds,~event;url;venue;detail;pages
-1542,19,####Venue names embedded in other text,~location;venue;text;capture;extracted
-1561,42,####Linked event and venue details,detail;selector;venue;address;origin
-1603,47,####Performance calendars on event detail pages,~month;calendar;detail;event;pages
-1650,14,####Discovering programs from a linked index,~index;pages;listing;program;detail
-1664,33,####Venues on event detail pages,inline;venue;address;fetch_origin;listing dates
-1697,53,####Enriching a primary source from a supplemental feed,ics;join;identity;enrich
-1750,22,####Civic Tech Toronto config migration,linked details;venue;source identity
-1772,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
-1812,51,###Full Config with Tier 3 REST,~url;field;name;json;template
-1863,8,###Required Fields,~string;name;scrape;url;api
-1871,27,###Optional Fields,~source;event;tier;url;default
-1898,24,###Per-source event exclusions,~pattern;event;private;exclude;url
-1922,84,###Per-source review-warning suppression,~review;event;series;duplicate;api
-2006,37,###Headless Config Fields,~wait;selector;button;iframe;string
-2043,18,###Intercept Config Fields,~field;map;events;json;response
-2061,17,###GraphQL Config Fields,~field;date;graphql;start;url
-2078,25,###REST Config Fields,~field;json;url;string;array
-2103,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
-2120,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
-2129,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
-2164,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
-2174,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
-2187,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
-2197,16,###Validation Rules,~sitemap;url;non;urls;valid
-2213,9,###Database Storage,~config;export;scrape;server;sitemap
-2222,25,##Periodic Scheduling,~sources;periodic;registered;schedule;scraper
-2247,64,##Scraper Global Config,~admin;scraper;api;job;scrape
-2261,9,###Admin API,~admin;api;config;key;scraper
-2270,22,###Admin SSE Push,~admin;job;events;scraper;cookie
-2292,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
-2311,46,##Database Run Tracking,~default;events;int;scrape;completed
-2317,21,###Schema,~default;int;events;text;completed
-2338,19,###Lifecycle,~scrape;completed;events;runs;started
-2357,61,##Environment Variables,~scraper;event;timeout;default;source
-2366,20,###Polling Configuration,~scraper;timeout;source;job;chain
-2386,32,###Past-Event Filtering,~event;day;2026;dates;enddate
-2418,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
-2424,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
-2446,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
-2499,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
-2523,19,###Makefile Targets,~scrape;staging;sources;reset;add
-2542,28,###Manual Commands,~key;run;server;scrape;source
-2570,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
-2631,31,###Verifying Results,~api;admin;events;curl;domain
-2662,76,##Adding New Sources,~source;events;sources;com;configure
-2664,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
-2694,17,###Manual path,~file;scrape;server;source;config
-2711,15,###Currently Configured Sources,~whats;events;season;com;url
-2726,12,###Currently Configured Sources,~sources;disabled;events;api;com
-2738,28,##Observability,~label;scraper;source;tier;togather
-2740,26,###Prometheus Metrics,~label;scraper;source;tier;togather
-2766,82,##Public URL Submission,~url;status;urls;admin;api
-2773,9,###Endpoint,~per;urls;api;authentication;days
-2782,14,###Request,~https;another;api;application;calendar
-2796,28,###Response,~url;status;accepted;days;duplicate
-2824,24,###Admin Endpoints,~admin;status;patch;submissions;api
-2848,90,##Agentic Scraping Workflow,~source;scraper;sources;yaml;configs
-2854,11,###Tool comparison,~url;agent;configure;git;skill
-2865,14,###How they relate,~worker;scraper;com;configs;https
-2879,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
-2938,7,##Security Design,~api;checks;mib;redirect;responses
+822,130,###Per-Feed Provenance and Source Identity,~source;feed;url;config;trust>Moving a feed to a new URL;Reconciling historical source rows
+952,120,###Exact event identity,
+1072,10,###Minimal Tier 0 Config,~arts;tier;com;config;domain
+1082,17,###Multiple Entry-Point URLs,~urls;events;com;https;multiple
+1099,253,###Full Config with Tier 1 Selectors,~date;selectors;event;time;detail
+1127,32,####Explicit date and time fields,date;time;doors;selectors
+1159,59,####Dates from listing detail pages,detail;listing;date;timeout
+1218,54,####Composite Date Selectors,~date;time;selectors;end;start
+1272,28,####Multi-Occurrence Consolidation,~date;row;selectors;event;events
+1300,52,####Multi-Element Description Selectors,~description;selectors;event;class;div
+1352,40,###Quality Warnings,~selector;date;matched;events;container
+1392,38,###Full Config with Tier 2 Headless,~iframe;wait;event;events;selector
+1430,76,###RSS and Atom event feeds,feed;rss;atom;namespace;date;pagination;profile
+1506,56,###BiblioCommons RSS,~events;run;bibliocommons;limit;rss>Coverage caps and truncation warnings
+1562,232,###Reusable linked details and supplemental feeds,~event;url;venue;detail;pages
+1564,19,####Venue names embedded in other text,~location;venue;text;capture;extracted
+1583,42,####Linked event and venue details,detail;selector;venue;address;origin
+1625,47,####Performance calendars on event detail pages,~month;calendar;detail;event;pages
+1672,14,####Discovering programs from a linked index,~index;pages;listing;program;detail
+1686,33,####Venues on event detail pages,inline;venue;address;fetch_origin;listing dates
+1719,53,####Enriching a primary source from a supplemental feed,ics;join;identity;enrich
+1772,22,####Civic Tech Toronto config migration,linked details;venue;source identity
+1794,40,###Full Config with Tier 3 GraphQL,~url;template;graphql;field;allevents
+1834,51,###Full Config with Tier 3 REST,~url;field;name;json;template
+1885,8,###Required Fields,~string;name;scrape;url;api
+1893,27,###Optional Fields,~source;event;tier;url;default
+1920,24,###Per-source event exclusions,~pattern;event;private;exclude;url
+1944,84,###Per-source review-warning suppression,~review;event;series;duplicate;api
+2028,37,###Headless Config Fields,~wait;selector;button;iframe;string
+2065,18,###Intercept Config Fields,~field;map;events;json;response
+2083,17,###GraphQL Config Fields,~field;date;graphql;start;url
+2100,25,###REST Config Fields,~field;json;url;string;array
+2125,119,##Sitemap-Based URL Discovery,~sitemap;urls;url;pattern;detail
+2142,9,###When to use sitemap vs urls,~sitemap;urls;listing;pages;url
+2151,35,###Sitemap Config Example,~detail;event;sitemap;https;tier
+2186,10,###Sitemap Config Fields,~sitemap;urls;pattern;delay;filter
+2196,13,###Freshness Filtering,~lastmod;urls;scraped;last;max
+2209,10,###Sitemap Index Support,~index;sitemaps;child;children;fail
+2219,16,###Validation Rules,~sitemap;url;non;urls;valid
+2235,9,###Database Storage,~config;export;scrape;server;sitemap
+2244,25,##Periodic Scheduling,~sources;periodic;registered;schedule;scraper
+2269,64,##Scraper Global Config,~admin;scraper;api;job;scrape
+2283,9,###Admin API,~admin;api;config;key;scraper
+2292,22,###Admin SSE Push,~admin;job;events;scraper;cookie
+2314,19,###Admin UI Toggle,~scrape;admin;auto;scraper;source
+2333,46,##Database Run Tracking,~default;events;int;scrape;completed
+2339,21,###Schema,~default;int;events;text;completed
+2360,19,###Lifecycle,~scrape;completed;events;runs;started
+2379,61,##Environment Variables,~scraper;event;timeout;default;source
+2388,20,###Polling Configuration,~scraper;timeout;source;job;chain
+2408,32,###Past-Event Filtering,~event;day;2026;dates;enddate
+2440,244,##Staging Scrape Workflow,~sources;staging;scrape;api;togather
+2446,22,###Configuration: `.deploy.conf.staging`,~key;api;admin;perf;agent
+2468,53,###Syncing Source Configs on Staging,~togather;configs;sources;sync;container
+2521,24,###Staging Database Reset,~staging;reset;sources;scripts;wipe
+2545,19,###Makefile Targets,~scrape;staging;sources;reset;add
+2564,28,###Manual Commands,~key;run;server;scrape;source
+2592,61,###Auditing a Full Dry-Run with `parse-scrape-log.py`,~scrape;sources;broken;headless;parse
+2653,31,###Verifying Results,~api;admin;events;curl;domain
+2684,76,##Adding New Sources,~source;events;sources;com;configure
+2686,30,###Quickest path: AI-assisted generation,~source;configure;skill;urls;workflow
+2716,17,###Manual path,~file;scrape;server;source;config
+2733,15,###Currently Configured Sources,~whats;events;season;com;url
+2748,12,###Currently Configured Sources,~sources;disabled;events;api;com
+2760,28,##Observability,~label;scraper;source;tier;togather
+2762,26,###Prometheus Metrics,~label;scraper;source;tier;togather
+2788,82,##Public URL Submission,~url;status;urls;admin;api
+2795,9,###Endpoint,~per;urls;api;authentication;days
+2804,14,###Request,~https;another;api;application;calendar
+2818,28,###Response,~url;status;accepted;days;duplicate
+2846,24,###Admin Endpoints,~admin;status;patch;submissions;api
+2870,90,##Agentic Scraping Workflow,~source;scraper;sources;yaml;configs
+2876,11,###Tool comparison,~url;agent;configure;git;skill
+2887,14,###How they relate,~worker;scraper;com;configs;https
+2901,59,###Recommended workflow,~source;scrape;server;yaml;sync>After any config change;Adding new sources;Fixing or debugging a single source
+2960,7,##Security Design,~api;checks;mib;redirect;responses
 -->
 
 # Integrated Event Scraper
@@ -251,7 +251,7 @@ entity prefixes follow HTML parsing rules. A page can publish a literal
 No one-time re-deduplication is needed. On a later scrape, matching feed URLs
 and source event IDs let ingest update names on existing events and refresh
 matching dedup hashes through the normal rename path. See
-[Event Identity](#event-identity-feed-url-sourceeventid) for the exact conditions.
+[Event Identity](#exact-event-identity) for the exact conditions.
 
 ---
 
@@ -821,11 +821,9 @@ The required statement links to the [Open Government Licence – Toronto](https:
 
 ### Per-Feed Provenance and Source Identity
 
-The [source feed move design](../../specs/003-scraper/source-feed-moves.md)
-describes the proposed workflow for preserving identity across URL changes.
-
-A provenance `sources` row represents **one normalized feed URL**. Its `feed_url`
-is the unique registry key; `base_url` now stores that full normalized feed URL,
+A registered feed has a durable source UUID, a canonical normalized URL, and
+any previously registered aliases retained by an explicit feed move. The
+`sources.feed_url` and `sources.base_url` fields project the canonical URL,
 including its path. The name is a human-readable label. Ingest and `server scrape
 sync` use the same resolver, so a config rename reuses the row even before its first
 event. Ingest initializes labels only when creating a row; subsequent submissions
@@ -833,8 +831,9 @@ preserve the existing label, including `unknown` and legacy labels. Only explici
 config sync authorizes a rename, after validating existing trust and license. An
 initially unnamed feed therefore keeps `unknown` until config sync supplies its label.
 When same-policy configs share a feed, the most recently synced config supplies the
-label. Ordinary reconciliation preserves existing labels. Two paths on one host are separate feeds; query-filtered views of the same
-path share a row. Normalization strips query strings, fragments and trailing slashes,
+label. Ordinary reconciliation preserves existing labels. Two paths on one host resolve
+independently unless an operator registers a move. Query-filtered views of the
+same path share a row. Normalization strips query strings, fragments and trailing slashes,
 and preserves host spelling, matching the event identity rule below.
 
 Migration `000060` adds the nullable unique `feed_url` key without rewriting old
@@ -843,6 +842,21 @@ feed and which does not own another feed. A mixed-feed host catch-all is not ado
 Existing trust and license values survive adoption; resolving a new name does not
 replace operator policy. Warning suppression stays on `scraper_sources` and travels
 with scraper input; it is not a column on `sources`.
+
+#### Moving a feed to a new URL
+
+Deploy the feed URL migration and switch all sync and ingest writers, including
+manual commands and available rollback binaries, to the mapping-aware version.
+Confirm the new location belongs to the same publisher and calendar, and compare
+upstream IDs for known events. Then preview with `server source move`, apply the
+verified move, change the scraper fetch URL, and sync the config. During a config
+rollback, sync may fetch the old alias while retaining the new canonical URL.
+See the [operator reference](../../skills/configure-source/references/feed-url-changes.md)
+and [source feed moves](../../specs/003-scraper/source-feed-moves.md).
+
+Existing event links remain in place across a move. Use explicit link repairs
+for active events whose old link is confirmed broken and whose replacement is
+verified. New events use the link supplied by the feed.
 
 #### Reconciling historical source rows
 
@@ -933,10 +947,16 @@ protect idle rows; event attribution, field provenance, change records and API k
 protect referenced rows. Trust, license, config, authentication, contact, rate-limit,
 notes and inactive-state metadata prevent silent retirement.
 
-### Event Identity: `(feed URL, sourceEventId)`
+<a id="event-identity-feed-url-sourceeventid"></a>
 
-An ingested event is identified by **the feed URL plus the source's own id for the event**
-(`source.sourceEventId`, stored per attribution as `event_sources.source_event_id`).
+### Exact event identity
+
+Exact matching uses the canonical source UUID, the publisher's event ID
+(`source.sourceEventId`, stored as `event_sources.source_event_id`), and the
+synthetic classification. The source registry resolves the observed feed URL to
+a UUID. A feed move retains the old URL as an alias of the same UUID.
+Unregistered URLs and unresolved historical identity conflicts use legacy
+feed-URL matching.
 
 CSS sources normally use the event URL as their source ID. If a publisher moves
 to a new origin while keeping its event paths, preserve historical IDs with the
@@ -962,8 +982,8 @@ avoid duplicates.
 slashes on both sides. Query strings and fragments are dropped before the URL is stored.**
 `source.url` goes through the same validation normalisation as every other URL
 (`internal/domain/events/normalize.go` strips query and fragment), so
-`event_sources.source_url` holds the canonical `scheme://host/path` form. The lookup is
-`rtrim(es.source_url, '/') = rtrim($1, '/')` in SQL (`Repository.FindByFeedEventID`).
+`event_sources.source_url` holds the canonical `scheme://host/path` form. Trailing slashes are ignored for URL
+resolution and legacy exact matching.
 
 What follows from that:
 
@@ -980,7 +1000,8 @@ What follows from that:
   upstream that reuses its event ids per query-scoped feed; no current source does, and
   `TestSourceConfigs_FeedIdentityCollisions` fails when two configs collapse onto one feed
   identity unless the pair is explicitly allowlisted.
-- The path is significant: two different paths on one host are two feeds.
+- Different paths have separate identities unless they are registered as URLs of
+  the same source.
 - An uppercase host only matches another URL spelled the same way (validation does not
   lowercase the host on this field).
 
@@ -997,16 +1018,16 @@ was never persisted — it is not in `source_url`, and the attribution payload s
 the only surviving distinction for those rows is `source_id`, i.e. which config produced
 the attribution. Treat early attributions as "this feed family", not "this filter".
 
-The `sources` row is **not** the event identity scope. The source registry uses the
-normalized feed URL as its key, while event identity remains the feed URL together
-with `sourceEventId`. Historical source-row fragmentation must never make an existing
-event look new. See [Per-Feed Provenance](#per-feed-provenance-and-source-identity)
-for explicit reconciliation of legacy rows.
+Historical attributions can refer to fragmented source rows. Exact matching
+resolves their observed feed URLs to the canonical source where possible. See
+[per-feed provenance](#per-feed-provenance-and-source-identity) for explicit
+reconciliation and [source feed moves](../../specs/003-scraper/source-feed-moves.md)
+for URL changes.
 
 Consequences:
 
 - **A rename on its own renames our event.** The next observation of the same
-  `(feed URL, sourceEventId)` updates the existing event's name and keeps its ULID
+  exact identity updates the existing event's name and keeps its ULID
   and URL. Ingest recomputes the dedup hash when the incoming venue and start date,
   combined with the previous name, reproduce the stored hash. That rewrite refreshes
   the pending review row's hash in the same transaction and preserves decided rows
@@ -1019,7 +1040,8 @@ Consequences:
   also proposes a rename. A rolling feed may omit stored occurrences. Those
   omissions alone do not trigger review.
 - **When the venue and schedule agree, other fields follow trust-based auto-merge.** This covers `description`,
-  `image_url`, `public_url`, `event_domain`, and `keywords`. A lower-trust
+  `image_url`, `public_url`, `event_domain`, and `keywords`. For moved feeds,
+  ingest preserves existing public links. A lower-trust
   feed that owns the id can still rename an event when its venue and schedule agree.
 - **A rename therefore overwrites an admin-edited name.** That is a known, temporary
   conflict with curator protection: [specs/006-curator-protection/plan.md](../../specs/006-curator-protection/plan.md)
@@ -1028,8 +1050,8 @@ Consequences:
   tombstone as the only match (see below), the lookup returns it.
 - **The same `sourceEventId` from a genuinely different feed is a different event.** Two
   feeds may reuse one id namespace (every Google Calendar event id carries its calendar's
-  domain), so the feed URL half of the key is load-bearing. Two feeds on the same host are
-  still two feeds.
+  domain), so the canonical source UUID keeps the two scopes separate. Two
+  independent feeds on the same host have separate UUIDs.
 - **Historical source rows can carry different policies.** Reconciliation preserves
   configured policy and reports conflicting or ambiguous records for operator review;
   suppression remains attached to scraper config.
