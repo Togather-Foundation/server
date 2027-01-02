@@ -7,8 +7,8 @@ that the new URL serves the expected events and use the usual config workflow.
 
 When the normalized feed URL changes, collect the old and new URLs, redirect
 destination, evidence of publisher and calendar continuity, and sample
-upstream event IDs. Compare the IDs against existing attributions when
-available. Verify active event links separately from the calendar URL. A link
+scraper-emitted `source.eventId` values. Compare the IDs against existing
+attributions for the same events when available. Verify active event links separately from the calendar URL. A link
 that redirects to the same event still works. Report confirmed broken links
 with verified replacements, and list ambiguous links separately.
 
@@ -18,8 +18,8 @@ IDs. An independent calendar gets its own source UUID. The
 defaults for splits, merges, and URL reuse, and the requirements for a
 previewable move.
 
-On versions without the source move capability, config sync can register a new
-source for a changed normalized URL, and ingest can miss existing event matches.
-For a move that requires identity preservation, report the missing capability
-as a blocker. A dry run verifies extraction. Include the redirect and matching
+The feed move operation is proposed. This checkout has no identity-preserving
+move command. Config sync can register a new source for a changed normalized URL,
+and ingest can miss existing event matches. When continuity is required, keep
+`url` and `urls` edits in a draft and report the missing capability as a blocker. A dry run verifies extraction. Include the redirect and matching
 evidence in the handoff so an implementation worker can validate continuity.
