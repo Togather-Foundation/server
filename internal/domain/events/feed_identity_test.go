@@ -24,6 +24,22 @@ import (
 // fragment) and compared with trailing slashes ignored on both sides; the stored
 // value itself is never rewritten after that.
 
+func TestIngest_FeedIdentity_LookupFailureAbortsIngest(t *testing.T) {
+	repo := NewMockRepository()
+	repo.shouldFailFindByFeedEventID = true
+	service := newTestService(repo)
+	input := completeEventInputWithSource("Gathering", "https://example.com/events", "evt-1", "Calendar")
+	input.StartDate = validFutureDate()
+
+	result, err := service.Ingest(t.Context(), input)
+	if err == nil || result != nil {
+		t.Fatalf("Ingest() = (%v, %v), want an upstream identity lookup error", result, err)
+	}
+	if len(repo.events) != 0 {
+		t.Fatalf("created %d events despite a failed identity lookup", len(repo.events))
+	}
+}
+
 // TestIngest_FeedIdentity_LegacyTrailingSlash is the regression guard for the
 // pre-existing corpus: thousands of event_sources rows were written with a
 // trailing slash, while the live feed URLs are entered without one (and vice

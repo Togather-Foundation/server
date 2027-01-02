@@ -14,9 +14,27 @@ SELECT s.id::text AS id, s.trust_level, s.license_url, s.license_type
 FROM source_feed_urls f JOIN sources s ON s.id = f.source_id
 WHERE f.feed_url = sqlc.arg(feed_url)::text AND f.retired_at IS NULL;
 
--- name: SourceHasMoved :one
+-- name: HasRetiredFeedURL :one
 SELECT EXISTS (
-    SELECT 1 FROM source_feed_moves WHERE source_id = sqlc.arg(source_id)::text::uuid
+    SELECT 1 FROM source_feed_urls WHERE feed_url = sqlc.arg(feed_url)::text AND retired_at IS NOT NULL
+)::boolean;
+
+-- name: PreserveMovedFeedEventLink :one
+SELECT EXISTS (
+    SELECT 1 FROM source_feed_moves m
+    WHERE m.source_id = sqlc.arg(source_id)::text::uuid
+      AND (
+          EXISTS (
+              SELECT 1 FROM source_feed_event_identities i
+              WHERE i.source_id = m.source_id AND i.event_id = sqlc.arg(event_id)::text::uuid
+          )
+          OR EXISTS (
+              SELECT 1 FROM event_sources es
+              JOIN source_feed_urls f ON f.feed_url = normalized_source_feed_url(es.source_url)
+              WHERE es.event_id = sqlc.arg(event_id)::text::uuid
+                AND f.source_id = m.source_id AND f.retired_at IS NULL
+          )
+      )
 )::boolean;
 
 -- name: ListLegacyFeedSources :many

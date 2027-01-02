@@ -350,6 +350,27 @@ func (s *IngestService) createOccurrencesWithRepo(ctx context.Context, repo Repo
 	return nil
 }
 
+// mergeIngestFields keeps a recorded link for a moved feed's existing events
+// unless an operator explicitly repairs it. Cross-source merges retain the
+// normal trust rules.
+func (s *IngestService) mergeIngestFields(ctx context.Context, existing *Event, input EventInput, sourceID string, existingTrust, newTrust int) (UpdateEventParams, bool, error) {
+	if sourceID != "" && existing.PublicURL != "" && input.URL != "" && newTrust > existingTrust {
+		if registry, ok := s.repo.(interface {
+			PreserveMovedFeedEventLink(context.Context, string, string) (bool, error)
+		}); ok {
+			preserve, err := registry.PreserveMovedFeedEventLink(ctx, sourceID, existing.ID)
+			if err != nil {
+				return UpdateEventParams{}, false, fmt.Errorf("check feed link replacement policy: %w", err)
+			}
+			if preserve {
+				input.URL = ""
+			}
+		}
+	}
+	updates, changed := AutoMergeFields(existing, input, existingTrust, newTrust)
+	return updates, changed, nil
+}
+
 // recordSourceWithRepo records the source using the provided repository (supports transactions)
 func (s *IngestService) recordSourceWithRepo(ctx context.Context, repo Repository, event *Event, input EventInput, sourceID string) error {
 	if input.Source == nil || input.Source.URL == "" || sourceID == "" {

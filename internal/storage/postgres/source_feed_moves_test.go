@@ -52,6 +52,8 @@ func TestSourceFeedMovePreservesIngestIdentity(t *testing.T) {
 
 	known := ingest(origin, "evt-known", "Community Gathering", oldLink, start, false)
 	fixture := ingest(origin, "evt-known", "Community Gathering", oldLink, start, true)
+	renumbered := ingest(origin, "evt-number-before", "Renumbered Gathering", oldLink, start, false)
+	crossSource := ingest("https://luma.com/independent-calendar", "evt-independent", "Independent Gathering", oldLink, start, false)
 	require.NotEqual(t, known.Event.ULID, fixture.Event.ULID)
 	// Simulate old attribution recorded on a lower-trust fragmented source.
 	// This also verifies that ingest does not overwrite an existing public
@@ -61,7 +63,7 @@ func TestSourceFeedMovePreservesIngestIdentity(t *testing.T) {
 INSERT INTO sources (name, source_type, base_url, trust_level, license_url, license_type)
 VALUES ('Historical 1RG', 'scraper', 'https://luma.com', 2, 'CC0-1.0', 'CC0') RETURNING id
 `).Scan(&historicalID))
-	_, err = pool.Exec(ctx, "UPDATE event_sources SET source_id=$1 WHERE event_id=$2", historicalID, known.Event.ID)
+	_, err = pool.Exec(ctx, "UPDATE event_sources SET source_id=$1 WHERE event_id=$2 OR event_id=$3", historicalID, known.Event.ID, renumbered.Event.ID)
 	require.NoError(t, err)
 
 	move := SourceMoveOptions{SourceID: canonicalID, FromURL: origin, ToURL: destination, ObservedUpstreamIDs: []string{"evt-known"}}
@@ -84,6 +86,12 @@ VALUES ('Historical 1RG', 'scraper', 'https://luma.com', 2, 'CC0-1.0', 'CC0') RE
 	updatedFixture := ingest(destination, "evt-known", "Community Gathering Fixture", alternateLink, start, true)
 	require.Equal(t, fixture.Event.ULID, updatedFixture.Event.ULID)
 	require.Equal(t, oldLink, updatedFixture.Event.PublicURL)
+	updatedRenumbered := ingest(destination, "evt-number-after", "Renumbered Gathering", alternateLink, start, false)
+	require.Equal(t, renumbered.Event.ULID, updatedRenumbered.Event.ULID)
+	require.Equal(t, oldLink, updatedRenumbered.Event.PublicURL)
+	updatedCrossSource := ingest(destination, "evt-independent-other-source", "Independent Gathering", alternateLink, start, false)
+	require.Equal(t, crossSource.Event.ULID, updatedCrossSource.Event.ULID)
+	require.Equal(t, alternateLink, updatedCrossSource.Event.PublicURL, "independent-source merges retain the standard trust policy")
 
 	fresh := ingest(destination, "evt-new", "New Community Gathering", newLink, start.AddDate(0, 0, 1), false)
 	require.False(t, fresh.IsDuplicate)
@@ -190,4 +198,42 @@ WHERE i.source_event_id='evt-historical'
 	archived, err := repo.FindByFeedEventID(ctx, feed, "evt-archived", true)
 	require.NoError(t, err)
 	require.Equal(t, eventULID, archived.ULID)
+}
+
+func TestSourceFeedRetiredURLRequiresExplicitReassignment(t *testing.T) {
+	ctx := t.Context()
+	pool, _ := setupPostgres(t, ctx)
+	const retired = "https://luma.com/previous-calendar"
+	repo := NewEventRepository(pool, zerolog.Nop())
+	params := events.SourceParamsForFeed("Calendar", retired, "CC0-1.0", 5)
+	sourceID, err := repo.GetOrCreateSource(ctx, params)
+	require.NoError(t, err)
+
+	// Seed a retired mapping directly because automatic retirement and reuse
+	// are outside the move operation. Retain the source at another URL.
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, "UPDATE source_feed_urls SET is_canonical=false, retired_at=now() WHERE source_id=$1", sourceID)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "UPDATE sources SET feed_url='https://luma.com/successor-calendar', base_url='https://luma.com/successor-calendar' WHERE id=$1", sourceID)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+
+	_, err = repo.GetOrCreateSource(ctx, params)
+	require.ErrorContains(t, err, "requires explicit reassignment")
+	// The rollout-compatible trigger also stops a previous binary from
+	// registering and inheriting history for a retired URL.
+	_, err = pool.Exec(ctx, `
+INSERT INTO sources (name, source_type, base_url, feed_url, trust_level, license_url, license_type)
+VALUES ('Prior binary', 'scraper', $1, $1, 5, 'CC0-1.0', 'CC0')
+`, retired)
+	require.ErrorContains(t, err, "feed URL has a retired source owner")
+
+	report, err := PreflightSourcePolicies(ctx, pool, []SourceRepairConfig{{
+		Name: "Calendar", URLs: []string{retired}, TrustLevel: 5, License: "CC0-1.0",
+	}})
+	require.NoError(t, err)
+	require.Equal(t, 1, report.Conflicts)
+	require.Equal(t, []string{"retired_feed_url"}, report.Entries[0].Conflicts)
 }

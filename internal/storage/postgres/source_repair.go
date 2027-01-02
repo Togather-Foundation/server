@@ -104,16 +104,24 @@ func PreflightSourcePolicies(ctx context.Context, pool *pgxpool.Pool, configs []
 					}
 				}
 				if source == nil {
-					candidate, selectErr := selectLegacyFeedSource(ctx, q, feed, params)
-					if selectErr != nil {
-						// Distinguish policy ambiguity from infrastructure/query failure.
-						if !strings.HasPrefix(selectErr.Error(), "source policy conflict") {
-							return nil, selectErr
+					retired, historyErr := q.HasRetiredFeedURL(ctx, feed)
+					if historyErr != nil {
+						return nil, fmt.Errorf("check retired feed mapping: %w", historyErr)
+					}
+					if retired {
+						entry.Conflicts = append(entry.Conflicts, "retired_feed_url")
+					} else {
+						candidate, selectErr := selectLegacyFeedSource(ctx, q, feed, params)
+						if selectErr != nil {
+							// Distinguish policy ambiguity from infrastructure/query failure.
+							if !strings.HasPrefix(selectErr.Error(), "source policy conflict") {
+								return nil, selectErr
+							}
+							entry.Conflicts = append(entry.Conflicts, "canonical_ownership_conflict")
+						} else if candidate != nil {
+							entry.SourceID = candidate.SID
+							entry.Stored = &SourcePreflightPolicy{int(candidate.TrustLevel), candidate.LicenseUrl, candidate.LicenseType}
 						}
-						entry.Conflicts = append(entry.Conflicts, "canonical_ownership_conflict")
-					} else if candidate != nil {
-						entry.SourceID = candidate.SID
-						entry.Stored = &SourcePreflightPolicy{int(candidate.TrustLevel), candidate.LicenseUrl, candidate.LicenseType}
 					}
 				} else {
 					entry.SourceID = source.ID.String()

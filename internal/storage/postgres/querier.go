@@ -259,6 +259,7 @@ type Querier interface {
 	GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error)
 	GetUserInvitationByTokenHash(ctx context.Context, tokenHash string) (UserInvitation, error)
 	HasAppliedSourceMove(ctx context.Context, arg HasAppliedSourceMoveParams) (bool, error)
+	HasRetiredFeedURL(ctx context.Context, feedUrl string) (bool, error)
 	HasSourceMoveDestinationHistory(ctx context.Context, feedUrl string) (bool, error)
 	InsertCanonicalSource(ctx context.Context, arg InsertCanonicalSourceParams) (string, error)
 	// Records a source's contribution to an event with source and received timestamps (FR-029)
@@ -412,6 +413,7 @@ type Querier interface {
 	MoveSourceRepairAttribution(ctx context.Context, arg MoveSourceRepairAttributionParams) (int64, error)
 	MoveSourceRepairChanges(ctx context.Context, arg MoveSourceRepairChangesParams) (int64, error)
 	MoveSourceRepairFields(ctx context.Context, arg MoveSourceRepairFieldsParams) (int64, error)
+	PreserveMovedFeedEventLink(ctx context.Context, arg PreserveMovedFeedEventLinkParams) (bool, error)
 	RecordSourceMove(ctx context.Context, arg RecordSourceMoveParams) error
 	// Run after updating the event hash in the same transaction. A separate
 	// statement can see review rows committed while the event update waited.
@@ -432,7 +434,6 @@ type Querier interface {
 	SoftDeleteEvent(ctx context.Context, arg SoftDeleteEventParams) error
 	SoftDeleteOrganization(ctx context.Context, arg SoftDeleteOrganizationParams) error
 	SoftDeletePlace(ctx context.Context, arg SoftDeletePlaceParams) error
-	SourceHasMoved(ctx context.Context, sourceID string) (bool, error)
 	// Atomically strips all duplicate warning entries referencing any of the given retire_ulids
 	// from a specific review row. Handles three warning types:
 	//   near_duplicate_of_new_event  — stripped when duplicate_of_event_id points to a retired event

@@ -1143,10 +1143,12 @@ func optionalUUIDString(id pgtype.UUID) *string {
 	return &value
 }
 
-// SourceHasMoved reports whether a source is governed by the explicit
-// replacement-link policy for feed moves.
-func (r *EventRepository) SourceHasMoved(ctx context.Context, sourceID string) (bool, error) {
-	return (&Queries{db: r.queryer()}).SourceHasMoved(ctx, sourceID)
+// PreserveMovedFeedEventLink applies the explicit replacement-link policy
+// only to existing events observed by this same moved source.
+func (r *EventRepository) PreserveMovedFeedEventLink(ctx context.Context, sourceID, eventID string) (bool, error) {
+	return (&Queries{db: r.queryer()}).PreserveMovedFeedEventLink(ctx, PreserveMovedFeedEventLinkParams{
+		SourceID: sourceID, EventID: eventID,
+	})
 }
 
 func (r *EventRepository) FindByDedupHash(ctx context.Context, dedupHash string, synthetic bool) (*events.Event, error) {
@@ -1265,6 +1267,13 @@ func resolveFeedSource(ctx context.Context, q *Queries, feed string, params even
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("get canonical source: %w", err)
+	}
+	retired, err := q.HasRetiredFeedURL(ctx, feed)
+	if err != nil {
+		return "", fmt.Errorf("check retired feed mapping: %w", err)
+	}
+	if retired {
+		return "", fmt.Errorf("source identity conflict for feed %q: URL has a retired owner and requires explicit reassignment", feed)
 	}
 	candidate, err := selectLegacyFeedSource(ctx, q, feed, params)
 	if err != nil {

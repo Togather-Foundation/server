@@ -68,6 +68,19 @@ func (q *Queries) GetCanonicalSourcePolicy(ctx context.Context, feedUrl string) 
 	return i, err
 }
 
+const hasRetiredFeedURL = `-- name: HasRetiredFeedURL :one
+SELECT EXISTS (
+    SELECT 1 FROM source_feed_urls WHERE feed_url = $1::text AND retired_at IS NOT NULL
+)::boolean
+`
+
+func (q *Queries) HasRetiredFeedURL(ctx context.Context, feedUrl string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRetiredFeedURL, feedUrl)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertCanonicalSource = `-- name: InsertCanonicalSource :one
 INSERT INTO sources (name, source_type, base_url, feed_url, license_url, license_type, trust_level)
 VALUES ($1, $2, $3::text, $3::text,
@@ -169,6 +182,37 @@ func (q *Queries) LockSourceRegistry(ctx context.Context) error {
 	return err
 }
 
+const preserveMovedFeedEventLink = `-- name: PreserveMovedFeedEventLink :one
+SELECT EXISTS (
+    SELECT 1 FROM source_feed_moves m
+    WHERE m.source_id = $1::text::uuid
+      AND (
+          EXISTS (
+              SELECT 1 FROM source_feed_event_identities i
+              WHERE i.source_id = m.source_id AND i.event_id = $2::text::uuid
+          )
+          OR EXISTS (
+              SELECT 1 FROM event_sources es
+              JOIN source_feed_urls f ON f.feed_url = normalized_source_feed_url(es.source_url)
+              WHERE es.event_id = $2::text::uuid
+                AND f.source_id = m.source_id AND f.retired_at IS NULL
+          )
+      )
+)::boolean
+`
+
+type PreserveMovedFeedEventLinkParams struct {
+	SourceID string `json:"source_id"`
+	EventID  string `json:"event_id"`
+}
+
+func (q *Queries) PreserveMovedFeedEventLink(ctx context.Context, arg PreserveMovedFeedEventLinkParams) (bool, error) {
+	row := q.db.QueryRow(ctx, preserveMovedFeedEventLink, arg.SourceID, arg.EventID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const relabelCanonicalSource = `-- name: RelabelCanonicalSource :exec
 UPDATE sources SET name = $1::text
 WHERE id = $2::text::uuid AND name <> $1::text
@@ -182,19 +226,6 @@ type RelabelCanonicalSourceParams struct {
 func (q *Queries) RelabelCanonicalSource(ctx context.Context, arg RelabelCanonicalSourceParams) error {
 	_, err := q.db.Exec(ctx, relabelCanonicalSource, arg.Name, arg.SourceID)
 	return err
-}
-
-const sourceHasMoved = `-- name: SourceHasMoved :one
-SELECT EXISTS (
-    SELECT 1 FROM source_feed_moves WHERE source_id = $1::text::uuid
-)::boolean
-`
-
-func (q *Queries) SourceHasMoved(ctx context.Context, sourceID string) (bool, error) {
-	row := q.db.QueryRow(ctx, sourceHasMoved, sourceID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const upsertSourceWithoutURL = `-- name: UpsertSourceWithoutURL :one

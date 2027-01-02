@@ -179,6 +179,9 @@ func (s *IngestService) createEventCore(
 		attributions = eventLicenseAttributions(validated)
 
 		existing, err := s.repo.FindByFeedEventID(ctx, validated.Source.URL, validated.Source.EventID, validated.Synthetic)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, fmt.Errorf("look up upstream feed event: %w", err)
+		}
 		if err == nil && existing != nil {
 			if opts.SkipDedupAutoMerge {
 				// Warn instead of auto-merging
@@ -232,21 +235,10 @@ func (s *IngestService) createEventCore(
 				if err != nil {
 					return nil, fmt.Errorf("get new source trust for feed event-ID match: %w", err)
 				}
-				mergeInput := validated
-				if existing.PublicURL != "" && validated.URL != existing.PublicURL && newTrust > existingTrust {
-					if registry, ok := s.repo.(interface {
-						SourceHasMoved(context.Context, string) (bool, error)
-					}); ok {
-						moved, err := registry.SourceHasMoved(ctx, sourceID)
-						if err != nil {
-							return nil, fmt.Errorf("check feed link replacement policy: %w", err)
-						}
-						if moved {
-							mergeInput.URL = ""
-						}
-					}
+				updates, changed, err := s.mergeIngestFields(ctx, existing, validated, sourceID, existingTrust, newTrust)
+				if err != nil {
+					return nil, err
 				}
-				updates, changed := AutoMergeFields(existing, mergeInput, existingTrust, newTrust)
 
 				// AutoMergeFields deliberately never merges Name (the dedup hash
 				// was built from it). For a feed-owned event the feed is
@@ -323,8 +315,6 @@ func (s *IngestService) createEventCore(
 					IngestResult: &IngestResult{Event: existing, IsDuplicate: true, IsMerged: changed, Warnings: warnings},
 				}, nil
 			}
-		} else if err != nil && err != ErrNotFound {
-			return nil, err
 		}
 	}
 
@@ -377,7 +367,10 @@ func (s *IngestService) createEventCore(
 						return nil, fmt.Errorf("get new source trust: %w", err)
 					}
 				}
-				updates, changed := AutoMergeFields(existing, validated, existingTrust, newTrust)
+				updates, changed, err := s.mergeIngestFields(ctx, existing, validated, sourceID, existingTrust, newTrust)
+				if err != nil {
+					return nil, err
+				}
 				updates.Attributions = additionalLicenseAttributions(existing, attributions)
 				changed = changed || hasAttributionObligations(updates.Attributions)
 				if changed || len(updates.Attributions) > 0 {

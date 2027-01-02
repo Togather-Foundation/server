@@ -92,6 +92,12 @@ BEGIN
     IF TG_OP = 'UPDATE' AND NEW.feed_url IS NOT DISTINCT FROM OLD.feed_url THEN
         RETURN NEW;
     END IF;
+    IF EXISTS (
+        SELECT 1 FROM source_feed_urls WHERE feed_url = NEW.feed_url AND retired_at IS NOT NULL
+    ) THEN
+        RAISE unique_violation USING MESSAGE = 'feed URL has a retired source owner',
+            CONSTRAINT = 'source_feed_urls_active_url';
+    END IF;
     INSERT INTO source_feed_urls (source_id, feed_url, is_canonical)
     VALUES (NEW.id, NEW.feed_url, true)
     ON CONFLICT (feed_url) WHERE retired_at IS NULL DO UPDATE SET is_canonical = true
