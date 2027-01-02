@@ -117,6 +117,7 @@ Pass the evidence and reference path to the worker if it owns the investigation.
 | Evidence | Reference |
 |---|---|
 | A viable ICS feed repeatedly times out awaiting headers | [Slow ICS feeds](../../skills/configure-source/references/slow-ics.md) |
+| An existing source has a new feed URL, redirects, or appears to have moved | [Feed URL changes](../../skills/configure-source/references/feed-url-changes.md) |
 | A second publisher feed supplies missing fields for the same events | [Supplemental feeds](../../skills/configure-source/references/supplemental-feeds.md) |
 | Detail pages or a linked program index supply missing event fields, venues, or performance dates | [Event detail pages](../../skills/configure-source/references/detail-pages.md) |
 | Tier 0 events lack registration offers, or access details are withheld until registration | [Registration and withheld access](../../skills/configure-source/references/registration.md) |
