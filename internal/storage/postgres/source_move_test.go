@@ -128,17 +128,30 @@ func TestSourceMove_RechecksDestinationAndCuratorEdits(t *testing.T) {
 	place := insertPlace(t, ctx, pool, "Hall", "Toronto", "ON")
 	ulid := insertEvent(t, ctx, pool, "Event", "", org, place, "community", "published", nil, clock.FutureTime(2))
 	insertFeedAttribution(t, ctx, pool, ulid, id, origin, "evt-1")
-	_, err = pool.Exec(ctx, "UPDATE events SET public_url = $1 WHERE ulid = $2", "https://example.org/edit", ulid)
+	oldLink := "https://example.org/old"
+	_, err = pool.Exec(ctx, "UPDATE events SET public_url = $1 WHERE ulid = $2", oldLink, ulid)
 	require.NoError(t, err)
 	input.Repairs = []SourceMoveLinkRepair{{
-		EventULID: ulid, SourceEventID: "evt-1", OldURL: "https://example.org/old", NewURL: "https://example.org/new",
+		EventULID: ulid, SourceEventID: "evt-1", OldURL: oldLink, NewURL: "https://example.org/new",
 		OldHTTPStatus: 404, ReplacementVerified: true,
 	}}
+	input.Apply = false
+	report, err = MoveSource(ctx, pool, input)
+	require.NoError(t, err)
+	require.Len(t, report.ProposedRepairs, 1)
+
+	curatedLink := "https://example.org/edit"
+	_, err = pool.Exec(ctx, "UPDATE events SET public_url = $1 WHERE ulid = $2", curatedLink, ulid)
+	require.NoError(t, err)
+	input.Apply = true
 	report, err = MoveSource(ctx, pool, input)
 	require.ErrorIs(t, err, ErrSourceMoveBlocked)
 	require.Equal(t, origin, report.CanonicalURL)
 	require.Len(t, report.UnresolvedLinkRepairs, 1)
 	require.Contains(t, report.UnresolvedLinkRepairs[0].Reason, "differs")
+	var visibleLink string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT public_url FROM events WHERE ulid = $1", ulid).Scan(&visibleLink))
+	require.Equal(t, curatedLink, visibleLink)
 	var length int
 	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM source_feed_moves").Scan(&length))
 	require.Zero(t, length)
